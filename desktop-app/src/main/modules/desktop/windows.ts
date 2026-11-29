@@ -5,7 +5,7 @@
  * - un calque plein écran par écran pour dessiner une nouvelle zone.
  */
 import { app, BrowserWindow, Menu, screen, type Display } from 'electron';
-import type { Rect, Zone, ZoneWindowMsg } from '../../../common/desktop';
+import { matchDisplay, type Rect, type Zone, type ZoneBounds, type ZoneWindowMsg } from '../../../common/desktop';
 import { loadRenderer, preloadPath } from '../../windows';
 import { desktopAbove, hwndOf, pinToDesktop, sendToBottom, unpinFromDesktop } from './win32';
 
@@ -14,9 +14,16 @@ export function displayFor(displayId: string): Display {
   return screen.getAllDisplays().find((d) => String(d.id) === displayId) ?? screen.getPrimaryDisplay();
 }
 
+/** Écran d'une zone : par identifiant, sinon par la place enregistrée de l'écran. */
+export function displayOfBounds(b: ZoneBounds): Display {
+  const all = screen.getAllDisplays();
+  const found = matchDisplay(b, all.map((d) => ({ id: String(d.id), bounds: d.bounds, d })));
+  return found?.d ?? screen.getPrimaryDisplay();
+}
+
 /** Rectangle absolu (écran virtuel, px CSS) d'une zone. */
 export function absoluteBounds(zone: Zone, collapsedHeight?: number): Rect {
-  const wa = displayFor(zone.bounds.displayId).workArea;
+  const wa = displayOfBounds(zone.bounds).workArea;
   const width = Math.min(zone.bounds.width, wa.width);
   const height = Math.min(collapsedHeight ?? zone.bounds.height, wa.height);
   const x = Math.min(Math.max(wa.x + zone.bounds.x, wa.x), wa.x + wa.width - width);

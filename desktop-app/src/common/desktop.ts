@@ -26,6 +26,19 @@ export interface ZoneBounds {
   y: number;
   width: number;
   height: number;
+  /**
+   * Place et taille de l'écran (en pixels CSS) au moment de l'enregistrement.
+   * Sous Windows, l'identifiant d'un écran peut changer d'un démarrage à
+   * l'autre : on retrouve alors l'écran grâce à sa place.
+   */
+  screen?: ScreenRect;
+}
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface Zone {
@@ -527,6 +540,55 @@ export function swapScreens(
   });
 }
 
+const validScreen = (r: unknown): r is ScreenRect => {
+  const o = r as ScreenRect | null | undefined;
+  return !!o && [o.x, o.y, o.width, o.height].every((n) => typeof n === 'number' && Number.isFinite(n)) && o.width > 0 && o.height > 0;
+};
+const sameRect = (a: ScreenRect, b: ScreenRect): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/**
+ * Écran d'une zone parmi les écrans branchés : par identifiant d'abord, puis,
+ * si l'identifiant a changé (redémarrage de Windows, station d'accueil…), par
+ * la place enregistrée de l'écran : même place et même taille, puis l'écran
+ * qui contient le centre de l'ancien. null si aucun ne correspond.
+ */
+export function matchDisplay<D extends DisplayLike>(b: ZoneBounds, displays: D[]): D | null {
+  const byId = displays.find((d) => d.id === b.displayId);
+  if (byId) return byId;
+  const s = b.screen;
+  if (!validScreen(s)) return null;
+  const same = displays.find((d) => sameRect(d.bounds, s));
+  if (same) return same;
+  const cx = s.x + s.width / 2;
+  const cy = s.y + s.height / 2;
+  return (
+    displays.find((d) => cx >= d.bounds.x && cx < d.bounds.x + d.bounds.width && cy >= d.bounds.y && cy < d.bounds.y + d.bounds.height) ??
+    null
+  );
+}
+
+/**
+ * Rattache chaque zone à l'écran branché qui lui correspond (identifiant mis à
+ * jour s'il a changé) et note la place de cet écran dans la zone, pour le
+ * retrouver au prochain démarrage. Une zone dont l'écran est absent garde ses
+ * données : elle retrouvera sa place quand l'écran reviendra.
+ * Renvoie le même tableau si rien n'a changé.
+ */
+export function bindZonesToDisplays(zones: Zone[], displays: DisplayLike[]): Zone[] {
+  if (displays.length === 0) return zones;
+  let changed = false;
+  const out = zones.map((z) => {
+    const d = matchDisplay(z.bounds, displays);
+    if (!d) return z;
+    const s = z.bounds.screen;
+    if (d.id === z.bounds.displayId && s && sameRect(s, d.bounds)) return z;
+    changed = true;
+    const { x, y, width, height } = d.bounds;
+    return { ...z, bounds: { ...z.bounds, displayId: d.id, screen: { x, y, width, height } } };
+  });
+  return changed ? out : zones;
+}
+
 /** Fichier d'export d'une disposition (i6) et contenu d'un instantané (i4, i5). */
 export interface DesktopBundle {
   app: 'MultiOutils';
@@ -901,7 +963,8 @@ export function normalizeZone(raw: Partial<Zone> & { id: string }): Zone {
     x: Number(b.x) || 0,
     y: Number(b.y) || 0,
     width: Math.max(ZONE_MIN_WIDTH, Number(b.width) || 320),
-    height: Math.max(ZONE_MIN_HEIGHT, Number(b.height) || 240)
+    height: Math.max(ZONE_MIN_HEIGHT, Number(b.height) || 240),
+    ...(validScreen(b.screen) ? { screen: { x: b.screen.x, y: b.screen.y, width: b.screen.width, height: b.screen.height } } : {})
   });
   const views: ZoneView[] = ['icons', 'list', 'details'];
   const sorts: ZoneSort[] = ['manual', 'name', 'type', 'size', 'date', 'opens'];

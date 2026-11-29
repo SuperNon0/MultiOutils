@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.19.1",
+    "date": "2026-11-29",
+    "titre": "Zones sur le bon écran et lanceur en verre plus net",
+    "corrections": [
+      "Bureau : une zone posée sur un autre écran y reste après un redémarrage. Windows change parfois le numéro des écrans au démarrage ; chaque zone retrouve maintenant son écran grâce à sa place.",
+      "Si un écran s’allume après MultiOutils, ses zones y retournent dès qu’il apparaît.",
+      "Pour les zones déjà revenues sur l’écran principal : remets-les une dernière fois sur le bon écran, elles y resteront.",
+      "Style Verre : le lanceur n’est plus gris et délavé. Il a sa propre teinte (bleu nuit en sombre, blanc en clair) avec des reflets de couleur, quel que soit le fond d’écran derrière.",
+      "Les textes, les pastilles (Historique, Alt 1, Échap…) et l’aide du bas sont bien lisibles, et l’ombre autour du lanceur n’est plus coupée en rectangle gris.",
+      "Le réglage Lanceur → Opacité reste actif : en style Verre il va de presque opaque à opaque, pour que le texte reste lisible."
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-11-26",
     "titre": "Style « Verre » et tes couleurs de la pipette partout",
