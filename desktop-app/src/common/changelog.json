@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.19.1",
+    "date": "2026-11-29",
+    "titre": "Un lanceur en verre plus net",
+    "corrections": [
+      "Style Verre : le lanceur n’est plus gris et délavé. Il a sa propre teinte (bleu nuit en sombre, blanc en clair) avec des reflets de couleur, quel que soit le fond d’écran derrière.",
+      "Les textes, les pastilles (Historique, Alt 1, Échap…) et l’aide du bas sont bien lisibles, et l’ombre autour du lanceur n’est plus coupée en rectangle gris.",
+      "Le réglage Lanceur → Opacité reste actif : en style Verre il va de presque opaque à opaque, pour que le texte reste lisible."
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-11-26",
     "titre": "Style « Verre » et tes couleurs de la pipette partout",

@@ -248,3 +248,78 @@
 :root[data-style="verre"] .style-carte { background: var(--v-carte); box-shadow: var(--v-reflet); }
 :root[data-style="verre"] .style-carte.on { border-color: var(--accent); box-shadow: var(--v-reflet), 0 0 0 3px var(--acc-dim), 0 10px 30px color-mix(in srgb, var(--accent) 20%, transparent); }
 :root[data-style="verre"] .palette:not(.lz) { background: var(--v-verre), color-mix(in srgb, var(--pop) 88%, transparent); }
+
+/* ------------------------------------------------------------- lanceur
+   La fenêtre du lanceur est transparente, posée sur le bureau, et Chromium ne
+   floute pas le bureau derrière elle : un verre très translucide laissait voir
+   le bureau tel quel, d'où un gris délavé et des textes illisibles. Le lanceur
+   peint donc son propre verre : une teinte presque opaque (le réglage
+   « Opacité » du lanceur va ici de 80 % à 100 %), un reflet en haut et deux
+   halos de couleur qui rappellent le fond du style Verre. L'ombre tient dans la
+   marge transparente de la fenêtre (.lz-shell : 14 px en haut, 20 px sur les
+   côtés, 30 px en bas) pour ne plus être coupée net. */
+:root[data-style="verre"] {
+  --lz-teinte: #111b3d;
+  --lz-halo:
+    radial-gradient(110% 120% at 0% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 55%),
+    radial-gradient(90% 110% at 100% 100%, rgba(70, 120, 255, .16), transparent 60%);
+  --lz-reflet: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 120px);
+  --lz-bord: rgba(255, 255, 255, .10);
+  --lz-bord-haut: rgba(255, 255, 255, .24);
+  --lz-ombre: inset 0 1px 0 rgba(255, 255, 255, .10), 0 0 0 1px rgba(3, 6, 20, .45), 0 12px 22px -10px rgba(3, 6, 20, .6);
+  --lz-champ: rgba(255, 255, 255, .06);
+  --lz-pill: rgba(255, 255, 255, .08);
+}
+:root[data-style="verre"][data-theme="light"] {
+  --lz-teinte: #f7f9ff;
+  --lz-halo:
+    radial-gradient(110% 120% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 55%),
+    radial-gradient(90% 110% at 100% 100%, rgba(150, 200, 255, .22), transparent 60%);
+  --lz-reflet: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 120px);
+  --lz-bord: rgba(30, 45, 100, .10);
+  --lz-bord-haut: rgba(255, 255, 255, 1);
+  --lz-ombre: inset 0 1px 0 #fff, 0 0 0 1px rgba(30, 45, 100, .10), 0 12px 22px -10px rgba(30, 45, 100, .35);
+  --lz-champ: rgba(255, 255, 255, .85);
+  --lz-pill: rgba(30, 45, 100, .05);
+}
+:root[data-style="verre"] .palette.lz {
+  background:
+    var(--lz-reflet), var(--lz-halo),
+    color-mix(in srgb, var(--lz-teinte) calc(80% + (var(--lz-verre) - 60%) / 2), transparent);
+  border: 1px solid var(--lz-bord); border-top-color: var(--lz-bord-haut);
+  box-shadow: var(--lz-ombre);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* champ : une plaque nette, sans creux grisâtre */
+:root[data-style="verre"] .palette.lz .lz-champ.champ {
+  background: var(--lz-champ);
+  border-color: var(--lz-bord);
+  box-shadow: none;
+}
+:root[data-style="verre"] .palette.lz .lz-champ.champ:focus-within {
+  border-color: var(--acc-line);
+  box-shadow: 0 0 0 3px var(--acc-dim);
+}
+/* pastilles (source, raccourcis, Échap, aide du bas) : fond plein et texte lisible */
+:root[data-style="verre"] .palette.lz :is(.kbd, .chip) {
+  background: var(--lz-pill);
+  border-color: var(--lz-bord);
+  color: var(--soft);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-style="verre"] .palette.lz .pal-it .ico {
+  background: var(--lz-pill); border-color: var(--lz-bord);
+}
+:root[data-style="verre"] .palette.lz .pal-it:not(.on):hover { background: var(--lz-pill); }
+/* ligne choisie : pastille pleine, ses pastilles suivent sa couleur */
+:root[data-style="verre"] .palette.lz .pal-it.on { border-color: transparent; box-shadow: 0 6px 14px -4px rgba(0, 0, 0, .35); }
+:root[data-style="verre"] .palette.lz .pal-it.on :is(.kbd, .chip) {
+  background: color-mix(in srgb, var(--v-actif-ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--v-actif-ink) 18%, transparent);
+  color: var(--v-actif-ink);
+}
+:root[data-style="verre"] .palette.lz .pal-it.on .ico {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: transparent; color: var(--accent);
+}
+:root[data-style="verre"] .palette.lz .pal-it.on .tx b { color: var(--v-actif-ink); }
