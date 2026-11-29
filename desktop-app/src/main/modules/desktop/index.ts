@@ -48,6 +48,7 @@ import {
   normalizeStyle,
   onActivePage,
   swapScreens,
+  bindZonesToDisplays,
   newZone,
   normalizeSettings,
   normalizeZone,
@@ -217,7 +218,7 @@ export function createDesktopMainModule(): MainToolModule {
     absoluteBounds(host, host.rolled && !expanded.has(host.id) && !peek ? ZONE_TITLE_HEIGHT : undefined);
 
   const setZones = (next: Zone[], opts: { persist?: boolean } = {}): void => {
-    zones = next;
+    zones = bindZonesToDisplays(next, displayLikes());
     if (opts.persist !== false) saveZones();
     syncWindows();
     rewatch();
@@ -1245,6 +1246,15 @@ export function createDesktopMainModule(): MainToolModule {
         .map(normalizeZone)
         // zones d'avant les pages : rattachées à la première page
         .map((z) => (z.pageId ? z : { ...z, pageId: settings.pages[0].id }));
+      // L'identifiant des écrans peut changer d'un démarrage de Windows à l'autre :
+      // chaque zone retrouve son écran par sa place, et on le note pour la suite.
+      {
+        const bound = bindZonesToDisplays(zones, displayLikes());
+        if (bound !== zones) {
+          zones = bound;
+          kvSet(ZONES_KEY, zones);
+        }
+      }
       opens = kvGet<Record<string, number>>(OPENS_KEY, {});
       rules = createRulesEngine({
         kvGet,
@@ -1667,8 +1677,11 @@ export function createDesktopMainModule(): MainToolModule {
       const onDisplays = (): void => {
         const moved = settings.layoutPerScreens ? layouts.screensChanged(displayLikes(), zones) : null;
         if (!settings.layoutPerScreens) layouts.setScreens(displayLikes());
-        if (moved) {
-          zones = moved;
+        // un écran arrivé après le démarrage (ou dont l'identifiant a changé)
+        // récupère ses zones
+        const bound = bindZonesToDisplays(moved ?? zones, displayLikes());
+        if (moved || bound !== zones) {
+          zones = bound;
           kvSet(ZONES_KEY, zones);
         }
         syncWindows();

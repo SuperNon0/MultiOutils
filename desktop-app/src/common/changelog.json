@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.19.1",
+    "date": "2026-11-29",
+    "titre": "Les zones restent sur leur écran",
+    "corrections": [
+      "Bureau : une zone posée sur un autre écran y reste après un redémarrage. Windows change parfois le numéro des écrans au démarrage ; chaque zone retrouve maintenant son écran grâce à sa place.",
+      "Si un écran s’allume après MultiOutils, ses zones y retournent dès qu’il apparaît.",
+      "Pour les zones déjà revenues sur l’écran principal : remets-les une dernière fois sur le bon écran, elles y resteront."
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-11-26",
     "titre": "Style « Verre » et tes couleurs de la pipette partout",
