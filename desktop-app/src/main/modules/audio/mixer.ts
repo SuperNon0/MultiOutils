@@ -187,6 +187,14 @@ export class Mixer {
             });
         }
         break;
+      case 'cable-rename': {
+        const core = await this.core();
+        const native = this.scan(core);
+        const cable = native ? findCable(native.outputs, native.inputs).output : undefined;
+        if (!core || !cable || !core.renameDevice(cable.id, command.name)) throw new Error('audio-rename');
+        this.cache = null;
+        break;
+      }
       case 'sound-settings':
         if (process.platform === 'win32') await shell.openExternal('ms-settings:sound');
         break;

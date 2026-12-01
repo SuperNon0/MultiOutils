@@ -25,6 +25,7 @@ export function readAudioCommand(value: unknown): AudioCommand | null {
   if (action === 'silence' && typeof data.value === 'number' && Number.isInteger(data.value)) return { action, value: data.value };
   if ((action === 'overlap' || action === 'call') && typeof data.value === 'boolean') return { action, value: data.value };
   if (action === 'cable-install' || action === 'sound-settings') return { action };
+  if (action === 'cable-rename' && typeof name === 'string' && name.trim() && name.length <= 60) return { action, name: name.trim() };
   if (action === 'route-set' && (data.route === 0 || data.route === 1)) {
     const device = data.device;
     if (device !== undefined && device !== null && (typeof device !== 'string' || device.length > 512)) return null;

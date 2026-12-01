@@ -4,7 +4,7 @@ import { win32 } from 'node:path';
 import type { TypeObject } from 'koffi';
 import { audioVolume, type AudioDevice } from '@multioutils/shared';
 
-type Koffi = Pick<typeof import('koffi'), 'load' | 'call' | 'decode' | 'out' | 'proto' | 'sizeof'>;
+type Koffi = Pick<typeof import('koffi'), 'load' | 'call' | 'decode' | 'out' | 'proto' | 'sizeof' | 'struct'>;
 type Ptr = bigint;
 type Mutation = { volume: number } | { muted: boolean };
 
@@ -45,6 +45,12 @@ const IID_SESSION = guid('bfb7ff88-7239-4fc9-8fa2-07c950be9c6d');
 const IID_SIMPLE_VOLUME = guid('87ce5498-68d6-44e5-9215-6da47ef883d8');
 const IID_PEAK_METER = guid('c02216f6-8c67-4b5b-9d00-d008e73e0064');
 const FRIENDLY_NAME = Buffer.concat([guid('a45c254e-df1c-4efd-8020-67d146a850e0'), Buffer.from([14, 0, 0, 0])]);
+/** PKEY_Device_DeviceDesc : la partie du nom qu'on change dans les paramètres Son de Windows. */
+const DEVICE_DESC = Buffer.concat([guid('a45c254e-df1c-4efd-8020-67d146a850e0'), Buffer.from([2, 0, 0, 0])]);
+/** IPolicyConfig (non documentée, utilisée par le panneau Son de Windows) : écrit les propriétés sans droits admin. */
+const CLSID_POLICY_CONFIG = guid('870af99c-171d-4f9e-af0d-e63df40c2bc9');
+const IID_POLICY_CONFIG = guid('f8679f50-850a-41cf-9c72-430f290290c8');
+const POLICY_SET_PROPERTY = 12;
 
 /**
  * Changement de sortie par application : interface Windows non documentée
@@ -93,6 +99,7 @@ export class CoreAudio {
   /** Chemin de l'exécutable par PID, gardé d'une lecture à l'autre tant que le PID est vu. */
   private paths = new Map<number, string | undefined>();
   private policy: Ptr | null | undefined;
+  private readonly createInstance: (clsid: Buffer, outer: null, context: number, iid: Buffer, out: Array<Ptr | null>) => number;
   private hstring?: {
     create: (value: string | null, length: number, out: Array<Ptr | null>) => number;
     remove: (value: Ptr | null) => number;
@@ -122,6 +129,9 @@ export class CoreAudio {
       throw new Error('CoCreateInstance(MMDeviceEnumerator): ' + hr);
     }
     this.enumerator = out[0];
+    this.createInstance = create;
+    // PROPVARIANT texte (VT_LPWSTR) : koffi convertit la chaîne le temps de l'appel.
+    k.struct('MO_PROPVARIANT_STR', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', text: 'str16', pad: 'void *' });
   }
 
   static async open(): Promise<CoreAudio> {
@@ -309,6 +319,17 @@ export class CoreAudio {
     const device = this.read<Ptr>(this.enumerator, 5, 'void *', ['str16'], [id]);
     return this.use(device, (endpoint) => this.use(this.activate(endpoint, IID_ENDPOINT),
       (volume) => this.mutate(volume, ENDPOINT_VOLUME, change))) ?? false;
+  }
+
+  /** Renomme un périphérique comme le fait Windows (« Nom » dans « Nom (Adaptateur) »). */
+  renameDevice(id: string, name: string): boolean {
+    const out: Array<Ptr | null> = [null];
+    if (this.createInstance(CLSID_POLICY_CONFIG, null, 1, IID_POLICY_CONFIG, out) < 0 || !out[0]) return false;
+    const done = this.use(out[0], (config) => this.hr(config, POLICY_SET_PROPERTY,
+      ['str16', 'int32', 'void *', 'MO_PROPVARIANT_STR *'],
+      [id, 0, DEVICE_DESC, { vt: 31, r1: 0, r2: 0, r3: 0, text: name, pad: null }]) >= 0);
+    this.deviceNames.delete(id);
+    return done ?? false;
   }
 
   changeTrack(id: string, change: Mutation): boolean {

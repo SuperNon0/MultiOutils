@@ -91,7 +91,7 @@ export class AudioLibrary {
     this.data = draft;
   }
 
-  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' | 'cable-install' | 'sound-settings' }>): void {
+  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' | 'cable-install' | 'cable-rename' | 'sound-settings' }>): void {
     const removed = command.action === 'clip-remove' ? this.clipPath(command.target) : undefined;
     this.update((draft) => {
       switch (command.action) {

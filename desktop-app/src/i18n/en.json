@@ -1960,5 +1960,13 @@
   "audio.iconLibrary": "My workshop icons",
   "audio.iconEmpty": "No icons in the workshop yet.",
   "audio.iconError": "Couldn't create the icon.",
-  "audio.iconHint": "Icons made here go into the workshop's “Sons” folder, where you can change their colours and shape. They also show on the Stream Deck."
+  "audio.iconHint": "Icons made here go into the workshop's “Sons” folder, where you can change their colours and shape. They also show on the Stream Deck.",
+  "settings.section.audio": "Sound",
+  "reglages.sub.audio": "Virtual mic name",
+  "audio.cableNameTitle": "Virtual mic name",
+  "audio.cableNameHint": "This is the name you pick in Discord, Teams or OBS. Windows adds “(VB-Audio Virtual Cable)” after it.",
+  "audio.cableNameMissing": "Install the virtual mic first from Sound → Soundboards.",
+  "audio.cableNameSave": "Rename",
+  "audio.cableNameDone": "Virtual mic renamed. Restart Discord if it still shows the old name.",
+  "audio.cableRenameFailed": "Windows refused the new name. You can change it in Windows Sound settings."
 }
