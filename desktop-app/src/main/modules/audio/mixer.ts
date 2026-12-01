@@ -1,5 +1,6 @@
-import { app, shell } from 'electron';
+import { app, net, shell } from 'electron';
 import { audioVolume, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
+import { findCable, installCable } from './cable';
 import { CoreAudio, type NativeAudioState, type NativeTrack } from './core-audio';
 import type { AudioLibrary } from './library';
 import type { SoundPlayer } from './sound-player';
@@ -34,7 +35,16 @@ export class Mixer {
   private unavailable = false;
   private readonly watch = new AudioWatch<AudioSnapshot>(() => this.read(), audioSignature);
 
-  constructor(private readonly library: AudioLibrary, private readonly player: SoundPlayer) {}
+  private installing = false;
+  private readonly background: ReturnType<typeof setInterval>;
+
+  constructor(private readonly library: AudioLibrary, private readonly player: SoundPlayer) {
+    // Le micro virtuel doit marcher même quand personne ne regarde la page Son.
+    if (library.call) void this.refresh().catch(() => undefined);
+    this.background = setInterval(() => {
+      if (this.library.call) void this.refresh().catch(() => undefined);
+    }, 30000);
+  }
 
   private core(): Promise<CoreAudio | null> {
     if (!this.backend) {
@@ -51,12 +61,24 @@ export class Mixer {
     return this.watch.wait(since);
   }
 
+  /** Niveaux instantanés pour les vumètres du mixeur (lus seulement quand la page les demande). */
+  async levels(): Promise<Record<string, number>> {
+    const native = this.scan(await this.core());
+    if (!native) return {};
+    const levels: Record<string, number> = {};
+    for (const track of collectTracks(native.tracks)) levels[track.id] = track.peak;
+    const mic = this.library.microphone ?? native.defaultInput;
+    if (mic) levels.mic = native.inputPeaks[mic] ?? 0;
+    return levels;
+  }
+
   /** Relit tout de suite (après une modification) et réveille les clients qui attendent. */
   refresh(): Promise<AudioSnapshot> {
     return this.watch.refresh();
   }
 
   dispose(): void {
+    clearInterval(this.background);
     this.watch.dispose();
     void this.backend?.then((core) => core?.dispose());
   }
@@ -108,6 +130,7 @@ export class Mixer {
         pinned: options.pinned ?? false, locked: options.locked ?? false, icon: this.icon(track)
       };
     });
+    const call = this.applyCall(native);
     const ids = new Set(tracks.map((item) => item.id));
     for (const id of this.heardAt.keys()) if (!ids.has(id)) this.heardAt.delete(id);
     return {
@@ -122,6 +145,8 @@ export class Mixer {
       })),
       canRoute: core?.canRoute ?? false,
       silence: this.library.silence,
+      overlap: this.library.overlap,
+      call,
       banks: this.library.banks, groups: this.library.groups, playing: this.player.playing,
       playbackError: this.player.failed
     };
@@ -135,9 +160,28 @@ export class Mixer {
       case 'play': {
         const clip = this.library.clip(command.target);
         if (!clip) throw new Error('audio-clip');
-        this.player.play(clip.id, clip.volume);
+        const native = this.scan(await this.core());
+        const bank = this.library.bankOf(clip.id);
+        const sink = native?.outputs.find((item) => item.id === bank?.output)?.name ?? null;
+        const cable = native && this.library.call ? findCable(native.outputs, native.inputs).input?.name ?? null : null;
+        this.player.play({ clip: clip.id, volume: clip.volume, sink, call: cable, overlap: this.library.overlap });
         break;
       }
+      case 'cable-install':
+        if (!this.installing) {
+          this.installing = true;
+          void installCable((url) => net.fetch(url).then((response) => response.text()))
+            .catch((error) => console.warn('[audio] VB-Cable', error))
+            .finally(() => {
+              this.installing = false;
+              this.cache = null;
+              void this.refresh();
+            });
+        }
+        break;
+      case 'sound-settings':
+        if (process.platform === 'win32') await shell.openExternal('ms-settings:sound');
+        break;
       case 'stop':
         this.player.stop();
         break;
@@ -169,6 +213,26 @@ export class Mixer {
         this.library.edit(command);
     }
     return this.refresh();
+  }
+
+  /**
+   * Mode appel : la voix (micro choisi) et les sons partent dans « CABLE Input »,
+   * que Discord entend comme le micro « CABLE Output ».
+   */
+  private applyCall(native: NativeAudioState | null): AudioSnapshot['call'] {
+    const cable = native ? findCable(native.outputs, native.inputs) : {};
+    const installed = Boolean(cable.input && cable.output);
+    const enabled = this.library.call;
+    const micId = this.library.microphone ?? native?.defaultInput ?? null;
+    const mic = native?.inputs.find((item) => item.id === micId);
+    // Le micro virtuel ne doit jamais se réécouter lui-même (boucle).
+    const usable = enabled && installed && mic !== undefined && mic.id !== cable.output?.id;
+    if (native) this.player.setCall(usable ? mic!.name : null, usable ? cable.input!.name : null);
+    return {
+      installed, enabled, installing: this.installing,
+      microphone: cable.output?.name ?? null,
+      working: !enabled ? null : usable ? this.player.callOk : false
+    };
   }
 
   /** Sortie 1 ou 2 depuis le Deck, pour une piste ou pour toutes les pistes visibles. */

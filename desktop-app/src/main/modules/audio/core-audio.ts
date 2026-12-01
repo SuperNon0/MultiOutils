@@ -24,6 +24,8 @@ export interface NativeAudioState {
   defaultInput: string | null;
   defaultOutput: string | null;
   tracks: NativeTrack[];
+  /** Niveau instantané des entrées (micro), 0 à 1. */
+  inputPeaks: Record<string, number>;
 }
 
 /** Les GUID Windows stockent les trois premiers champs en little-endian. */
@@ -265,6 +267,7 @@ export class CoreAudio {
     const outputs: AudioDevice[] = [];
     const tracks: NativeTrack[] = [];
     const paths = new Map<number, string | undefined>();
+    const inputPeaks: Record<string, number> = {};
     for (const [flow, devices] of [[0, outputs], [1, inputs]] as const) {
       this.withDevices(flow, (device) => {
         const id = this.ownString(device, ENDPOINT.getId);
@@ -272,7 +275,11 @@ export class CoreAudio {
         this.use(this.activate(device, IID_ENDPOINT), (volume) => {
           devices.push({ id, name: this.endpointName(device, id), ...this.levels(volume, ENDPOINT_VOLUME) });
         });
-        if (flow !== 0) return;
+        if (flow !== 0) {
+          inputPeaks[id] = this.use(this.activate(device, IID_PEAK_METER), (meter) =>
+            this.read<number>(meter, 3, 'float')) ?? 0;
+          return;
+        }
         this.withSessions(device, (control, source) => {
           this.use(this.query(control, IID_SIMPLE_VOLUME), (volume) => {
             const peak = this.use(this.query(control, IID_PEAK_METER), (meter) =>
@@ -289,7 +296,7 @@ export class CoreAudio {
     }
     // Oublie les PID disparus (un PID peut être réattribué à un autre programme).
     this.paths = paths;
-    return { inputs, outputs, defaultInput: this.defaultDevice(1), defaultOutput: this.defaultDevice(0), tracks };
+    return { inputs, outputs, defaultInput: this.defaultDevice(1), defaultOutput: this.defaultDevice(0), tracks, inputPeaks };
   }
 
   private mutate(volume: Ptr, slots: typeof ENDPOINT_VOLUME, change: Mutation): boolean {

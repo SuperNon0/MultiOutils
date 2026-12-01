@@ -41,6 +41,8 @@ export interface AudioClip {
 export interface AudioBank {
   id: string;
   name: string;
+  /** Sortie d'écoute de la banque (null : sortie Windows par défaut). */
+  output: string | null;
   clips: AudioClip[];
 }
 
@@ -49,7 +51,22 @@ export interface AudioGroup {
   name: string;
 }
 
+/** Micro virtuel (VB-Cable) pour faire entendre la voix et les sons dans Discord, Teams… */
+export interface AudioCall {
+  /** VB-Cable est installé (les deux côtés du câble sont présents). */
+  installed: boolean;
+  /** Nom actuel du micro virtuel à choisir dans Discord (ex. « CABLE Output (VB-Audio Virtual Cable) »). */
+  microphone: string | null;
+  enabled: boolean;
+  /** null : désactivé ; false : la voix n'arrive pas dans le micro virtuel. */
+  working: boolean | null;
+  installing: boolean;
+}
+
 export interface AudioSnapshot {
+  call: AudioCall;
+  /** Plusieurs sons peuvent jouer en même temps. */
+  overlap: boolean;
   routes: AudioRoute[];
   /** Le changement direct de sortie par application est possible sur ce Windows. */
   canRoute: boolean;
@@ -83,6 +100,9 @@ export type AudioCommand = AudioControl
   | { action: 'track-output'; target: string; output: string | null }
   | { action: 'route-set'; route: number; name?: string; device?: string | null }
   | { action: 'silence'; value: number }
+  | { action: 'bank-output'; target: string; output: string | null }
+  | { action: 'overlap' | 'call'; value: boolean }
+  | { action: 'cable-install' | 'sound-settings' }
   | { action: 'pin' | 'lock'; target: string; value: boolean }
   | { action: 'track-group'; target: string; group: string | null }
   | { action: 'group-add' | 'bank-add'; name: string }

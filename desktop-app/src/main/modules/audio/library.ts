@@ -6,7 +6,7 @@ import { audioVolume, type AudioBank, type AudioClip, type AudioCommand, type Au
 
 export const AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'm4a', 'opus', 'flac'];
 type Clip = AudioClip & { extension: string };
-type Bank = Omit<AudioBank, 'clips'> & { clips: Clip[] };
+type Bank = Omit<AudioBank, 'clips' | 'output'> & { clips: Clip[]; output?: string | null };
 export interface TrackOptions { group?: string | null; pinned?: boolean; locked?: boolean; output?: string | null }
 export interface RouteOptions { name: string; device: string | null }
 
@@ -20,6 +20,8 @@ interface Library {
   /** Ajoutés après le premier brouillon : absents des anciennes bibliothèques. */
   routes?: RouteOptions[];
   silence?: number;
+  overlap?: boolean;
+  call?: boolean;
 }
 
 const DEFAULT_ROUTES: RouteOptions[] = [{ name: 'Sortie 1', device: null }, { name: 'Sortie 2', device: null }];
@@ -57,11 +59,16 @@ export class AudioLibrary {
   get microphone(): string | null { return this.data.microphone; }
   get routes(): RouteOptions[] { return this.data.routes ?? DEFAULT_ROUTES; }
   get silence(): number { return this.data.silence ?? 8; }
+  get overlap(): boolean { return this.data.overlap ?? false; }
+  get call(): boolean { return this.data.call ?? false; }
+  bankOf(clip: string): AudioBank | undefined {
+    return this.banks.find((bank) => bank.clips.some((item) => item.id === clip));
+  }
   get groups(): AudioGroup[] { return this.data.groups; }
 
   get banks(): AudioBank[] {
     return this.data.banks.map((bank) => ({
-      ...bank, clips: bank.clips.map(({ id, name, volume, icon }) => ({ id, name, volume, icon }))
+      ...bank, output: bank.output ?? null, clips: bank.clips.map(({ id, name, volume, icon }) => ({ id, name, volume, icon }))
     }));
   }
 
@@ -81,13 +88,24 @@ export class AudioLibrary {
     this.data = draft;
   }
 
-  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' }>): void {
+  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' | 'cable-install' | 'sound-settings' }>): void {
     const removed = command.action === 'clip-remove' ? this.clipPath(command.target) : undefined;
     this.update((draft) => {
       switch (command.action) {
         case 'microphone':
           draft.microphone = command.target;
           break;
+        case 'overlap':
+          draft.overlap = command.value;
+          break;
+        case 'call':
+          draft.call = command.value;
+          break;
+        case 'bank-output': {
+          const bank = draft.banks.find((item) => item.id === command.target);
+          if (bank) bank.output = command.output;
+          break;
+        }
         case 'silence':
           if (SILENCE_CHOICES.includes(command.value)) draft.silence = command.value;
           break;

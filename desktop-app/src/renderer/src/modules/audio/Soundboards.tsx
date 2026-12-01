@@ -25,7 +25,57 @@ function NameField({ label, value, max = 60, allowEmpty = false, change }: {
 }
 
 function ClipIcon({ clip }: { clip: AudioClip }): ReactNode {
-  return clip.icon ? <span className="audio-emoji" aria-hidden="true">{clip.icon}</span> : <Icon name="play" size={24} />;
+  return clip.icon ? <span className="audio-emoji" aria-hidden="true">{clip.icon}</span> : <Icon name="play" size={26} />;
+}
+
+/** Micro virtuel (VB-Cable) : faire entendre la voix et les sons dans Discord, Teams, OBS… */
+function CallCard({ state, send }: { state: AudioSnapshot; send: SendAudio }): ReactNode {
+  const { t } = useI18n();
+  const { call } = state;
+  if (!call.installed) {
+    return (
+      <section className="carte audio-call">
+        <div className="audio-call-head">
+          <span className="audio-call-ico" aria-hidden="true"><Icon name="mic" size={20} /></span>
+          <div>
+            <b>{t('audio.callTitle')}</b>
+            <p className="muted">{t('audio.callIntro')}</p>
+          </div>
+        </div>
+        <div className="ligne audio-buttons">
+          <button type="button" className="btn sm pri" disabled={call.installing}
+            onClick={() => void send({ action: 'cable-install' })}>
+            <Icon name="download" size={15} />{t(call.installing ? 'audio.cableInstalling' : 'audio.cableInstall')}
+          </button>
+          <small className="muted">{t('audio.cableNote')}</small>
+        </div>
+      </section>
+    );
+  }
+  const status = !call.enabled ? 'off' : call.working ? 'on' : 'error';
+  return (
+    <section className="carte audio-call">
+      <div className="audio-call-head">
+        <span className={`audio-call-ico ${status}`} aria-hidden="true"><Icon name="mic" size={20} /></span>
+        <div>
+          <b>{t('audio.callTitle')}</b>
+          <p className="muted">{t('audio.callUse', { name: call.microphone ?? 'CABLE Output' })}</p>
+        </div>
+        <span className={`audio-pill ${status}`} role="status">{t('audio.callStatus.' + status)}</span>
+      </div>
+      <div className="ligne audio-buttons">
+        <label className="ligne">
+          <input type="checkbox" className="sw" checked={call.enabled}
+            onChange={(event) => void send({ action: 'call', value: event.target.checked })} />
+          {t('audio.callSwitch')}
+        </label>
+        <button type="button" className="btn sm gh" onClick={() => void send({ action: 'sound-settings' })}>
+          <Icon name="edit" size={15} />{t('audio.cableRename')}
+        </button>
+      </div>
+      {status === 'error' && <small className="muted">{t('audio.callError')}</small>}
+    </section>
+  );
 }
 
 export function Soundboards({ state, send, importClips }: {
@@ -47,106 +97,143 @@ export function Soundboards({ state, send, importClips }: {
     if (source !== before) void send({ action: 'clip-move', target: source, before });
   }
 
+  const tones = ['lavande', 'menthe', 'corail', 'or', 'ambre'];
+
   return (
     <div className="audio-stack">
-      <div className="ligne audio-buttons">
-        {state.banks.map((item) => (
-          <button type="button" key={item.id} className={`btn sm${bankId === item.id ? ' pri' : ''}`}
-            onClick={() => { setBank(item.id); setClip(null); }} aria-pressed={bankId === item.id}>
-            <Icon name="folder" size={15} />{item.name}
-          </button>
-        ))}
-        <button type="button" className="btn sm" onClick={() => setNewBank(!newBank)}>
-          <Icon name="plus" size={15} />{t('audio.newBank')}
-        </button>
-        <button type="button" className="btn sm dn" disabled={!state.playing} onClick={() => void send({ action: 'stop' })}>
-          <Icon name="x" size={15} />{t('audio.stop')}
-        </button>
-      </div>
-      {newBank && <form className="ligne audio-buttons" onSubmit={(event) => {
-        event.preventDefault();
-        if (!name.trim()) return;
-        void send({ action: 'bank-add', name });
-        setName(''); setNewBank(false);
-      }}>
-        <input className="input sm" maxLength={60} value={name} onChange={(event) => setName(event.target.value)}
-          aria-label={t('audio.bankName')} placeholder={t('audio.bankName')} autoFocus required />
-        <button type="submit" className="btn sm pri">{t('audio.create')}</button>
-      </form>}
-      {!bank && <div className="vide"><Icon name="layers" /><p>{t(state.banks.length ? 'audio.chooseBank' : 'audio.noBanks')}</p></div>}
-      {bank && <>
-        <div className="ligne audio-split audio-buttons">
-          <NameField key={bank.id} value={bank.name} label={t('audio.bankName')}
-            change={(value) => { if (value) void send({ action: 'bank-rename', target: bank.id, name: value }); }} />
-          <button type="button" className="btn sm pri" onClick={() => void importClips(bank.id)}>
-            <Icon name="upload" size={15} />{t('audio.import')}
-          </button>
-        </div>
-        <div className={`audio-layout${clip ? ' audio-with-details' : ''}`}>
-          <div>
-            {bank.clips.length === 0 && <div className="vide"><Icon name="play" /><p>{t('audio.noClips')}</p></div>}
-            <div className="audio-clip-grid">
-              {bank.clips.map((item, index) => (
-                <button type="button" key={item.id} className={`carte audio-clip${item.id === clipId ? ' on' : ''}${item.id === dropTarget ? ' over' : ''}`}
-                  aria-expanded={item.id === clipId} draggable onClick={() => setClip(item.id)}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = 'move';
-                    event.dataTransfer.setData('text/plain', item.id);
-                    setDragging(item.id);
-                  }}
-                  onDragEnd={() => { setDragging(null); setDropTarget(null); }}
-                  onDragOver={(event) => {
-                    if (!dragging || dragging === item.id) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                    setDropTarget(item.id);
-                  }}
-                  onDragLeave={() => setDropTarget((old) => old === item.id ? null : old)}
-                  onDrop={(event) => {
-                    if (!dragging) return;
-                    event.preventDefault();
-                    const box = event.currentTarget.getBoundingClientRect();
-                    const before = event.clientX > box.left + box.width / 2 ? bank.clips[index + 1]?.id ?? null : item.id;
-                    move(dragging, before);
-                    setDragging(null); setDropTarget(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-                    event.preventDefault();
-                    if (event.key === 'ArrowLeft' && index > 0) move(item.id, bank.clips[index - 1].id);
-                    if (event.key === 'ArrowRight' && index < bank.clips.length - 1) move(item.id, bank.clips[index + 2]?.id ?? null);
-                  }}>
-                  <ClipIcon clip={item} />
-                  <b>{item.name}</b>
-                  {item.id === state.playing && <small className="muted">{t('audio.active')}</small>}
+      <CallCard state={state} send={send} />
+      <div className="sb">
+        <nav className="sb-banks carte" aria-label={t('audio.soundboards')}>
+          <span className="lbl-mono">{t('audio.soundboards')}</span>
+          {state.banks.map((item, index) => (
+            <button type="button" key={item.id} className={`sb-bank${bankId === item.id ? ' on' : ''}`}
+              onClick={() => { setBank(item.id); setClip(null); }} aria-pressed={bankId === item.id}>
+              <span className={`sb-bank-dot ${tones[index % tones.length]}`} aria-hidden="true" />
+              <span>{item.name}</span>
+              <small className="mono">{item.clips.length}</small>
+            </button>
+          ))}
+          {newBank ? <form className="sb-new" onSubmit={(event) => {
+            event.preventDefault();
+            if (!name.trim()) return;
+            void send({ action: 'bank-add', name });
+            setName(''); setNewBank(false);
+          }}>
+            <input className="input sm" maxLength={60} value={name} onChange={(event) => setName(event.target.value)}
+              aria-label={t('audio.bankName')} placeholder={t('audio.bankName')} autoFocus required
+              onKeyDown={(event) => { if (event.key === 'Escape') setNewBank(false); }} />
+            <button type="submit" className="btn sm pri">{t('audio.create')}</button>
+          </form> : (
+            <button type="button" className="sb-bank sb-add" onClick={() => setNewBank(true)}>
+              <Icon name="plus" size={15} /><span>{t('audio.newBank')}</span>
+            </button>
+          )}
+        </nav>
+        <div className="sb-main">
+          {!bank && <div className="vide"><Icon name="layers" /><p>{t(state.banks.length ? 'audio.chooseBank' : 'audio.noBanks')}</p></div>}
+          {bank && <>
+            <div className="sb-head">
+              <NameField key={bank.id} value={bank.name} label={t('audio.bankName')}
+                change={(value) => { if (value) void send({ action: 'bank-rename', target: bank.id, name: value }); }} />
+              <label className="audio-field">
+                <span className="lbl-mono">{t('audio.bankOutput')}</span>
+                <select className="select sm" value={bank.output ?? ''}
+                  onChange={(event) => void send({ action: 'bank-output', target: bank.id, output: event.target.value || null })}>
+                  <option value="">{t('audio.windowsDefault')}</option>
+                  {bank.output && !state.outputs.some((item) => item.id === bank.output) &&
+                    <option value={bank.output}>{t('audio.unplugged')}</option>}
+                  {state.outputs.filter((item) => !/VB-Audio Virtual Cable/i.test(item.name))
+                    .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <div className="ligne audio-buttons sb-actions">
+                <button type="button" className="btn sm" onClick={() => void importClips(bank.id)}>
+                  <Icon name="upload" size={15} />{t('audio.import')}
                 </button>
-              ))}
+                <button type="button" className="btn sm dn" disabled={!state.playing} onClick={() => void send({ action: 'stop' })}>
+                  <Icon name="x" size={15} />{t('audio.stop')}
+                </button>
+              </div>
             </div>
-          </div>
-          {clip && <aside className="carte audio-details" aria-label={t('audio.editClip')}>
-            <div className="ligne audio-split">
-              <span className="ligne"><ClipIcon clip={clip} /> <b>{clip.name}</b></span>
-              <button type="button" className="btn xs gh ico" aria-label={t('common.close')} onClick={() => setClip(null)}>
-                <Icon name="x" size={15} />
-              </button>
+            <div className={`audio-layout${clip ? ' audio-with-details' : ''}`}>
+              <div>
+                {bank.clips.length === 0 && <div className="vide"><Icon name="play" /><p>{t('audio.noClips')}</p></div>}
+                <div className="sb-grid">
+                  {bank.clips.map((item, index) => (
+                    <div key={item.id} className={`sb-tile ${tones[index % tones.length]}${item.id === clipId ? ' on' : ''}${item.id === dropTarget ? ' over' : ''}${item.id === state.playing ? ' joue' : ''}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', item.id);
+                        setDragging(item.id);
+                      }}
+                      onDragEnd={() => { setDragging(null); setDropTarget(null); }}
+                      onDragOver={(event) => {
+                        if (!dragging || dragging === item.id) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
+                        setDropTarget(item.id);
+                      }}
+                      onDragLeave={() => setDropTarget((old) => old === item.id ? null : old)}
+                      onDrop={(event) => {
+                        if (!dragging) return;
+                        event.preventDefault();
+                        const box = event.currentTarget.getBoundingClientRect();
+                        const before = event.clientX > box.left + box.width / 2 ? bank.clips[index + 1]?.id ?? null : item.id;
+                        move(dragging, before);
+                        setDragging(null); setDropTarget(null);
+                      }}>
+                      <button type="button" className="sb-play" aria-label={t('audio.play') + ' · ' + item.name}
+                        onClick={() => void send(item.id === state.playing ? { action: 'stop' } : { action: 'play', target: item.id })}
+                        onKeyDown={(event) => {
+                          if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+                          event.preventDefault();
+                          if (event.key === 'ArrowLeft' && index > 0) move(item.id, bank.clips[index - 1].id);
+                          if (event.key === 'ArrowRight' && index < bank.clips.length - 1) move(item.id, bank.clips[index + 2]?.id ?? null);
+                        }}>
+                        <span className="sb-ico"><ClipIcon clip={item} /></span>
+                        <b>{item.name}</b>
+                        {item.id === state.playing && <span className="sb-eq" aria-hidden="true"><i /><i /><i /><i /></span>}
+                      </button>
+                      <button type="button" className="sb-edit" aria-label={t('audio.editClip') + ' · ' + item.name}
+                        aria-expanded={item.id === clipId} onClick={() => setClip(item.id === clipId ? null : item.id)}>
+                        <Icon name="edit" size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <label className="ligne audio-silent sb-overlap">
+                  <input type="checkbox" className="sw" checked={state.overlap}
+                    onChange={(event) => void send({ action: 'overlap', value: event.target.checked })} />
+                  {t('audio.overlap')}
+                </label>
+              </div>
+              {clip && <aside className="carte audio-details" aria-label={t('audio.editClip')}>
+                <div className="ligne audio-split">
+                  <span className="ligne"><ClipIcon clip={clip} /> <b>{clip.name}</b></span>
+                  <button type="button" className="btn xs gh ico" aria-label={t('common.close')} onClick={() => setClip(null)}>
+                    <Icon name="x" size={15} />
+                  </button>
+                </div>
+                <NameField key={clip.id} label={t('audio.clipName')} value={clip.name}
+                  change={(value) => { if (value) void send({ action: 'clip-edit', target: clip.id, name: value }); }} />
+                <NameField key={clip.id + '-icon'} label={t('audio.clipIcon')} value={clip.icon ?? ''} max={16} allowEmpty
+                  change={(icon) => void send({ action: 'clip-edit', target: clip.id, icon })} />
+                <VolumeSlider key={clip.id + '-volume'} value={clip.volume} label={t('audio.volume')}
+                  onChange={(value) => void send({ action: 'clip-edit', target: clip.id, value })} />
+                <div className="ligne audio-buttons">
+                  <button type="button" className="btn sm pri" onClick={() => void send({ action: 'play', target: clip.id })}>
+                    <Icon name="play" size={15} />{t('audio.play')}
+                  </button>
+                  <button type="button" className="btn sm dn" onClick={() => setRemove(true)}>
+                    <Icon name="trash" size={15} />{t('audio.deleteClip')}
+                  </button>
+                </div>
+              </aside>}
             </div>
-            <NameField key={clip.id} label={t('audio.clipName')} value={clip.name}
-              change={(value) => { if (value) void send({ action: 'clip-edit', target: clip.id, name: value }); }} />
-            <NameField key={clip.id + '-icon'} label={t('audio.clipIcon')} value={clip.icon ?? ''} max={16} allowEmpty
-              change={(icon) => void send({ action: 'clip-edit', target: clip.id, icon })} />
-            <VolumeSlider key={clip.id + '-volume'} value={clip.volume} label={t('audio.volume')}
-              onChange={(value) => void send({ action: 'clip-edit', target: clip.id, value })} />
-            <div className="ligne audio-buttons">
-              <button type="button" className="btn sm pri" onClick={() => void send({ action: 'play', target: clip.id })}>
-                <Icon name="play" size={15} />{t('audio.play')}
-              </button>
-              <button type="button" className="btn sm dn" onClick={() => setRemove(true)}>
-                <Icon name="trash" size={15} />{t('audio.deleteClip')}
-              </button>
-            </div>
-          </aside>}
+          </>}
         </div>
-      </>}
+      </div>
       {remove && clip && <Feuille titre={t('audio.deleteClip')} onClose={() => setRemove(false)}>
         <p>{clip.name}</p>
         <button type="button" className="btn dn" onClick={() => {

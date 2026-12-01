@@ -70,3 +70,154 @@
 .audio-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; }
 .audio-route > small { grid-column: 1 / -1; }
 @media (max-width: 560px) { .audio-route { grid-template-columns: minmax(0, 1fr); } }
+
+.audio-call { padding: 14px; display: grid; gap: 12px; }
+.audio-call-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.audio-call-head p { margin: 2px 0 0; }
+.audio-call-ico {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: var(--acc-dim); color: var(--accent);
+}
+.audio-call-ico.on { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.audio-call-ico.error { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.audio-pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.audio-pill.on { border-color: transparent; background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.audio-pill.error { border-color: transparent; background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+@media (max-width: 560px) { .audio-call-head { grid-template-columns: auto minmax(0, 1fr); } .audio-pill { grid-column: 2; justify-self: start; } }
+
+/* ------------------------------------------------ console façon Wave Link */
+.audio-groups { flex-wrap: wrap; }
+.audio-groups button { flex: 0 1 auto; min-width: max-content; }
+.audio-console {
+  display: flex; gap: 10px; min-width: 0; padding: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.audio-fixed { display: flex; gap: 10px; padding-right: 10px; border-right: 1px solid var(--line); }
+.audio-strips { display: flex; gap: 10px; overflow-x: auto; min-width: 0; flex: 1; padding-bottom: 4px; scrollbar-width: thin; }
+.audio-strips-vide { flex: 1; align-self: center; }
+.audio-strip {
+  flex: 0 0 96px; display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center; gap: 8px;
+  padding: 10px 8px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+  transition: border-color .15s, background .15s;
+}
+
+.audio-strip.master, .audio-strip.mic { flex-basis: 108px; }
+.audio-strip.on { border-color: var(--acc-line); background: var(--acc-dim); }
+.audio-strip.master { background: linear-gradient(180deg, var(--acc-dim), var(--card) 70%); border-color: var(--acc-line); }
+.audio-strip-head {
+  display: grid; justify-items: center; gap: 3px; width: 100%; min-width: 0;
+  padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: default; text-align: center;
+}
+button.audio-strip-head { cursor: pointer; border-radius: var(--r-sm); }
+button.audio-strip-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.audio-strip-head b, .audio-strip-head small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audio-strip-head b { font-size: 12.5px; }
+.audio-strip-head small { font-size: 11px; color: var(--muted); }
+.audio-strip-ico {
+  position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--pop); color: var(--accent); margin-bottom: 3px;
+}
+.audio-strip-ico .audio-app-icon { width: 26px; height: 26px; }
+.audio-strip-ico .audio-active { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--card); }
+.audio-strip-body { display: flex; gap: 8px; align-items: stretch; height: 190px; }
+.audio-meter {
+  position: relative; width: 6px; border-radius: 4px; background: var(--creux); overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.audio-meter i {
+  position: absolute; left: 0; right: 0; bottom: 0; border-radius: inherit;
+  background: linear-gradient(0deg, var(--ok) 0 65%, var(--warn) 85%, var(--danger));
+  background-size: 100% 190px; background-position: bottom; transition: height .09s linear;
+}
+.audio-fader {
+  writing-mode: vertical-lr; direction: rtl; appearance: none; -webkit-appearance: none;
+  width: 30px; height: 100%; margin: 0; background: transparent; cursor: pointer;
+}
+.audio-fader::-webkit-slider-runnable-track {
+  width: 6px; border-radius: 4px;
+  background: linear-gradient(0deg, var(--accent) var(--v), var(--line2) var(--v));
+}
+.audio-fader::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 26px; height: 14px; margin-left: -10px; border-radius: 5px;
+  background: var(--text); border: 3px solid var(--card); box-shadow: var(--sh-plat);
+}
+.audio-fader:focus-visible { outline: none; }
+.audio-fader:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+.audio-fader:disabled { opacity: .45; cursor: not-allowed; }
+.audio-strip-value { font-size: 12px; color: var(--soft); }
+.audio-mute {
+  display: grid; place-items: center; width: 34px; height: 30px; border-radius: var(--r-sm);
+  border: 1px solid var(--line2); background: var(--pop); color: var(--soft); cursor: pointer;
+}
+.audio-mute:hover { border-color: var(--acc-line); color: var(--text); }
+.audio-mute.on { background: color-mix(in srgb, var(--danger) 20%, transparent); border-color: transparent; color: var(--danger); }
+.audio-strip.muet .audio-fader::-webkit-slider-runnable-track { background: linear-gradient(0deg, var(--muted) var(--v), var(--line2) var(--v)); }
+.audio-options { gap: 18px; }
+@media (max-width: 700px) {
+  .audio-console { flex-direction: column; }
+  .audio-fixed { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 10px; }
+  .audio-strip { flex-basis: 84px; }
+  .audio-strip-body { height: 150px; }
+}
+
+/* ------------------------------------------------ soundboard façon Voicemod */
+.sb { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sb-banks { display: grid; gap: 4px; padding: 12px 8px; position: sticky; top: 0; }
+.sb-banks > .lbl-mono { padding: 0 8px 6px; }
+.sb-bank {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 9px 10px; border: 0; border-radius: var(--r-md); background: none; color: var(--soft);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.sb-bank span:not(.sb-bank-dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-bank small { color: var(--muted); font-size: 11px; }
+.sb-bank:hover { background: var(--pop); color: var(--text); }
+.sb-bank.on { background: var(--acc-dim); color: var(--text); font-weight: 600; }
+.sb-add { grid-template-columns: auto 1fr; color: var(--muted); }
+.sb-bank-dot { width: 10px; height: 10px; border-radius: 4px; background: var(--tone); }
+.sb-new { display: grid; gap: 6px; padding: 4px; }
+.sb-main { display: grid; gap: 14px; min-width: 0; }
+.sb-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.sb-head .audio-field .input, .sb-head .audio-field .select { width: 100%; }
+.sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+.lavande { --tone: var(--sw-lavande); } .menthe { --tone: var(--sw-menthe); } .corail { --tone: var(--sw-corail); }
+.or { --tone: var(--sw-or); } .ambre { --tone: var(--sw-ambre); }
+.sb-tile {
+  position: relative; aspect-ratio: 1; border-radius: 18px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 30%, var(--card)), color-mix(in srgb, var(--tone) 10%, var(--card)) 75%);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--line));
+  transition: transform .15s var(--ease), box-shadow .15s, border-color .15s;
+}
+.sb-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-s); border-color: color-mix(in srgb, var(--tone) 70%, transparent); }
+.sb-tile.on, .sb-tile.over { border-color: var(--tone); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 55%, transparent); }
+.sb-tile.joue { border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 45%, transparent), 0 0 28px color-mix(in srgb, var(--tone) 35%, transparent); }
+.sb-play {
+  display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; gap: 6px;
+  width: 100%; height: 100%; padding: 14px 10px 12px; border: 0; border-radius: inherit;
+  background: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.sb-play:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.sb-play b { max-width: 100%; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-ico {
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
+  background: color-mix(in srgb, var(--tone) 24%, transparent); color: var(--tone);
+}
+.sb-ico .audio-emoji { font-size: 30px; line-height: 1; }
+.sb-edit {
+  position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 26px; height: 26px;
+  border: 0; border-radius: 8px; background: var(--glass); color: var(--soft); cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.sb-tile:hover .sb-edit, .sb-tile.on .sb-edit, .sb-edit:focus-visible { opacity: 1; }
+.sb-eq { position: absolute; left: 10px; top: 10px; display: flex; gap: 2px; align-items: end; height: 14px; }
+.sb-eq i { width: 3px; border-radius: 2px; background: var(--tone); animation: sb-eq .9s ease-in-out infinite; }
+.sb-eq i:nth-child(2) { animation-delay: -.3s; } .sb-eq i:nth-child(3) { animation-delay: -.6s; } .sb-eq i:nth-child(4) { animation-delay: -.15s; }
+@keyframes sb-eq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+@media (prefers-reduced-motion: reduce) { .sb-eq i { animation: none; height: 10px; } .sb-tile { transition: none; } }
+.sb-overlap { margin-top: 12px; }
+@media (max-width: 760px) {
+  .sb { grid-template-columns: minmax(0, 1fr); }
+  .sb-banks { position: static; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
+  .sb-banks > .lbl-mono { display: none; }
+  .sb-head { grid-template-columns: minmax(0, 1fr); }
+  .sb-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}

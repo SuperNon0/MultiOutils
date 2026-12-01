@@ -1,17 +1,29 @@
 import { BrowserWindow, ipcMain } from 'electron';
-import type { ClipPlayback } from '../../../common/audio';
+import type { EngineMessage } from '../../../common/audio';
 import { loadRenderer, preloadPath } from '../../windows';
 
+type Call = Extract<EngineMessage, { type: 'call' }>;
+type Play = Extract<EngineMessage, { type: 'play' }>;
+
+/**
+ * Moteur audio dans une fenêtre cachée (Chromium sait jouer sur une sortie
+ * précise et capter le micro) : lecture des sons et, en mode appel, envoi de la
+ * voix et des sons dans le micro virtuel.
+ */
 export class SoundPlayer {
   private window: BrowserWindow | null = null;
   private ready = false;
-  private current: ClipPlayback | null = null;
   private sequence = 0;
   private timeout: ReturnType<typeof setTimeout> | undefined;
+  private readonly active = new Map<number, string>();
+  private call: Call = { type: 'call', mic: null, cable: null };
   failed = false;
+  /** null : appel désactivé ; true/false : la voix part bien dans le micro virtuel. */
+  callOk: boolean | null = null;
 
+  /** Dernier son lancé encore en lecture. */
   get playing(): string | null {
-    return this.current?.clip ?? null;
+    return [...this.active.values()].at(-1) ?? null;
   }
 
   register(): void {
@@ -19,60 +31,42 @@ export class SoundPlayer {
       if (event.sender !== this.window?.webContents) return;
       this.ready = true;
       clearTimeout(this.timeout);
-      this.send();
+      // Le mode appel d'abord, puis le son demandé pendant le chargement.
+      this.post(this.call);
     });
     ipcMain.on('audio:player-finished', (event, request: unknown, failed: unknown) => {
-      if (event.sender !== this.window?.webContents || request !== this.current?.request) return;
-      this.failed = failed === true;
-      this.current = null;
+      if (event.sender !== this.window?.webContents || typeof request !== 'number') return;
+      if (!this.active.delete(request)) return;
+      if (failed === true) this.failed = true;
+    });
+    ipcMain.on('audio:call-status', (event, ok: unknown) => {
+      if (event.sender !== this.window?.webContents || this.call.cable === null) return;
+      this.callOk = ok === true;
     });
   }
 
-  play(clip: string, volume: number): void {
-    this.current = { request: ++this.sequence, clip, volume };
+  play(message: Omit<Play, 'type' | 'request'>): void {
+    const play: Play = { type: 'play', request: ++this.sequence, ...message };
+    if (!message.overlap) this.active.clear();
+    this.active.set(play.request, play.clip);
     this.failed = false;
-    if (!this.window || this.window.isDestroyed()) {
-      this.ready = false;
-      const window = new BrowserWindow({
-        show: false,
-        skipTaskbar: true,
-        webPreferences: {
-          preload: preloadPath(),
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true,
-          backgroundThrottling: false,
-          autoplayPolicy: 'no-user-gesture-required'
-        }
-      });
-      this.window = window;
-      window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      window.webContents.on('will-navigate', (event) => event.preventDefault());
-      window.on('closed', () => {
-        if (this.window !== window) return;
-        this.window = null;
-        this.ready = false;
-        this.current = null;
-        clearTimeout(this.timeout);
-      });
-      window.webContents.on('render-process-gone', () => {
-        this.failed = this.current !== null;
-        if (!window.isDestroyed()) window.destroy();
-      });
-      this.timeout = setTimeout(() => {
-        if (this.window !== window || this.ready) return;
-        this.failed = this.current !== null;
-        window.destroy();
-      }, 8000);
-      loadRenderer(window, 'audio-player');
-    }
-    this.send();
+    this.ensure();
+    this.post(play);
   }
 
   stop(): void {
     this.failed = false;
-    this.current = null;
-    this.send();
+    this.active.clear();
+    this.post({ type: 'stop' });
+  }
+
+  /** Active ou coupe l'envoi de la voix dans le micro virtuel. */
+  setCall(mic: string | null, cable: string | null): void {
+    if (this.call.mic === mic && this.call.cable === cable) return;
+    this.call = { type: 'call', mic, cable };
+    this.callOk = cable === null ? null : false;
+    if (cable !== null) this.ensure();
+    this.post(this.call);
   }
 
   dispose(): void {
@@ -80,9 +74,56 @@ export class SoundPlayer {
     this.window?.destroy();
   }
 
-  private send(): void {
+  private ensure(): void {
+    if (this.window && !this.window.isDestroyed()) return;
+    this.ready = false;
+    const window = new BrowserWindow({
+      show: false,
+      skipTaskbar: true,
+      webPreferences: {
+        preload: preloadPath(),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        backgroundThrottling: false,
+        autoplayPolicy: 'no-user-gesture-required'
+      }
+    });
+    this.window = window;
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.on('closed', () => {
+      if (this.window !== window) return;
+      this.window = null;
+      this.ready = false;
+      this.active.clear();
+      clearTimeout(this.timeout);
+    });
+    window.webContents.on('render-process-gone', () => {
+      this.failed = this.active.size > 0;
+      if (this.call.cable) this.callOk = false;
+      if (!window.isDestroyed()) window.destroy();
+      // Le mode appel doit survivre à un plantage de la fenêtre de lecture.
+      if (this.call.cable) setTimeout(() => this.ensure(), 1000);
+    });
+    this.timeout = setTimeout(() => {
+      if (this.window !== window || this.ready) return;
+      this.failed = this.active.size > 0;
+      window.destroy();
+    }, 8000);
+    loadRenderer(window, 'audio-player');
+  }
+
+  private pending: EngineMessage[] = [];
+
+  private post(message: EngineMessage): void {
     if (this.ready && this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('audio:playback', this.current);
+      this.window.webContents.send('audio:engine', message);
+      for (const queued of this.pending.splice(0)) this.window.webContents.send('audio:engine', queued);
+    } else if (message.type === 'play') {
+      this.pending = [message];
+    } else if (message.type === 'stop') {
+      this.pending = [];
     }
   }
 }

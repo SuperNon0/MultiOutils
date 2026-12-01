@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applicationId, guid, policyDeviceId } from './core-audio';
 import { readAudioCommand, readAudioControl } from './control';
 import { moveClip } from './library';
+import { cableDownloadUrl, findCable } from './cable';
 import { audioSignature, collectTracks } from './tracks';
 import { AudioWatch } from './watch';
 
@@ -37,7 +38,8 @@ describe('Commandes audio', () => {
     const state = {
       status: 'ready' as const, tracks: [track], inputs: [], outputs: [], microphone: null,
       preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false,
-      routes: [], canRoute: true, silence: 8
+      routes: [], canRoute: true, silence: 8, overlap: false,
+      call: { installed: false, microphone: null, enabled: false, working: null, installing: false }
     };
     expect(audioSignature({ ...state, tracks: [{ ...track, peak: 0.9 }] })).toBe(audioSignature(state));
     expect(audioSignature({ ...state, tracks: [{ ...track, active: false }] })).not.toBe(audioSignature(state));
@@ -71,6 +73,25 @@ describe('Commandes audio', () => {
   it('builds the device id expected by AudioPolicyConfig', () => {
     expect(policyDeviceId('{0.0.0.00000000}.{abc}'))
       .toBe('\\\\?\\SWD#MMDEVAPI#{0.0.0.00000000}.{abc}#{e6327cad-dcec-4949-ae8a-991e976a79d2}');
+  });
+
+  it('finds VB-Cable even after the microphone was renamed in Windows', () => {
+    const device = (id: string, name: string) => ({ id, name, volume: 100, muted: false });
+    const cable = findCable(
+      [device('o1', 'Casque (G Pro X)'), device('o2', 'CABLE Input (VB-Audio Virtual Cable)')],
+      [device('i1', 'Micro (G Pro X)'), device('i2', 'Micro MultiOutils (VB-Audio Virtual Cable)')]
+    );
+    expect(cable.input?.id).toBe('o2');
+    expect(cable.output?.id).toBe('i2');
+    expect(findCable([device('o1', 'Casque')], []).input).toBeUndefined();
+  });
+
+  it('reads the current VB-Cable download link from the official page', () => {
+    expect(cableDownloadUrl('<a href="https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip">'))
+      .toBe('https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip');
+    expect(cableDownloadUrl('<a href="/Download_CABLE/VBCABLE_Driver_Pack45.zip">'))
+      .toBe('https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip');
+    expect(cableDownloadUrl('rien')).toBeNull();
   });
 
   it('passes Microsoft GUIDs in the ABI byte order', () => {

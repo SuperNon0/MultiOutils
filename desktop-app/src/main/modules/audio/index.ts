@@ -29,6 +29,7 @@ export function createAudioMainModule(registerMedia: (handler: (id: string) => P
         if (!file) return new Response(null, { status: 404 });
         return net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 }));
       });
+      ipcMain.handle('audio:levels', () => audio.levels());
       ipcMain.handle('audio:wait', (_event, since: unknown) => audio.wait(revisionOf(since)));
       ipcMain.handle('audio:execute', (_event, raw: unknown) => {
         const command = readAudioCommand(raw);

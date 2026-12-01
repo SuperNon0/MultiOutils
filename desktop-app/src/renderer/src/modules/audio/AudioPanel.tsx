@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AudioCommand, AudioDevice, AudioSnapshot, AudioTrack } from '@multioutils/shared';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
@@ -178,36 +178,106 @@ function TrackDetails({ track, state, send, close, previous, next }: {
   );
 }
 
+/** Niveau sonore en direct (barre verticale) tant que le mixeur est affiché. */
+function useLevels(): Record<string, number> {
+  const [levels, setLevels] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let active = true;
+    let timer = 0;
+    const tick = async (): Promise<void> => {
+      if (!document.hidden) {
+        const next = await window.api.audio.levels().catch(() => null);
+        if (active && next) setLevels(next);
+      }
+      if (active) timer = window.setTimeout(() => void tick(), 120);
+    };
+    void tick();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, []);
+  return levels;
+}
+
+/** Fader vertical : le réglage n'est envoyé qu'au relâchement. */
+function Fader({ value, label, disabled, onChange }: {
+  value: number; label: string; disabled?: boolean; onChange(value: number): void;
+}): ReactNode {
+  const [draft, setDraft] = useState<number | null>(null);
+  useEffect(() => { setDraft(null); }, [value]);
+  const shown = draft ?? value;
+  return (
+    <input type="range" className="audio-fader" min={0} max={100} value={shown} aria-label={label} disabled={disabled}
+      style={{ '--v': shown + '%' } as CSSProperties}
+      onChange={(event) => setDraft(Number(event.target.value))}
+      onPointerUp={(event) => { if (draft !== null) onChange(Number(event.currentTarget.value)); }}
+      onKeyUp={(event) => {
+        if (draft !== null && ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+          onChange(Number(event.currentTarget.value));
+        }
+      }}
+      onPointerCancel={() => setDraft(null)} />
+  );
+}
+
+/** Une tranche de console, façon Wave Link : logo, nom, fader + vumètre, volume, muet. */
+function Strip({ name, sub, icon, volume, muted, level, locked, active, selected, kind, onVolume, onMute, onOpen }: {
+  name: string; sub: string; icon: ReactNode; volume: number; muted: boolean; level: number;
+  locked?: boolean; active?: boolean; selected?: boolean; kind?: 'master' | 'mic';
+  onVolume(value: number): void; onMute(): void; onOpen?: () => void;
+}): ReactNode {
+  const { t } = useI18n();
+  const head = (
+    <>
+      <span className="audio-strip-ico">{icon}{active && !muted && <i className="audio-active" />}</span>
+      <b>{name}</b>
+      <small>{sub}</small>
+    </>
+  );
+  return (
+    <div className={`audio-strip${kind ? ' ' + kind : ''}${selected ? ' on' : ''}${muted ? ' muet' : ''}`}>
+      {onOpen ? (
+        <button type="button" className="audio-strip-head" onClick={onOpen} aria-expanded={selected}>{head}</button>
+      ) : <div className="audio-strip-head">{head}</div>}
+      <div className="audio-strip-body">
+        <span className="audio-meter" aria-hidden="true"><i style={{ height: Math.round(Math.sqrt(muted ? 0 : level) * 100) + '%' }} /></span>
+        <Fader value={volume} label={t('audio.volume') + ' · ' + name} disabled={locked} onChange={onVolume} />
+      </div>
+      <span className="audio-strip-value mono">{volume}</span>
+      <button type="button" className={`audio-mute${muted ? ' on' : ''}`} disabled={locked} onClick={onMute}
+        aria-pressed={muted} aria-label={t(muted ? 'audio.unmute' : 'audio.mute') + ' · ' + name}>
+        <Icon name={locked ? 'lock' : muted ? 'speakeroff' : 'speaker'} size={16} />
+      </button>
+    </div>
+  );
+}
+
 function MixerView({ state, send }: { state: AudioSnapshot; send: SendAudio }): ReactNode {
   const { t } = useI18n();
+  const levels = useLevels();
   const [group, setGroup] = useState('all');
   const [showSilent, setShowSilent] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState('');
-  const cards = useRef<HTMLDivElement>(null);
   const master = state.outputs.find((item) => item.id === state.master);
+  const mic = state.inputs.find((item) => item.id === state.microphone);
   const tracks = state.tracks.filter((track) => (showSilent || track.active || track.pinned || track.muted)
     && (group === 'all' || (track.group ?? '') === group));
   const index = tracks.findIndex((item) => item.id === selected);
   const current = tracks[index];
   const groups = [{ id: 'all', name: t('audio.allTracks') }, ...state.groups, { id: '', name: t('audio.ungrouped') }];
-  const close = (): void => {
-    setSelected(null);
-    [...(cards.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
-      .find((button) => button.dataset.track === current?.id)?.focus();
-  };
+  const masterLevel = Math.max(0, ...state.tracks.filter((item) => !item.muted).map((item) => levels[item.id] ?? 0));
 
   return (
     <div className="audio-stack">
-      {master && <DeviceLevel device={master} send={send} title={t('audio.master')} target="master" />}
-      <div className="ligne audio-buttons">
-        {groups.map((item) => (
-          <button type="button" key={item.id} className={`btn sm${item.id === group ? ' pri' : ''}`}
-            aria-pressed={item.id === group} onClick={() => { setGroup(item.id); setSelected(null); }}>
-            {item.name}
-          </button>
-        ))}
+      <div className="ligne audio-split audio-buttons">
+        <nav className="seg audio-groups" aria-label={t('audio.group')}>
+          {groups.map((item) => (
+            <button type="button" key={item.id} className={item.id === group ? 'on' : undefined}
+              aria-pressed={item.id === group} onClick={() => { setGroup(item.id); setSelected(null); }}>
+              {item.name}
+            </button>
+          ))}
+        </nav>
         <button type="button" className="btn sm gh" onClick={() => setCreatingGroup(!creatingGroup)}>
           <Icon name="plus" size={15} />{t('audio.newGroup')}
         </button>
@@ -223,51 +293,51 @@ function MixerView({ state, send }: { state: AudioSnapshot; send: SendAudio }): 
         <button type="submit" className="btn sm pri">{t('audio.create')}</button>
       </form>}
       <div className={`audio-layout${current ? ' audio-with-details' : ''}`}>
-        <div className="audio-stack">
-          <div className="audio-track-grid" ref={cards}>
+        <div className="audio-console">
+          {(master || mic) && <div className="audio-fixed">
+            {master && <Strip kind="master" name={t('audio.masterShort')} sub={master.name} icon={<Icon name="monitor" size={20} />}
+              volume={master.volume} muted={master.muted} level={masterLevel}
+              onVolume={(value) => void send({ action: 'volume', target: 'master', value })}
+              onMute={() => void send({ action: 'mute', target: 'master' })} />}
+            {mic && <Strip kind="mic" name={t('audio.mic')} sub={mic.name} icon={<Icon name="mic" size={20} />}
+              volume={mic.volume} muted={mic.muted} level={levels.mic ?? 0}
+              onVolume={(value) => void send({ action: 'volume', target: 'mic', value })}
+              onMute={() => void send({ action: 'mute', target: 'mic' })} />}
+          </div>}
+          <div className="audio-strips">
             {tracks.map((track) => (
-              <button key={track.id} type="button" className={`carte audio-track${track.id === selected ? ' on' : ''}`}
-                data-track={track.id} aria-expanded={track.id === selected}
-                aria-controls={track.id === selected ? 'audio-track-details' : undefined}
-                onClick={() => setSelected(track.id === selected ? null : track.id)}>
-                <span className="ligne audio-split">
-                  <TrackIcon track={track} />
-                  <span className="ligne">
-                    {track.active && !track.muted && <span className="audio-active" role="img" aria-label={t('audio.active')} />}
-                    <Icon name={track.locked ? 'lock' : 'chevronRight'} size={15} />
-                  </span>
-                </span>
-                <b>{track.name}</b>
-                <small className="muted">
-                  {track.muted ? t('audio.muted') : state.groups.find((item) => item.id === track.group)?.name ?? t('audio.ungrouped')}
-                </small>
-                <span className="ligne">
-                  <span className="audio-track-meter" aria-hidden="true"><i style={{ width: track.volume + '%' }} /></span>
-                  <span className="mono">{track.volume} %</span>
-                </span>
-              </button>
+              <Strip key={track.id} name={track.name} icon={<TrackIcon track={track} />}
+                sub={track.muted ? t('audio.muted') : state.groups.find((item) => item.id === track.group)?.name ?? t('audio.ungrouped')}
+                volume={track.volume} muted={track.muted} level={levels[track.id] ?? 0} locked={track.locked}
+                active={track.active} selected={track.id === selected}
+                onOpen={() => setSelected(track.id === selected ? null : track.id)}
+                onVolume={(value) => void send({ action: 'volume', target: track.id, value })}
+                onMute={() => void send({ action: 'mute', target: track.id })} />
             ))}
+            {!tracks.length && <div className="vide audio-strips-vide"><Icon name="signal" /><p>{t('audio.emptyTracks')}</p></div>}
           </div>
-          {!tracks.length && <div className="vide"><Icon name="signal" /><p>{t('audio.emptyTracks')}</p></div>}
-          <label className="ligne audio-silent">
-            <input type="checkbox" className="sw" checked={showSilent} onChange={(event) => setShowSilent(event.target.checked)} />
-            {t('audio.showSilent')}
-          </label>
-          <label className="ligne audio-silent">
-            {t('audio.silenceDelay')}
-            <select className="select sm" value={state.silence}
-              onChange={(event) => void send({ action: 'silence', value: Number(event.target.value) })}>
-              {[3, 5, 8, 15, 30, 60].map((value) => <option key={value} value={value}>{value} s</option>)}
-            </select>
-          </label>
         </div>
-        {current && <TrackDetails track={current} state={state} close={close} previous={tracks[index - 1] ? () => setSelected(tracks[index - 1].id) : undefined}
+        {current && <TrackDetails track={current} state={state} close={() => setSelected(null)}
+          previous={tracks[index - 1] ? () => setSelected(tracks[index - 1].id) : undefined}
           next={tracks[index + 1] ? () => setSelected(tracks[index + 1].id) : undefined}
           send={async (command) => {
             await send(command);
             if (command.action === 'track-group' && group !== 'all') setGroup(command.group ?? '');
           }}
         />}
+      </div>
+      <div className="ligne audio-buttons audio-options">
+        <label className="ligne audio-silent">
+          <input type="checkbox" className="sw" checked={showSilent} onChange={(event) => setShowSilent(event.target.checked)} />
+          {t('audio.showSilent')}
+        </label>
+        <label className="ligne audio-silent">
+          {t('audio.silenceDelay')}
+          <select className="select sm" value={state.silence}
+            onChange={(event) => void send({ action: 'silence', value: Number(event.target.value) })}>
+            {[3, 5, 8, 15, 30, 60].map((value) => <option key={value} value={value}>{value} s</option>)}
+          </select>
+        </label>
       </div>
     </div>
   );
