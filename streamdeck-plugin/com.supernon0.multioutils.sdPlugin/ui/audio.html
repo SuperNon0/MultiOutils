@@ -14,17 +14,10 @@ main { gap: 12px; }
 .audio-icon img { width: 32px; height: 32px; object-fit: contain; }
 </style>
 <main>
-  <label><span class="lbl-mono">Profil</span><select class="select" id="mode">
-    <option value="mix">Mixeur</option>
-    <option value="microphone">Micro et audio PC</option>
-    <option value="soundboards">Soundboards</option>
-  </select></label>
-  <label id="bank-field" hidden><span class="lbl-mono">Banque à ouvrir</span><select class="select" id="bank"></select></label>
-  <p class="muted" id="offline" hidden>Ouvre MultiOutils pour actualiser tes banques.</p>
-  <label id="step-field"><span class="lbl-mono">Pas de volume</span><select class="select" id="step">
+  <label><span class="lbl-mono">Pas de volume</span><select class="select" id="step">
     <option value="2">2 %</option><option value="5">5 %</option><option value="10">10 %</option>
   </select></label>
-  <label class="ligne" id="master-field"><input type="checkbox" id="master" class="sw"> Afficher le volume général dans le mixeur</label>
+  <label class="ligne"><input type="checkbox" id="master" class="sw"> Afficher le volume général dans le mixeur</label>
   <div class="lbl-mono">Icônes de navigation</div>
   <div class="audio-icon"><img id="backIcon-preview" alt="" hidden><span id="backIcon-empty" aria-hidden="true">↩</span>
     <label class="btn sm">Retour<input type="file" id="backIcon" accept="image/png,image/jpeg,image/webp" hidden></label>
@@ -40,21 +33,10 @@ main { gap: 12px; }
 <script>
 const el = (id) => document.getElementById(id);
 const iconFields = ['backIcon', 'previousIcon', 'nextIcon'];
-let socket, context, settings = {}, banks = [];
-let requestedBanks = false;
-
+let socket, context, settings = {};
 function apply() {
-  el('mode').value = settings.mode ?? 'mix';
   el('master').checked = settings.masterColumn === true;
   el('step').value = settings.step ?? 5;
-  el('bank-field').hidden = el('mode').value !== 'soundboards';
-  el('offline').hidden = true;
-  el('master-field').hidden = el('mode').value !== 'mix';
-  el('step-field').hidden = el('mode').value === 'soundboards';
-  const items = [new Option('Liste des banques', ''), ...banks.map((item) => new Option(item.name, item.id))];
-  if (settings.bank && !banks.some((item) => item.id === settings.bank)) items.push(new Option('Banque enregistrée', settings.bank));
-  el('bank').replaceChildren(...items);
-  el('bank').value = settings.bank ?? '';
   for (const id of iconFields) {
     const preview = el(id + '-preview');
     preview.hidden = !settings[id];
@@ -70,26 +52,6 @@ function save(patch) {
   apply();
 }
 
-async function loadBanks() {
-  if (requestedBanks) return;
-  requestedBanks = true;
-  try {
-    const response = await fetch('http://127.0.0.1:41320/audio/banks', { signal: AbortSignal.timeout(2500) });
-    if (!response.ok) throw Error('offline');
-    banks = await response.json();
-    apply();
-  } catch {
-    el('offline').hidden = el('mode').value !== 'soundboards';
-  } finally {
-    requestedBanks = false;
-  }
-}
-
-el('mode').onchange = () => {
-  save({ mode: el('mode').value });
-  if (el('mode').value === 'soundboards') void loadBanks();
-};
-el('bank').onchange = () => save({ bank: el('bank').value });
 el('step').onchange = () => save({ step: Number(el('step').value) });
 el('master').onchange = () => save({ masterColumn: el('master').checked });
 
@@ -130,7 +92,6 @@ window.connectElgatoStreamDeckSocket = (port, id, event, _info, actionInfo) => {
     apply();
   };
   apply();
-  if (settings.mode === 'soundboards') void loadBanks();
   void fetch('http://127.0.0.1:41320/theme', { signal: AbortSignal.timeout(2500) })
     .then((response) => response.json())
     .then((theme) => {

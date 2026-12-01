@@ -5,67 +5,38 @@ export interface AudioDevice {
   muted: boolean;
 }
 
+/** Une application qui joue du son dans Windows (toutes ses sessions réunies). */
 export interface AudioTrack {
   id: string;
   name: string;
   volume: number;
   muted: boolean;
   peak: number;
+  /** A émis du son dans les dernières secondes. */
   active: boolean;
+  /** Sorties Windows sur lesquelles l'application joue. */
   outputs: string[];
-  group: string | null;
+  /** Reste visible sur le Stream Deck même silencieuse. */
   pinned: boolean;
-  locked: boolean;
   icon?: string;
-}
-
-export interface AudioClip {
-  id: string;
-  name: string;
-  volume: number;
-  icon?: string;
-}
-
-export interface AudioBank {
-  id: string;
-  name: string;
-  clips: AudioClip[];
-}
-
-export interface AudioGroup {
-  id: string;
-  name: string;
 }
 
 export interface AudioSnapshot {
+  /** Augmente à chaque changement visible (volume, muet, appli qui apparaît…). */
+  revision: number;
   status: 'ready' | 'unsupported' | 'unavailable';
   tracks: AudioTrack[];
-  inputs: AudioDevice[];
   outputs: AudioDevice[];
-  microphone: string | null;
-  preferredMicrophone: string | null;
+  /** Sortie Windows par défaut (volume général). */
   master: string | null;
-  groups: AudioGroup[];
-  banks: AudioBank[];
-  playing: string | null;
-  playbackError: boolean;
 }
 
+/** Commandes acceptées depuis le Stream Deck. `target` : id d'application ou « master ». */
 export type AudioControl =
   | { action: 'volume' | 'step'; target: string; value: number }
-  | { action: 'mute'; target: string }
-  | { action: 'play'; target: string }
-  | { action: 'stop' | 'windows-mixer' };
+  | { action: 'mute'; target: string };
 
-export type AudioCommand = AudioControl
-  | { action: 'microphone'; target: string | null }
-  | { action: 'pin' | 'lock'; target: string; value: boolean }
-  | { action: 'track-group'; target: string; group: string | null }
-  | { action: 'group-add' | 'bank-add'; name: string }
-  | { action: 'bank-rename'; target: string; name: string }
-  | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string }
-  | { action: 'clip-move'; target: string; before: string | null }
-  | { action: 'clip-remove'; target: string };
+export type AudioCommand = AudioControl | { action: 'pin'; target: string; value: boolean };
 
 export function audioVolume(value: number): number {
   return Math.round(Math.min(100, Math.max(0, value)));

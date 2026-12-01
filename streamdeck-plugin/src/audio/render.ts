@@ -51,7 +51,6 @@ export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string): s
     const { nav, icon } = slot;
     if (validImage(icon)) content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
     else content += text(72, 65, 40, nav === 'back' ? '↩' : nav === 'previous' ? '‹' : nav === 'next' ? '›' : icon || '♪', accent);
-    if (slot.locked) content += text(122, 28, 14, '🔒');
     if (slot.muted) content += text(72, 84, 16, 'Muet', accent);
     if (slot.active) content += '<circle cx="125" cy="20" r="6" fill="' + look.live + '"/>';
     compact(slot.title).forEach((line, index) => { content += text(72, 107 + index * 21, 17, line); });

@@ -1,21 +1,21 @@
-# Reprise du module Son
+# Mixeur par application (module Son)
 
-Cette branche part de MultiOutils 0.19.1 (`c87bfc3`). Elle contient le premier développement du module **Son** pour Windows et du profil **Son MultiOutils** pour Stream Deck 15 touches. Le plugin passe en 0.13.0.0.
+Première version volontairement simple : **régler le volume de chaque application Windows séparément**, dans MultiOutils et sur un Stream Deck 15 touches. La soundboard, le micro, les groupes et le choix de sortie par application ne sont pas dans cette version (le premier brouillon complet reste sur la branche `codex/conception-audio`).
 
-- [Cahier des charges et état du développement](cahier-des-charges.md)
-- [Fiche des fonctionnalités à ajouter](fiche-fonctionnalites.md)
-- [Maquette interactive du mixeur](maquette.html) et [maquette du profil Stream Deck](maquette.html#stream-deck)
+## Ce que ça fait
 
-## Points d’entrée
+- **Page Son** : une carte par application qui joue du son (logo, volume, sourdine, sortie utilisée) et le volume général en haut. « Garder sur le Stream Deck » épingle une application même silencieuse.
+- **Stream Deck** : l’action « Son : mixeur par application » ouvre le profil `profiles/multioutils-son` (15 touches). Colonne 1 : Retour / Suivante / Précédente. Puis une colonne par application : logo (appui = muet), + et − avec la jauge à cheval sur les deux touches. 4 applications par page, 3 si le volume général est affiché.
+- Une application disparaît du Deck après 8 s de silence, sauf si elle est en sourdine ou gardée.
 
-- [Écran Son](../../desktop-app/src/renderer/src/modules/audio/AudioPanel.tsx) et [styles](../../desktop-app/src/renderer/src/modules/audio/audio.css). Les cartes et le panneau latéral reprennent les composants Encre et suivent Réglages → Apparence. Les réglages du profil restent dans le logiciel Stream Deck.
-- [Contrôle Windows](../../desktop-app/src/main/modules/audio/core-audio.ts), [stockage des banques](../../desktop-app/src/main/modules/audio/library.ts) et [lecture des sons](../../desktop-app/src/main/modules/audio/sound-player.ts).
-- [Actions du plugin](../../streamdeck-plugin/src/audio/actions.ts) et [répartition des touches](../../streamdeck-plugin/src/audio/layout.ts).
+## Comment c’est fait
 
-## Vérifications et reprise
+- `desktop-app/src/main/modules/audio/core-audio.ts` : appels directs aux interfaces Windows Core Audio (MMDevice, sessions audio, `ISimpleAudioVolume`, `IAudioEndpointVolume`) via koffi. Seules les sorties sont lues.
+- `watch.ts` : **Windows n’est relu que tant que quelqu’un regarde** (page Son visible ou profil affiché sur le Deck), toutes les 400 ms. Chaque changement visible (volume, muet, application qui apparaît ou se tait) fait monter un numéro de révision. Le niveau instantané est ignoré.
+- **Pas d’interrogation en boucle** : l’appli et le plugin demandent `wait(since)` / `GET /audio/state?since=N`. MultiOutils garde la demande ouverte jusqu’au prochain changement (25 s maximum). Quand rien ne bouge, il n’y a aucun échange, et le Deck ne redessine que les touches dont l’image a changé.
+- Une action (Deck ou appli) relit Windows tout de suite et réveille l’autre côté.
+- `/audio/state` et `/audio/control` refusent les requêtes venant d’un navigateur (`nativeOnly`).
 
-`npm run typecheck`, `npm test`, `npm run build:app` et `npm run build -w streamdeck-plugin` ont réussi. Les 358 tests exécutés passent, dont ceux du profil de 15 touches. Un test natif préexistant est ignoré sous Linux. L’interface compilée a été essayée dans Chromium avec des données audio simulées. La CLI officielle Elgato a validé le paquet du plugin.
+## À essayer sur Windows
 
-Sur Windows, essayer le volume d’une application, la sourdine du micro et le bouton physique du Logitech G Pro X. Sur le Deck, vérifier les deux pages du mixeur avec cinq flux, puis ouvrir une banque de douze sons et vérifier l’ordre après un glisser-déposer ainsi que l’arrêt en touche 15 sur les deux pages.
-
-Le changement de sortie par application ouvre actuellement le mixeur Windows. La sélection directe de sorties sur le Deck, la diffusion simultanée sur deux casques et l’envoi des sons dans un appel restent à développer. La soundboard accepte des symboles ou emojis dans les clips. Son intégration avec l’atelier d’icônes reste à relier.
+Lancer de la musique, une vidéo et Discord : vérifier les cartes, le volume et la sourdine dans la page Son et sur le Deck, puis 5 applications pour la page 2. Changer un volume dans le mixeur Windows et vérifier que la page et le Deck suivent.

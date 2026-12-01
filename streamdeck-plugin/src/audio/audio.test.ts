@@ -8,19 +8,18 @@ import manifest from '../../com.supernon0.multioutils.sdPlugin/manifest.json';
 
 const track = (i: number): AudioTrack => ({
   id: 'app' + i, name: 'App ' + i, peak: 0.5, volume: i * 10, active: true,
-  muted: false, outputs: [], group: null, pinned: false, locked: false
+  muted: false, outputs: [], pinned: false
 });
 
 const snapshot = (): AudioSnapshot => ({
-  status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
-  microphone: null, preferredMicrophone: null, playing: null, playbackError: false,
+  revision: 1, status: 'ready', outputs: [], master: null,
   tracks: [1, 2, 3, 4, 5].map(track)
 });
 
 describe('Son sur un Stream Deck de 15 touches', () => {
   it('paginates four tracks, keeps muted tracks, and clamps the last page', () => {
     const state = snapshot();
-    const page: Page = { mode: 'mix', number: 0, step: 5 };
+    const page: Page = { number: 0, step: 5 };
     const first = audioSlots(state, page);
     expect(first[0].nav).toBe('back');
     expect(first[5].nav).toBe('next');
@@ -39,21 +38,22 @@ describe('Son sur un Stream Deck de 15 touches', () => {
     expect(page.number).toBe(0);
   });
 
-  it('preserves the bank order and reserves the last key for Stop on each page', () => {
+  it('keeps pinned silent apps and gives the master volume its own column', () => {
     const state = snapshot();
-    state.banks = [{
-      id: 'bank', name: 'Studio',
-      clips: Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: 'Clip ' + i, volume: 100 }))
-    }];
-    const page: Page = { mode: 'soundboards', bank: 'bank', number: 0, step: 5 };
-    const first = audioSlots(state, page);
-    expect(first[13].command).toEqual({ action: 'play', target: '10' });
-    expect(first[14].command).toEqual({ action: 'stop' });
-    page.number = 1;
-    const next = audioSlots(state, page);
-    expect(next[1].command).toEqual({ action: 'play', target: '11' });
-    expect(next[14].command).toEqual({ action: 'stop' });
-    expect(next[10].nav).toBe('previous');
+    state.tracks.forEach((item) => { item.active = false; });
+    state.tracks[2].pinned = true;
+    state.outputs = [{ id: 'out', name: 'Casque', volume: 60, muted: false }];
+    state.master = 'out';
+    const slots = audioSlots(state, { number: 0, step: 10, masterColumn: true });
+    expect(slots[1]).toMatchObject({ title: 'Volume général', command: { action: 'mute', target: 'master' } });
+    expect(slots[6]).toMatchObject({ gauge: 'upper', volume: 60, command: { action: 'step', target: 'master', value: 10 } });
+    expect(slots[2].title).toBe('App 3');
+    expect(slots[3].title).toBeUndefined();
+    expect(slots[5].nav).toBeUndefined();
+  });
+
+  it('shows that MultiOutils is closed instead of empty keys', () => {
+    expect(audioSlots(null, { number: 0, step: 5 })[2].title).toBe('MultiOutils fermé');
   });
 
   it('draws the percentage on the upper key and escapes names', () => {

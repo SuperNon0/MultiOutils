@@ -1,16 +1,12 @@
-import type { AudioClip, AudioControl, AudioDevice, AudioSnapshot, AudioTrack } from '../../../packages/shared/src/audio';
+import type { AudioControl, AudioDevice, AudioSnapshot, AudioTrack } from '../../../packages/shared/src/audio';
 
 export const AUDIO_PROFILE = 'profiles/multioutils-son';
 export const AUDIO_KEY = 'com.supernon0.multioutils.audio-panel';
 
-export type Mode = 'mix' | 'microphone' | 'soundboards';
 export type Navigation = 'back' | 'previous' | 'next';
 
 export interface Page {
-  mode: Mode;
   number: number;
-  bank?: string;
-  routing?: AudioTrack;
   masterColumn?: boolean;
   step: number;
 }
@@ -19,26 +15,26 @@ export interface Slot {
   title?: string;
   icon?: string;
   muted?: boolean;
-  locked?: boolean;
   active?: boolean;
   gauge?: 'upper' | 'lower';
   volume?: number;
   nav?: Navigation;
-  backTo?: 'profile' | 'banks' | 'mix';
-  bank?: string;
-  track?: AudioTrack;
+  backTo?: 'profile';
   command?: AudioControl;
 }
 
-const CONTENT = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13];
 type VolumeTarget = AudioTrack | AudioDevice;
 
+/**
+ * Une colonne de trois touches : logo (appui = muet), puis + et − avec la jauge
+ * de volume dessinée à cheval sur les deux touches.
+ */
 function column(slots: Slot[], col: number, target: VolumeTarget, id: string, title: string, step: number): void {
   const track = 'active' in target ? target : undefined;
   const { muted, volume } = target;
-  slots[col] = { title, icon: track?.icon, muted, locked: track?.locked, track, command: { action: 'mute', target: id } };
+  slots[col] = { title, icon: track?.icon, muted, active: track?.active, command: { action: 'mute', target: id } };
   for (const [index, gauge, direction] of [[col + 5, 'upper', 1], [col + 10, 'lower', -1]] as const) {
-    slots[index] = { gauge, volume, muted, locked: track?.locked, command: { action: 'step', target: id, value: direction * step } };
+    slots[index] = { gauge, volume, muted, command: { action: 'step', target: id, value: direction * step } };
   }
 }
 
@@ -50,57 +46,22 @@ function paginate(slots: Slot[], page: Page, count: number, capacity: number): n
   return page.number * capacity;
 }
 
+/**
+ * Les 15 touches du profil Son : colonne 1 = navigation, puis une colonne par
+ * application (4 par page, 3 si le volume général occupe la colonne 2).
+ */
 export function audioSlots(state: AudioSnapshot | null, page: Page): Slot[] {
   const slots: Slot[] = Array.from({ length: 15 }, () => ({}));
   slots[0] = { title: 'Retour', nav: 'back', backTo: 'profile' };
   if (!state) {
-    slots[2] = { title: 'MultiOutils', icon: '!' };
+    slots[2] = { title: 'MultiOutils fermé', icon: '!' };
     return slots;
   }
-
-  if (page.routing) {
-    const track = state.tracks.find((item) => item.id === page.routing?.id) ?? page.routing;
-    slots[0].backTo = 'mix';
-    slots[2] = { title: track.name, icon: track.icon };
-    if (!track.locked && state.status === 'ready') {
-      slots[7] = { title: 'Sortie dans Windows', command: { action: 'windows-mixer' }, icon: '↗' };
-    }
-    return slots;
-  }
-
-  if (page.mode === 'soundboards') {
-    const bank = state.banks.find((item) => item.id === page.bank);
-    if (bank) slots[0] = { title: 'Banques', nav: 'back', backTo: 'banks' };
-    const entries = bank?.clips ?? state.banks;
-    const from = paginate(slots, page, entries.length, CONTENT.length);
-    entries.slice(from, from + CONTENT.length).forEach((entry, index) => {
-      if ('volume' in entry) {
-        const clip: AudioClip = entry;
-        slots[CONTENT[index]] = {
-          title: clip.name, icon: clip.icon || '▶', active: clip.id === state.playing,
-          command: { action: 'play', target: clip.id }
-        };
-      } else {
-        slots[CONTENT[index]] = { title: entry.name, bank: entry.id, icon: '▤' };
-      }
-    });
-    slots[14] = { title: 'Arrêt', icon: '■', command: { action: 'stop' } };
-    return slots;
-  }
-
-  const master = state.outputs.find((item) => item.id === state.master);
-  if (page.mode === 'microphone') {
-    const mic = state.inputs.find((item) => item.id === state.microphone);
-    if (mic) column(slots, 1, mic, 'mic', mic.muted ? 'Micro coupé' : 'Micro', page.step);
-    else slots[1] = { title: 'Micro indisponible' };
-    if (master) column(slots, 2, master, 'master', master.muted ? 'PC muet' : 'Audio PC', page.step);
-    return slots;
-  }
-
   if (state.status !== 'ready') {
     slots[2] = { title: 'Son indisponible', icon: '!' };
     return slots;
   }
+  const master = state.outputs.find((item) => item.id === state.master);
   let col = 1;
   if (master && page.masterColumn) column(slots, col++, master, 'master', 'Volume général', page.step);
   const tracks = state.tracks.filter((item) => item.active || item.muted || item.pinned);

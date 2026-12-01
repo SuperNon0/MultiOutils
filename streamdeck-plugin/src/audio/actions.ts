@@ -1,17 +1,15 @@
 import streamDeck, {
   SingletonAction, type DidReceiveSettingsEvent, type JsonObject, type KeyDownEvent,
-  type KeyUpEvent, type WillAppearEvent, type WillDisappearEvent
+  type WillAppearEvent, type WillDisappearEvent
 } from '@elgato/streamdeck';
 import type { AudioControl, AudioSnapshot } from '../../../packages/shared/src/audio';
-import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Mode, type Page, type Slot } from './layout';
+import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Page, type Slot } from './layout';
 import { AUDIO_DARK, renderAudioSlot, type AudioLook } from './render';
 
 const BASE = 'http://127.0.0.1:41320';
 
 type Settings = JsonObject & {
   slot?: number;
-  mode?: Mode;
-  bank?: string;
   masterColumn?: boolean;
   step?: number;
   backIcon?: string;
@@ -33,20 +31,14 @@ interface KeyEntry {
 
 const pages = new Map<string, OpenPage>();
 const keys = new Map<string, KeyEntry>();
-const held = new Map<string, { slot: Slot; timer: ReturnType<typeof setTimeout>; long: boolean }>();
 let snapshot: AudioSnapshot | null = null;
 let look = AUDIO_DARK;
-let themeAt = 0;
-let reading = false;
-let pending = 0;
-let revision = 0;
+let listening = false;
 let mutations = Promise.resolve();
 
 function newPage(settings: Settings = {}): OpenPage {
-  const { mode, bank, step, masterColumn } = settings;
+  const { step, masterColumn } = settings;
   return {
-    mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
-    bank: typeof bank === 'string' ? bank : undefined,
     step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
     masterColumn: masterColumn === true,
     number: 0,
@@ -79,35 +71,55 @@ function draw(): void {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
-  const response = await fetch(BASE + path, { signal: AbortSignal.timeout(2200) });
+async function get<T>(path: string, timeout = 2200): Promise<T> {
+  const response = await fetch(BASE + path, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json() as Promise<T>;
 }
 
-async function poll(): Promise<void> {
-  if (reading || pending || !keys.size) return;
-  reading = true;
-  const version = revision;
-  try {
-    const result = await get<AudioSnapshot>('/audio/state');
-    if (version === revision) snapshot = Array.isArray(result.tracks) ? result : null;
-    if (Date.now() - themeAt > 4500) {
-      themeAt = Date.now();
-      const next = await get<AudioLook>('/theme').catch(() => null);
-      if (next && [next.accent, next.background, next.live].every((value) => /^#[0-9a-f]{6}$/i.test(value))) look = next;
+function accept(next: AudioSnapshot, since?: number): void {
+  if (!Array.isArray(next.tracks)) throw new Error('format');
+  // since > révision reçue : MultiOutils a redémarré, son compteur repart de zéro.
+  const restarted = since !== undefined && next.revision < since;
+  if (restarted || !snapshot || next.revision >= snapshot.revision) snapshot = next;
+}
+
+/**
+ * Tant que des touches du profil Son sont affichées, le plugin attend le
+ * prochain changement (la requête reste ouverte côté MultiOutils jusqu'à ce que
+ * quelque chose bouge). Aucune requête en boucle quand rien ne change.
+ */
+async function listen(): Promise<void> {
+  if (listening) return;
+  listening = true;
+  let since = -1;
+  while (keys.size) {
+    try {
+      const next = await get<AudioSnapshot>('/audio/state?since=' + since, 30000);
+      accept(next, since);
+      since = next.revision;
+    } catch {
+      snapshot = null;
+      since = -1;
+      draw();
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      continue;
     }
-  } catch {
-    if (version === revision) snapshot = null;
-  } finally {
-    reading = false;
     draw();
   }
+  listening = false;
+}
+
+async function refreshTheme(): Promise<void> {
+  if (!keys.size) return;
+  const next = await get<AudioLook>('/theme').catch(() => null);
+  if (!next || ![next.accent, next.background, next.live].every((value) => /^#[0-9a-f]{6}$/i.test(value))) return;
+  if (JSON.stringify(next) === JSON.stringify(look)) return;
+  look = next;
+  draw();
 }
 
 function send(command: AudioControl, key: Key): Promise<void> {
-  revision++;
-  pending++;
   mutations = mutations.then(async () => {
     try {
       const response = await fetch(BASE + '/audio/control', {
@@ -115,13 +127,11 @@ function send(command: AudioControl, key: Key): Promise<void> {
         body: JSON.stringify(command), signal: AbortSignal.timeout(3000)
       });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      snapshot = await response.json() as AudioSnapshot;
+      accept(await response.json() as AudioSnapshot);
       draw();
     } catch (error) {
       streamDeck.logger.warn('[audio]', error);
       await key.showAlert().catch(() => undefined);
-    } finally {
-      pending--;
     }
   });
   return mutations;
@@ -164,62 +174,28 @@ class AudioPanelKey extends SingletonAction<Settings> {
     if (slot === undefined || !Number.isInteger(slot) || slot < 0 || slot > 14) return;
     keys.set(key.id, { draw: (image) => key.setImage(image), device: key.device.id, slot });
     draw();
-    void poll();
+    void listen();
+    void refreshTheme();
   }
 
   override onWillDisappear(event: WillDisappearEvent<Settings>): void {
-    const id = event.action.id;
-    clearTimeout(held.get(id)?.timer);
-    held.delete(id);
-    keys.delete(id);
+    keys.delete(event.action.id);
   }
 
-  override onKeyDown(event: KeyDownEvent<Settings>): void {
+  override async onKeyDown(event: KeyDownEvent<Settings>): Promise<void> {
     const key = keys.get(event.action.id);
-    if (!key || held.has(event.action.id)) return;
+    if (!key) return;
     const page = pageFor(key.device);
+    // L'identité de la touche est lue au moment de l'appui, même si la liste bouge ensuite.
     const slot = audioSlots(snapshot, page)[key.slot];
-    const press = {
-      slot, long: false, timer: setTimeout(() => {
-        if (!slot.track || page.mode !== 'mix' || page.routing) return;
-        press.long = true;
-        page.routing = slot.track;
-        draw();
-      }, 500)
-    };
-    held.set(event.action.id, press);
-  }
-
-  override async onKeyUp(event: KeyUpEvent<Settings>): Promise<void> {
-    const id = event.action.id;
-    const press = held.get(id);
-    if (!press) return;
-    clearTimeout(press.timer);
-    held.delete(id);
-    const key = keys.get(id);
-    if (!key || press.long) return;
-    const page = pageFor(key.device);
-    const { slot } = press;
     if (slot.backTo === 'profile') {
       pages.delete(key.device);
       await streamDeck.profiles.switchToProfile(key.device).catch(() => event.action.showAlert());
       return;
     }
-    if (slot.backTo === 'banks') {
-      page.bank = undefined;
-      page.number = 0;
-    }
-    if (slot.backTo === 'mix') page.routing = undefined;
     if (slot.nav === 'next') page.number++;
     if (slot.nav === 'previous') page.number = Math.max(0, page.number - 1);
-    if (slot.bank) {
-      page.bank = slot.bank;
-      page.number = 0;
-    }
-    if (slot.command) {
-      if (slot.locked) await event.action.showAlert();
-      else await send(slot.command, event.action);
-    }
+    if (slot.command) await send(slot.command, event.action);
     draw();
   }
 }
@@ -228,5 +204,5 @@ export function registerAudioActions(): void {
   streamDeck.actions.registerAction(new AudioProfileOpener());
   streamDeck.actions.registerAction(new AudioMasterKey());
   streamDeck.actions.registerAction(new AudioPanelKey());
-  setInterval(() => void poll(), 650);
+  setInterval(() => void refreshTheme(), 5000);
 }
