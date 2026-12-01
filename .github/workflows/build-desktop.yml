@@ -52,7 +52,15 @@ jobs:
         shell: bash
         run: |
           rm -rf node_modules package-lock.json
-          npm install --no-audit --no-fund
+          # Le binaire précompilé de better-sqlite3 se télécharge parfois mal ;
+          # npm retombe alors sur node-gyp, qui ne reconnaît pas Visual Studio 18
+          # du runner. Une seconde tentative suffit.
+          npm install --no-audit --no-fund || {
+            echo 'Installation échouée, nouvel essai dans 20 s'
+            sleep 20
+            rm -rf node_modules
+            npm install --no-audit --no-fund
+          }
 
       - name: Tests + typecheck
         run: |
