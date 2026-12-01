@@ -110,7 +110,8 @@ export type AudioCommand = AudioControl
   | { action: 'pin' | 'lock'; target: string; value: boolean }
   | { action: 'track-group'; target: string; group: string | null }
   | { action: 'group-add' | 'bank-add'; name: string }
-  | { action: 'bank-rename'; target: string; name: string }
+  | { action: 'bank-rename' | 'group-rename'; target: string; name: string }
+  | { action: 'group-remove'; target: string }
   | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string; design?: string | null }
   | { action: 'clip-move'; target: string; before: string | null }
   | { action: 'clip-remove'; target: string };

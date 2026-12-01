@@ -14,7 +14,7 @@ const newest = (next: AudioSnapshot) => (previous: AudioSnapshot | null): AudioS
   previous && previous.revision > next.revision ? previous : next;
 
 /** Attend les changements du son (pas de relecture en boucle) tant que la page est visible. */
-function useAudio(): {
+export function useAudio(): {
   state: AudioSnapshot | null;
   error: string | null;
   send: SendAudio;

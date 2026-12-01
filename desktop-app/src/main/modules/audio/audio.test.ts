@@ -16,6 +16,13 @@ describe('Commandes audio', () => {
     });
   });
 
+  it('reads group renames and removals', () => {
+    expect(readAudioCommand({ action: 'group-rename', target: 'vocal', name: 'Discord' })).toEqual({ action: 'group-rename', target: 'vocal', name: 'Discord' });
+    expect(readAudioCommand({ action: 'group-rename', target: 'vocal' })).toBeNull();
+    expect(readAudioCommand({ action: 'group-remove', target: 'vocal' })).toEqual({ action: 'group-remove', target: 'vocal' });
+    expect(readAudioControl({ action: 'group-remove', target: 'vocal' })).toBeNull();
+  });
+
   it('reorders clips before another clip or at the end without mutating the library input', () => {
     const clips = ['a', 'b', 'c'].map((id) => ({ id }));
     expect(moveClip(clips, 'a', null).map((clip) => clip.id)).toEqual(['b', 'c', 'a']);

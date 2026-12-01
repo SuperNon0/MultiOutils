@@ -1,5 +1,6 @@
 import type { ToolModule } from '../../host/types';
 import { AudioPanel } from './AudioPanel';
+import { AudioSettings } from './AudioSettings';
 
 export const audioModule: ToolModule = {
   id: 'audio',
@@ -7,5 +8,6 @@ export const audioModule: ToolModule = {
   icon: 'signal',
   order: 8,
   activate() {},
-  renderPanel: () => <AudioPanel />
+  renderPanel: () => <AudioPanel />,
+  settingsPanel: () => <AudioSettings />
 };

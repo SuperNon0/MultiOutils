@@ -11,7 +11,8 @@
       "Le Deck et la page Son se mettent à jour dès que le son change, sans interroger Windows en continu quand rien ne bouge.",
       "Le plugin Stream Deck 0.13.0.0 est disponible dans Réglages → Mises à jour.",
       "Icônes des sons : choisis un emoji, un symbole ou une image de ton PC, ou reprends une icône de l’atelier. Elle s’affiche sur la tuile et sur la touche du Stream Deck, et se retrouve dans le dossier « Sons » de l’atelier pour changer ses couleurs.",
-      "Atelier d’icônes : tous les emojis (environ 1 900, avec leurs noms en français) rejoignent les symboles proposés."
+      "Atelier d’icônes : tous les emojis (environ 1 900, avec leurs noms en français) rejoignent les symboles proposés.",
+      "Réglages → Son : renomme, supprime ou ajoute les groupes du mixeur."
     ]
   },
   {

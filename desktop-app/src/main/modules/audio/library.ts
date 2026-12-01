@@ -132,6 +132,16 @@ export class AudioLibrary {
           else draft.banks.push({ ...entry, clips: [] });
           break;
         }
+        case 'group-rename': {
+          const group = draft.groups.find((item) => item.id === command.target);
+          if (group) group.name = nameFor(command.name, group.name);
+          break;
+        }
+        case 'group-remove':
+          // les pistes du groupe supprimé deviennent « sans groupe »
+          draft.groups = draft.groups.filter((item) => item.id !== command.target);
+          for (const options of Object.values(draft.tracks)) if (options.group === command.target) options.group = null;
+          break;
         case 'bank-rename': {
           const bank = draft.banks.find((item) => item.id === command.target);
           if (bank) bank.name = nameFor(command.name, bank.name);
