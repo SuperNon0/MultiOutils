@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { applicationId, guid } from './core-audio';
 import { readAudioCommand, readAudioControl } from './control';
+import { moveClip } from './library';
 import { audioSignature, collectTracks } from './tracks';
 import { AudioWatch } from './watch';
 
 describe('Commandes audio', () => {
-  it('rejects malformed values and keeps app-only edits out of the Deck endpoint', () => {
+  it('rejects malformed values and keeps library edits out of the Deck endpoint', () => {
     expect(readAudioControl({ action: 'step', value: Infinity, target: 'master' })).toBeNull();
-    expect(readAudioControl({ action: 'pin', target: 'system', value: true })).toBeNull();
-    expect(readAudioCommand({ action: 'pin', target: 'system', value: 'false' })).toBeNull();
-    expect(readAudioCommand({ action: 'pin', target: 'system', value: true })).toEqual({ action: 'pin', target: 'system', value: true });
+    expect(readAudioControl({ action: 'clip-remove', target: 'clip' })).toBeNull();
+    expect(readAudioCommand({ action: 'lock', target: 'system', value: 'false' })).toBeNull();
     expect(readAudioControl({ action: 'step', value: -5, target: 'master' })).toEqual({
       action: 'step', value: -5, target: 'master'
     });
+  });
+
+  it('reorders clips before another clip or at the end without mutating the library input', () => {
+    const clips = ['a', 'b', 'c'].map((id) => ({ id }));
+    expect(moveClip(clips, 'a', null).map((clip) => clip.id)).toEqual(['b', 'c', 'a']);
+    expect(moveClip(clips, 'c', 'a').map((clip) => clip.id)).toEqual(['c', 'a', 'b']);
+    expect(moveClip(clips, 'a', 'other')).toBe(clips);
+    expect(clips.map((clip) => clip.id)).toEqual(['a', 'b', 'c']);
   });
 
   it('merges the sessions of one application', () => {
@@ -22,10 +30,17 @@ describe('Commandes audio', () => {
   });
 
   it('ignores the instant level but not the playing state', () => {
-    const track = { id: 'app:1', name: 'A', volume: 50, muted: false, peak: 0.2, active: true, outputs: [], pinned: false };
-    const state = { status: 'ready' as const, outputs: [], master: null, tracks: [track] };
+    const track = {
+      id: 'app:1', name: 'A', volume: 50, muted: false, peak: 0.2, active: true, outputs: [],
+      group: null, pinned: false, locked: false
+    };
+    const state = {
+      status: 'ready' as const, tracks: [track], inputs: [], outputs: [], microphone: null,
+      preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false
+    };
     expect(audioSignature({ ...state, tracks: [{ ...track, peak: 0.9 }] })).toBe(audioSignature(state));
     expect(audioSignature({ ...state, tracks: [{ ...track, active: false }] })).not.toBe(audioSignature(state));
+    expect(audioSignature({ ...state, playing: 'clip' })).not.toBe(audioSignature(state));
   });
 
   it('answers waiting clients only when something changes', async () => {

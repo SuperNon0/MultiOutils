@@ -1,7 +1,8 @@
-import { app } from 'electron';
+import { app, shell } from 'electron';
 import { audioVolume, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
 import { CoreAudio, type NativeAudioState, type NativeTrack } from './core-audio';
-import type { AudioTrackOptions } from './track-options';
+import type { AudioLibrary } from './library';
+import type { SoundPlayer } from './sound-player';
 import { audioSignature, collectTracks } from './tracks';
 import { AudioWatch } from './watch';
 
@@ -16,6 +17,14 @@ const FRIENDLY: Record<string, string> = {
   obs64: 'OBS Studio', vlc: 'VLC', steam: 'Steam', multioutils: 'MultiOutils'
 };
 
+function autoGroup(track: NativeTrack): string | null {
+  const appName = track.name.toLowerCase();
+  if (/^(discord|teamspeak|ts3client|ts5client|ts6client)/.test(appName)) return 'vocal';
+  if (track.executable?.toLowerCase().includes('\\steamapps\\common\\')) return 'games';
+  if (['chrome', 'msedge', 'firefox', 'spotify', 'vlc'].includes(appName)) return 'media';
+  return null;
+}
+
 export class Mixer {
   private backend: Promise<CoreAudio | null> | null = null;
   private cache: { state: NativeAudioState | null; time: number } | null = null;
@@ -24,12 +33,7 @@ export class Mixer {
   private unavailable = false;
   private readonly watch = new AudioWatch<AudioSnapshot>(() => this.read(), audioSignature);
 
-  constructor(private readonly options: AudioTrackOptions) {}
-
-  /** État actuel, ou le prochain changement après `since` (le client attend au lieu de redemander). */
-  wait(since: number): Promise<AudioSnapshot> {
-    return this.watch.wait(since);
-  }
+  constructor(private readonly library: AudioLibrary, private readonly player: SoundPlayer) {}
 
   private core(): Promise<CoreAudio | null> {
     if (!this.backend) {
@@ -39,6 +43,16 @@ export class Mixer {
       }) : Promise.resolve(null);
     }
     return this.backend;
+  }
+
+  /** État actuel, ou le prochain changement après `since` (le client attend au lieu de redemander). */
+  wait(since: number): Promise<AudioSnapshot> {
+    return this.watch.wait(since);
+  }
+
+  /** Relit tout de suite (après une modification) et réveille les clients qui attendent. */
+  refresh(): Promise<AudioSnapshot> {
+    return this.watch.refresh();
   }
 
   dispose(): void {
@@ -68,7 +82,7 @@ export class Mixer {
     if (!file) return undefined;
     if (!this.icons.has(file)) {
       this.icons.set(file, null);
-      void app.getFileIcon(file, { size: 'normal' }).then((image) => {
+      void app.getFileIcon(file, { size: 'small' }).then((image) => {
         if (!image.isEmpty()) this.icons.set(file, image.toDataURL());
       }).catch(() => undefined);
     }
@@ -80,11 +94,13 @@ export class Mixer {
     const now = Date.now();
     const tracks: AudioTrack[] = collectTracks(native?.tracks ?? []).map((track) => {
       if (track.peak > 0.0001) this.heardAt.set(track.id, now);
+      const options = this.library.options(track.id);
       return {
         id: track.id, name: FRIENDLY[track.name.toLowerCase()] ?? track.name,
         volume: track.volume, muted: track.muted, peak: track.peak, outputs: track.outputs,
         active: now - (this.heardAt.get(track.id) ?? -Infinity) < SILENCE_MS,
-        pinned: this.options.get(track.id).pinned ?? false, icon: this.icon(track)
+        group: options.group === undefined ? autoGroup(track) : options.group,
+        pinned: options.pinned ?? false, locked: options.locked ?? false, icon: this.icon(track)
       };
     });
     const ids = new Set(tracks.map((item) => item.id));
@@ -92,25 +108,58 @@ export class Mixer {
     return {
       status: process.platform !== 'win32' ? 'unsupported' : native ? 'ready' : 'unavailable',
       tracks,
-      outputs: native?.outputs ?? [],
-      master: native?.defaultOutput ?? null
+      inputs: native?.inputs ?? [], outputs: native?.outputs ?? [],
+      microphone: this.library.microphone ?? native?.defaultInput ?? null,
+      preferredMicrophone: this.library.microphone,
+      master: native?.defaultOutput ?? null,
+      banks: this.library.banks, groups: this.library.groups, playing: this.player.playing,
+      playbackError: this.player.failed
     };
   }
 
   async execute(command: AudioCommand): Promise<AudioSnapshot> {
-    if (command.action === 'pin') this.options.setPinned(command.target, command.value);
-    else await this.changeLevel(command);
-    // Réveille aussi l'autre côté (appli ou Deck) qui attend un changement.
-    return this.watch.refresh();
+    switch (command.action) {
+      case 'windows-mixer':
+        if (process.platform === 'win32') await shell.openExternal('ms-settings:apps-volume');
+        break;
+      case 'play': {
+        const clip = this.library.clip(command.target);
+        if (!clip) throw new Error('audio-clip');
+        this.player.play(clip.id, clip.volume);
+        break;
+      }
+      case 'stop':
+        this.player.stop();
+        break;
+      case 'volume':
+      case 'step':
+      case 'mute':
+        await this.changeLevel(command);
+        break;
+      default:
+        if (command.action === 'clip-remove' && this.player.playing === command.target) this.player.stop();
+        if (command.action === 'track-group' && command.group !== null && !this.library.groups.some((group) => group.id === command.group)) {
+          throw new Error('audio-group');
+        }
+        if (command.action === 'pin' || command.action === 'lock' || command.action === 'track-group') {
+          if (!/^(system|(?:app|session):[a-f0-9]{32})$/.test(command.target)) throw new Error('audio-track');
+        }
+        this.library.edit(command);
+    }
+    return this.refresh();
   }
 
-  private async changeLevel(command: Exclude<AudioCommand, { action: 'pin' }>): Promise<void> {
+  private async changeLevel(command: Extract<AudioCommand, { action: 'volume' | 'step' | 'mute' }>): Promise<void> {
     const core = await this.core();
     const native = this.scan(core);
     if (!core || !native) throw new Error('audio-unavailable');
-    const { target } = command;
-    const device = target === 'master' ? native.outputs.find((item) => item.id === native.defaultOutput) : undefined;
-    const track = device ? undefined : collectTracks(native.tracks).find((item) => item.id === target);
+    const target = command.target;
+    if (this.library.options(target).locked) throw new Error('audio-locked');
+    const deviceId = target === 'mic' ? (this.library.microphone ?? native.defaultInput)
+      : target === 'master' ? native.defaultOutput
+        : target.startsWith('output:') ? target.slice('output:'.length) : null;
+    const device = (target === 'mic' ? native.inputs : native.outputs).find((item) => item.id === deviceId);
+    const track = collectTracks(native.tracks).find((item) => item.id === target);
     const level = device ?? track;
     if (!level) throw new Error('audio-unavailable');
     const change = command.action === 'mute' ? { muted: !level.muted }

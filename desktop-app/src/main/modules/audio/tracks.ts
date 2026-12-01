@@ -23,8 +23,5 @@ export function collectTracks(sessions: NativeTrack[]): Array<NativeTrack & { ou
  * (peak) en est exclu : il bouge en permanence, seul le passage actif/silencieux compte.
  */
 export function audioSignature(state: Omit<AudioSnapshot, 'revision'>): string {
-  return JSON.stringify([
-    state.status, state.master, state.outputs,
-    state.tracks.map(({ peak: _peak, ...track }) => track)
-  ]);
+  return JSON.stringify({ ...state, tracks: state.tracks.map(({ peak: _peak, ...track }) => track) });
 }

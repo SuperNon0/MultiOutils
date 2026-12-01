@@ -473,8 +473,8 @@
     },
     {
       "UUID": "com.supernon0.multioutils.audio-profile",
-      "Name": "Son : mixeur par application",
-      "Tooltip": "Ouvre le mixeur MultiOutils sur le Stream Deck 15 touches : volume et sourdine de chaque application",
+      "Name": "Son : ouvrir un profil",
+      "Tooltip": "Ouvre le mixeur, le micro ou une banque de sons sur le Stream Deck 15 touches",
       "Icon": "imgs/ha-media",
       "PropertyInspectorPath": "ui/audio.html",
       "SupportedInMultiActions": false,

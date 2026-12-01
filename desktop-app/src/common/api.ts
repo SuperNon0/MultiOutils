@@ -50,11 +50,7 @@ export interface HaPickerData {
 }
 
 export interface PreloadApi {
-  audio: {
-    /** Attend un changement après `since` (-1 : état actuel tout de suite). */
-    wait(since: number): Promise<import('@multioutils/shared').AudioSnapshot>;
-    execute(command: import('@multioutils/shared').AudioCommand): Promise<import('@multioutils/shared').AudioSnapshot>;
-  };
+  audio: import('./audio').AudioApi;
   haKeyEditor: {
     init(): Promise<{ action: string; settings: Record<string, unknown> }>;
     send(message: { event: string; payload: Record<string, unknown> }): void;

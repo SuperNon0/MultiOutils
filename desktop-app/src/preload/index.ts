@@ -20,7 +20,13 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
 const api: PreloadApi = {
   audio: {
     wait: (since) => ipcRenderer.invoke('audio:wait', since),
-    execute: (command) => ipcRenderer.invoke('audio:execute', command)
+    execute: (command) => ipcRenderer.invoke('audio:execute', command),
+    importClips: (bank) => ipcRenderer.invoke('audio:import', bank),
+    player: {
+      onPlayback: (cb) => subscribe('audio:playback', cb),
+      ready: () => ipcRenderer.send('audio:player-ready'),
+      finished: (request, failed) => ipcRenderer.send('audio:player-finished', request, failed)
+    }
   },
   haKeyEditor: {
     init: () => ipcRenderer.invoke('ha-key-editor:init'),

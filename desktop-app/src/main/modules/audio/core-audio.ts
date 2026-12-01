@@ -18,7 +18,9 @@ export interface NativeTrack {
 }
 
 export interface NativeAudioState {
+  inputs: AudioDevice[];
   outputs: AudioDevice[];
+  defaultInput: string | null;
   defaultOutput: string | null;
   tracks: NativeTrack[];
 }
@@ -234,34 +236,36 @@ export class CoreAudio {
     };
   }
 
-  /** Lit les sorties Windows actives et les sessions audio de chaque application. */
   snapshot(): NativeAudioState {
+    const inputs: AudioDevice[] = [];
     const outputs: AudioDevice[] = [];
     const tracks: NativeTrack[] = [];
-    const known = this.paths;
     const paths = new Map<number, string | undefined>();
-    this.withDevices(0, (device) => {
-      const id = this.ownString(device, ENDPOINT.getId);
-      if (!id) return;
-      this.use(this.activate(device, IID_ENDPOINT), (volume) => {
-        outputs.push({ id, name: this.endpointName(device, id), ...this.levels(volume, ENDPOINT_VOLUME) });
-      });
-      this.withSessions(device, (control, source) => {
-        this.use(this.query(control, IID_SIMPLE_VOLUME), (volume) => {
-          const peak = this.use(this.query(control, IID_PEAK_METER), (meter) =>
-            this.read<number>(meter, 3, 'float')) ?? 0;
-          tracks.push({
-            ...this.identity(source, paths, known),
-            ...this.levels(volume, SESSION_VOLUME),
-            peak: Math.max(0, Math.min(1, peak)),
-            output: id
+    for (const [flow, devices] of [[0, outputs], [1, inputs]] as const) {
+      this.withDevices(flow, (device) => {
+        const id = this.ownString(device, ENDPOINT.getId);
+        if (!id) return;
+        this.use(this.activate(device, IID_ENDPOINT), (volume) => {
+          devices.push({ id, name: this.endpointName(device, id), ...this.levels(volume, ENDPOINT_VOLUME) });
+        });
+        if (flow !== 0) return;
+        this.withSessions(device, (control, source) => {
+          this.use(this.query(control, IID_SIMPLE_VOLUME), (volume) => {
+            const peak = this.use(this.query(control, IID_PEAK_METER), (meter) =>
+              this.read<number>(meter, 3, 'float')) ?? 0;
+            tracks.push({
+              ...this.identity(source, paths),
+              ...this.levels(volume, SESSION_VOLUME),
+              peak: Math.max(0, Math.min(1, peak)),
+              output: id
+            });
           });
         });
       });
-    });
+    }
     // Oublie les PID disparus (un PID peut être réattribué à un autre programme).
     this.paths = paths;
-    return { outputs, defaultOutput: this.defaultDevice(0), tracks };
+    return { inputs, outputs, defaultInput: this.defaultDevice(1), defaultOutput: this.defaultDevice(0), tracks };
   }
 
   private mutate(volume: Ptr, slots: typeof ENDPOINT_VOLUME, change: Mutation): boolean {

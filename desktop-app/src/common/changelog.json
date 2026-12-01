@@ -2,12 +2,13 @@
   {
     "version": "0.20.0",
     "date": "2026-12-01",
-    "titre": "Mixeur : le volume de chaque application, au Stream Deck",
+    "titre": "Son : mixeur par application, micro et soundboards au Stream Deck",
     "nouveautes": [
-      "Nouvelle page Son : chaque application qui joue du son a sa carte, avec son volume, la sourdine et la sortie sur laquelle elle joue. Le volume général de Windows est en haut.",
-      "Stream Deck : l’action « Son : mixeur par application » ouvre un profil de 15 touches. Une colonne par application : son logo (appui pour couper le son), puis + et − avec une jauge de volume. Au-delà de 4 applications, les flèches à gauche changent de page.",
-      "« Garder sur le Stream Deck » : une application gardée reste sur le Deck même quand elle ne joue rien.",
-      "Dans le logiciel Stream Deck, tu choisis le pas de volume (2, 5 ou 10 %), l’affichage du volume général dans le mixeur et les images des touches Retour, Précédente et Suivante.",
+      "Nouvelle page Son. Mixeur : une carte par application qui joue du son, avec son volume, la sourdine, son groupe (Vocal, Jeux, Médias ou les tiens) et la possibilité de l’épingler ou de la verrouiller. Le volume général de Windows est en haut.",
+      "Micro et audio PC : choisis ton micro (ou celui de Windows par défaut), coupe-le ou règle son niveau, à côté du volume du PC.",
+      "Soundboards : crée des banques, importe tes sons (WAV, MP3, OGG…), donne-leur un nom, un symbole et un volume, et range-les par glisser-déposer.",
+      "Stream Deck : l’action « Son : ouvrir un profil » ouvre le mixeur, le micro ou une banque de sons sur 15 touches. Une colonne par application avec son logo (appui pour couper), + et − et une jauge de volume.",
+      "Le Deck et la page Son se mettent à jour dès que le son change, sans interroger Windows en continu quand rien ne bouge.",
       "Le plugin Stream Deck 0.13.0.0 est disponible dans Réglages → Mises à jour."
     ]
   },

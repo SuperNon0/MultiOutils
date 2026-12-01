@@ -1,15 +1,17 @@
 import streamDeck, {
   SingletonAction, type DidReceiveSettingsEvent, type JsonObject, type KeyDownEvent,
-  type WillAppearEvent, type WillDisappearEvent
+  type KeyUpEvent, type WillAppearEvent, type WillDisappearEvent
 } from '@elgato/streamdeck';
 import type { AudioControl, AudioSnapshot } from '../../../packages/shared/src/audio';
-import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Page, type Slot } from './layout';
+import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Mode, type Page, type Slot } from './layout';
 import { AUDIO_DARK, renderAudioSlot, type AudioLook } from './render';
 
 const BASE = 'http://127.0.0.1:41320';
 
 type Settings = JsonObject & {
   slot?: number;
+  mode?: Mode;
+  bank?: string;
   masterColumn?: boolean;
   step?: number;
   backIcon?: string;
@@ -31,14 +33,17 @@ interface KeyEntry {
 
 const pages = new Map<string, OpenPage>();
 const keys = new Map<string, KeyEntry>();
+const held = new Map<string, { slot: Slot; timer: ReturnType<typeof setTimeout>; long: boolean }>();
 let snapshot: AudioSnapshot | null = null;
 let look = AUDIO_DARK;
 let listening = false;
 let mutations = Promise.resolve();
 
 function newPage(settings: Settings = {}): OpenPage {
-  const { step, masterColumn } = settings;
+  const { mode, bank, step, masterColumn } = settings;
   return {
+    mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
+    bank: typeof bank === 'string' ? bank : undefined,
     step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
     masterColumn: masterColumn === true,
     number: 0,
@@ -179,23 +184,58 @@ class AudioPanelKey extends SingletonAction<Settings> {
   }
 
   override onWillDisappear(event: WillDisappearEvent<Settings>): void {
-    keys.delete(event.action.id);
+    const id = event.action.id;
+    clearTimeout(held.get(id)?.timer);
+    held.delete(id);
+    keys.delete(id);
   }
 
-  override async onKeyDown(event: KeyDownEvent<Settings>): Promise<void> {
+  override onKeyDown(event: KeyDownEvent<Settings>): void {
     const key = keys.get(event.action.id);
-    if (!key) return;
+    if (!key || held.has(event.action.id)) return;
     const page = pageFor(key.device);
-    // L'identité de la touche est lue au moment de l'appui, même si la liste bouge ensuite.
     const slot = audioSlots(snapshot, page)[key.slot];
+    const press = {
+      slot, long: false, timer: setTimeout(() => {
+        if (!slot.track || page.mode !== 'mix' || page.routing) return;
+        press.long = true;
+        page.routing = slot.track;
+        draw();
+      }, 500)
+    };
+    held.set(event.action.id, press);
+  }
+
+  override async onKeyUp(event: KeyUpEvent<Settings>): Promise<void> {
+    const id = event.action.id;
+    const press = held.get(id);
+    if (!press) return;
+    clearTimeout(press.timer);
+    held.delete(id);
+    const key = keys.get(id);
+    if (!key || press.long) return;
+    const page = pageFor(key.device);
+    const { slot } = press;
     if (slot.backTo === 'profile') {
       pages.delete(key.device);
       await streamDeck.profiles.switchToProfile(key.device).catch(() => event.action.showAlert());
       return;
     }
+    if (slot.backTo === 'banks') {
+      page.bank = undefined;
+      page.number = 0;
+    }
+    if (slot.backTo === 'mix') page.routing = undefined;
     if (slot.nav === 'next') page.number++;
     if (slot.nav === 'previous') page.number = Math.max(0, page.number - 1);
-    if (slot.command) await send(slot.command, event.action);
+    if (slot.bank) {
+      page.bank = slot.bank;
+      page.number = 0;
+    }
+    if (slot.command) {
+      if (slot.locked) await event.action.showAlert();
+      else await send(slot.command, event.action);
+    }
     draw();
   }
 }

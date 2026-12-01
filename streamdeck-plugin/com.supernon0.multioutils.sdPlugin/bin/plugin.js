@@ -10928,16 +10928,13 @@ function registerPcActions() {
 
 const AUDIO_PROFILE = 'profiles/multioutils-son';
 const AUDIO_KEY = 'com.supernon0.multioutils.audio-panel';
-/**
- * Une colonne de trois touches : logo (appui = muet), puis + et − avec la jauge
- * de volume dessinée à cheval sur les deux touches.
- */
+const CONTENT = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13];
 function column(slots, col, target, id, title, step) {
     const track = 'active' in target ? target : undefined;
     const { muted, volume } = target;
-    slots[col] = { title, icon: track?.icon, muted, active: track?.active, command: { action: 'mute', target: id } };
+    slots[col] = { title, icon: track?.icon, muted, locked: track?.locked, track, command: { action: 'mute', target: id } };
     for (const [index, gauge, direction] of [[col + 5, 'upper', 1], [col + 10, 'lower', -1]]) {
-        slots[index] = { gauge, volume, muted, command: { action: 'step', target: id, value: direction * step } };
+        slots[index] = { gauge, volume, muted, locked: track?.locked, command: { action: 'step', target: id, value: direction * step } };
     }
 }
 function paginate(slots, page, count, capacity) {
@@ -10949,22 +10946,58 @@ function paginate(slots, page, count, capacity) {
         slots[10] = { title: 'Précédente', nav: 'previous' };
     return page.number * capacity;
 }
-/**
- * Les 15 touches du profil Son : colonne 1 = navigation, puis une colonne par
- * application (4 par page, 3 si le volume général occupe la colonne 2).
- */
 function audioSlots(state, page) {
     const slots = Array.from({ length: 15 }, () => ({}));
     slots[0] = { title: 'Retour', nav: 'back', backTo: 'profile' };
     if (!state) {
-        slots[2] = { title: 'MultiOutils fermé', icon: '!' };
+        slots[2] = { title: 'MultiOutils', icon: '!' };
+        return slots;
+    }
+    if (page.routing) {
+        const track = state.tracks.find((item) => item.id === page.routing?.id) ?? page.routing;
+        slots[0].backTo = 'mix';
+        slots[2] = { title: track.name, icon: track.icon };
+        if (!track.locked && state.status === 'ready') {
+            slots[7] = { title: 'Sortie dans Windows', command: { action: 'windows-mixer' }, icon: '↗' };
+        }
+        return slots;
+    }
+    if (page.mode === 'soundboards') {
+        const bank = state.banks.find((item) => item.id === page.bank);
+        if (bank)
+            slots[0] = { title: 'Banques', nav: 'back', backTo: 'banks' };
+        const entries = bank?.clips ?? state.banks;
+        const from = paginate(slots, page, entries.length, CONTENT.length);
+        entries.slice(from, from + CONTENT.length).forEach((entry, index) => {
+            if ('volume' in entry) {
+                const clip = entry;
+                slots[CONTENT[index]] = {
+                    title: clip.name, icon: clip.icon || '▶', active: clip.id === state.playing,
+                    command: { action: 'play', target: clip.id }
+                };
+            }
+            else {
+                slots[CONTENT[index]] = { title: entry.name, bank: entry.id, icon: '▤' };
+            }
+        });
+        slots[14] = { title: 'Arrêt', icon: '■', command: { action: 'stop' } };
+        return slots;
+    }
+    const master = state.outputs.find((item) => item.id === state.master);
+    if (page.mode === 'microphone') {
+        const mic = state.inputs.find((item) => item.id === state.microphone);
+        if (mic)
+            column(slots, 1, mic, 'mic', mic.muted ? 'Micro coupé' : 'Micro', page.step);
+        else
+            slots[1] = { title: 'Micro indisponible' };
+        if (master)
+            column(slots, 2, master, 'master', master.muted ? 'PC muet' : 'Audio PC', page.step);
         return slots;
     }
     if (state.status !== 'ready') {
         slots[2] = { title: 'Son indisponible', icon: '!' };
         return slots;
     }
-    const master = state.outputs.find((item) => item.id === state.master);
     let col = 1;
     if (master && page.masterColumn)
         column(slots, col++, master, 'master', 'Volume général', page.step);
@@ -11018,6 +11051,8 @@ function renderAudioSlot(slot, look, custom) {
             content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
         else
             content += text(72, 65, 40, nav === 'back' ? '↩' : nav === 'previous' ? '‹' : nav === 'next' ? '›' : icon || '♪', accent);
+        if (slot.locked)
+            content += text(122, 28, 14, '🔒');
         if (slot.muted)
             content += text(72, 84, 16, 'Muet', accent);
         if (slot.active)
@@ -11035,13 +11070,16 @@ function renderAudioSlot(slot, look, custom) {
 const BASE = 'http://127.0.0.1:41320';
 const pages = new Map();
 const keys = new Map();
+const held = new Map();
 let snapshot = null;
 let look = AUDIO_DARK;
 let listening = false;
 let mutations = Promise.resolve();
 function newPage(settings = {}) {
-    const { step, masterColumn } = settings;
+    const { mode, bank, step, masterColumn } = settings;
     return {
+        mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
+        bank: typeof bank === 'string' ? bank : undefined,
         step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
         masterColumn: masterColumn === true,
         number: 0,
@@ -11185,26 +11223,65 @@ class AudioPanelKey extends SingletonAction {
         void refreshTheme();
     }
     onWillDisappear(event) {
-        keys.delete(event.action.id);
+        const id = event.action.id;
+        clearTimeout(held.get(id)?.timer);
+        held.delete(id);
+        keys.delete(id);
     }
-    async onKeyDown(event) {
+    onKeyDown(event) {
         const key = keys.get(event.action.id);
-        if (!key)
+        if (!key || held.has(event.action.id))
             return;
         const page = pageFor(key.device);
-        // L'identité de la touche est lue au moment de l'appui, même si la liste bouge ensuite.
         const slot = audioSlots(snapshot, page)[key.slot];
+        const press = {
+            slot, long: false, timer: setTimeout(() => {
+                if (!slot.track || page.mode !== 'mix' || page.routing)
+                    return;
+                press.long = true;
+                page.routing = slot.track;
+                draw();
+            }, 500)
+        };
+        held.set(event.action.id, press);
+    }
+    async onKeyUp(event) {
+        const id = event.action.id;
+        const press = held.get(id);
+        if (!press)
+            return;
+        clearTimeout(press.timer);
+        held.delete(id);
+        const key = keys.get(id);
+        if (!key || press.long)
+            return;
+        const page = pageFor(key.device);
+        const { slot } = press;
         if (slot.backTo === 'profile') {
             pages.delete(key.device);
             await streamDeck.profiles.switchToProfile(key.device).catch(() => event.action.showAlert());
             return;
         }
+        if (slot.backTo === 'banks') {
+            page.bank = undefined;
+            page.number = 0;
+        }
+        if (slot.backTo === 'mix')
+            page.routing = undefined;
         if (slot.nav === 'next')
             page.number++;
         if (slot.nav === 'previous')
             page.number = Math.max(0, page.number - 1);
-        if (slot.command)
-            await send(slot.command, event.action);
+        if (slot.bank) {
+            page.bank = slot.bank;
+            page.number = 0;
+        }
+        if (slot.command) {
+            if (slot.locked)
+                await event.action.showAlert();
+            else
+                await send(slot.command, event.action);
+        }
         draw();
     }
 }
