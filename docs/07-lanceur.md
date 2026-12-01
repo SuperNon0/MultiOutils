@@ -79,6 +79,12 @@ src/renderer/src/windows/Launcher.tsx  route #/launcher (chargée paresseusement
   d'après `AppSettings.appearance`). La fenêtre pose
   `body[data-fenetre='launcher']` dès le premier rendu ; `app.css` y rend
   `html`, `body` et `#root` transparents, sans marge ni défilement.
+- **Style Verre** : option du lanceur seulement (`LauncherLook.glass`,
+  Réglages → Lanceur → Apparence de la barre). `look.ts` ajoute la classe
+  `lz-verre` au cadre `.lz-shell` (fenêtre et aperçu des réglages) et
+  `encre/verre.css` habille la barre en verre dépoli. Le reste de l'appli n'a
+  plus de style Verre (retiré de Réglages → Apparence en 0.19.2) ; un lanceur
+  qui n'a pas encore ce choix le reprend de l'ancien style de l'appli.
 - **Panneau et réglages** : briques de l'hôte (`RegSec`, `RegLigne`,
   `RegSwitch`, `ui.confirmer`, `ui.toast`) ; `launcher-panel.css` ne contient
   que de la mise en page. Les réglages apparaissent dans Réglages → Lanceur ;

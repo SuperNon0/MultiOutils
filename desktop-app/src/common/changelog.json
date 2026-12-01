@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.19.2",
+    "date": "2026-12-01",
+    "titre": "Le style Verre ne reste que sur le lanceur",
+    "nouveautes": [
+      "Lanceur : nouvelle option « Style Verre » dans Réglages → Lanceur → Apparence de la barre. L’aperçu montre tout de suite la barre en verre ou en encre.",
+      "Si tu utilisais le style Verre, le lanceur le garde : l’option est déjà activée."
+    ],
+    "corrections": [
+      "Le style Verre est retiré du reste de MultiOutils : Réglages → Apparence ne propose plus que la couleur d’accent et le thème, et toutes les fenêtres reprennent le style encre habituel."
+    ]
+  },
+  {
     "version": "0.19.1",
     "date": "2026-11-29",
     "titre": "Zones sur le bon écran et lanceur en verre plus net",

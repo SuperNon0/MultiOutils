@@ -23,6 +23,11 @@ export function lookVars(look: LauncherLook = DEFAULT_LAUNCHER_LOOK): CSSPropert
   return vars as CSSProperties;
 }
 
+/** Classes du cadre de la barre : « lz-verre » active le style Verre (encre/verre.css). */
+export function shellClass(look: LauncherLook = DEFAULT_LAUNCHER_LOOK): string {
+  return `lz-shell${look.glass ? ' lz-verre' : ''}`;
+}
+
 /** Classes de la palette selon les options d'affichage. */
 export function lookClass(look: LauncherLook = DEFAULT_LAUNCHER_LOOK): string {
   return `${look.showSubtitles ? '' : ' lz-sans-sous'}${look.showHotkeys ? '' : ' lz-sans-alt'}`;
