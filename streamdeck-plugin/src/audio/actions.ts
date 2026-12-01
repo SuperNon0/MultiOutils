@@ -4,7 +4,7 @@ import streamDeck, {
 } from '@elgato/streamdeck';
 import type { AudioControl, AudioSnapshot } from '../../../packages/shared/src/audio';
 import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Mode, type Page, type Slot } from './layout';
-import { AUDIO_DARK, renderAudioSlot, type AudioLook } from './render';
+import { AUDIO_DARK, designMarkup, renderAudioSlot, type AudioLook } from './render';
 
 const BASE = 'http://127.0.0.1:41320';
 
@@ -43,6 +43,28 @@ let snapshot: AudioSnapshot | null = null;
 let look = AUDIO_DARK;
 let listening = false;
 let mutations = Promise.resolve();
+/** Icônes de l'atelier déjà dessinées (null : introuvable), vidées quand l'atelier change. */
+const designs = new Map<string, string | null>();
+const loadingDesigns = new Set<string>();
+let designsVersion = -1;
+
+function designFor(id: string | undefined): string | null {
+  if (!id) return null;
+  if (snapshot && snapshot.icons !== designsVersion) {
+    designsVersion = snapshot.icons;
+    designs.clear();
+  }
+  if (designs.has(id)) return designs.get(id) ?? null;
+  if (!loadingDesigns.has(id)) {
+    loadingDesigns.add(id);
+    void get<{ image?: string }>('/icons/render?id=' + encodeURIComponent(id))
+      .then((data) => designs.set(id, designMarkup(data.image)))
+      // MultiOutils fermé : on réessaiera dans 10 s, sans boucle de requêtes
+      .catch(() => { designs.set(id, null); setTimeout(() => designs.get(id) === null && designs.delete(id), 10000); })
+      .finally(() => { loadingDesigns.delete(id); draw(); });
+  }
+  return null;
+}
 
 function newPage(settings: Settings = {}): OpenPage {
   const { mode, bank, step, masterColumn } = settings;
@@ -87,7 +109,7 @@ function draw(): void {
     const page = pageFor(key.device);
     if (!available.has(key.device)) available.set(key.device, audioSlots(snapshot, page));
     const slot = available.get(key.device)![key.slot];
-    const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined);
+    const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined, designFor(slot.design));
     if (image === key.last) continue;
     key.last = image;
     void key.draw(image).catch((error) => {

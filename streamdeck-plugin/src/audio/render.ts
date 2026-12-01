@@ -30,7 +30,25 @@ function compact(value: string): string[] {
   ];
 }
 
-export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string): string {
+/**
+ * Contenu d'une icône de l'atelier (SVG 144×144 dessiné par MultiOutils),
+ * sans la balise <svg> pour l'inclure dans la touche. null si invalide.
+ */
+export function designMarkup(dataUrl: unknown): string | null {
+  if (typeof dataUrl !== 'string' || dataUrl.length > 400000) return null;
+  const match = /^data:image\/svg\+xml;charset=utf-8,(.*)$/s.exec(dataUrl);
+  if (!match) return null;
+  let svg: string;
+  try { svg = decodeURIComponent(match[1]); } catch { return null; }
+  const open = /^<svg\b[^>]*viewBox="0 0 (\d+) \1"[^>]*>/.exec(svg);
+  if (!open || !svg.endsWith('</svg>')) return null;
+  const body = svg.slice(open[0].length, -'</svg>'.length);
+  if (/<script|<foreignObject|\son[a-z]+\s*=/i.test(body)) return null;
+  const scale = 144 / Number(open[1]);
+  return scale === 1 ? body : '<g transform="scale(' + scale + ')">' + body + '</g>';
+}
+
+export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string, design?: string | null): string {
   if (slot.nav && validImage(custom)) return custom;
   const foreground = look.theme === 'dark' ? '#f0ede6' : '#1b1d22';
   const accent = slot.muted ? (look.theme === 'dark' ? '#ff9882' : '#bf3f2c') : look.accent;
@@ -49,7 +67,9 @@ export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string): s
       + (upper ? text(48, 107, 20, volume + ' %') : '');
   } else if (slot.title) {
     const { nav, icon } = slot;
-    if (validImage(icon)) content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
+    // icône de l'atelier : 64 px en haut de la touche (contenu 144 réduit)
+    if (design) content += '<g transform="translate(40 10) scale(' + (64 / 144).toFixed(4) + ')">' + design + '</g>';
+    else if (validImage(icon)) content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
     else content += text(72, 65, 40, nav === 'back' ? '↩' : nav === 'previous' ? '‹' : nav === 'next' ? '›' : icon || '♪', accent);
     if (slot.locked) content += text(122, 28, 14, '🔒');
     if (slot.muted) content += text(72, 84, 16, 'Muet', accent);

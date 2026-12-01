@@ -221,3 +221,21 @@ button.audio-strip-head:focus-visible { outline: 2px solid var(--accent); outlin
   .sb-head { grid-template-columns: minmax(0, 1fr); }
   .sb-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
+
+/* Icônes des sons (atelier d'icônes) */
+.audio-design { display: block; border-radius: 22%; }
+.sb-ico:has(.audio-design) { background: none; }
+.audio-icon-btn { justify-content: flex-start; gap: 8px; }
+.audio-icon-btn .audio-emoji { font-size: 18px; }
+.audio-icon-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px;
+  max-height: 46vh; overflow: auto; margin: 6px 0 10px;
+}
+.audio-icon-it {
+  display: grid; justify-items: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--glass); color: var(--text); font: inherit; cursor: pointer;
+}
+.audio-icon-it span { max-width: 100%; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audio-icon-it:hover { border-color: var(--acc-line); }
+.audio-icon-it.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--acc-dim); }
+.audio-icon-picker .lbl-mono { display: block; margin-top: 14px; }

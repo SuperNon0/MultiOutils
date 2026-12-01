@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import type { AudioClip, AudioSnapshot } from '@multioutils/shared';
+import type { AudioSnapshot } from '@multioutils/shared';
+import { ClipIcon, ClipIconPicker, useIconLibrary } from './ClipIcons';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
@@ -22,10 +23,6 @@ function NameField({ label, value, max = 60, allowEmpty = false, change }: {
         onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
     </label>
   );
-}
-
-function ClipIcon({ clip }: { clip: AudioClip }): ReactNode {
-  return clip.icon ? <span className="audio-emoji" aria-hidden="true">{clip.icon}</span> : <Icon name="play" size={26} />;
 }
 
 /** Micro virtuel (VB-Cable) : faire entendre la voix et les sons dans Discord, Teams, OBS… */
@@ -91,6 +88,8 @@ export function Soundboards({ state, send, importClips }: {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
+  const [iconFor, setIconFor] = useState<string | null>(null);
+  const library = useIconLibrary();
   const bank = state.banks.find((item) => item.id === bankId);
   const clip = bank?.clips.find((item) => item.id === clipId);
   function move(source: string, before: string | null): void {
@@ -191,7 +190,7 @@ export function Soundboards({ state, send, importClips }: {
                           if (event.key === 'ArrowLeft' && index > 0) move(item.id, bank.clips[index - 1].id);
                           if (event.key === 'ArrowRight' && index < bank.clips.length - 1) move(item.id, bank.clips[index + 2]?.id ?? null);
                         }}>
-                        <span className="sb-ico"><ClipIcon clip={item} /></span>
+                        <span className="sb-ico"><ClipIcon clip={item} library={library} size={40} /></span>
                         <b>{item.name}</b>
                         {item.id === state.playing && <span className="sb-eq" aria-hidden="true"><i /><i /><i /><i /></span>}
                       </button>
@@ -210,15 +209,19 @@ export function Soundboards({ state, send, importClips }: {
               </div>
               {clip && <aside className="carte audio-details" aria-label={t('audio.editClip')}>
                 <div className="ligne audio-split">
-                  <span className="ligne"><ClipIcon clip={clip} /> <b>{clip.name}</b></span>
+                  <span className="ligne"><ClipIcon clip={clip} library={library} /> <b>{clip.name}</b></span>
                   <button type="button" className="btn xs gh ico" aria-label={t('common.close')} onClick={() => setClip(null)}>
                     <Icon name="x" size={15} />
                   </button>
                 </div>
                 <NameField key={clip.id} label={t('audio.clipName')} value={clip.name}
                   change={(value) => { if (value) void send({ action: 'clip-edit', target: clip.id, name: value }); }} />
-                <NameField key={clip.id + '-icon'} label={t('audio.clipIcon')} value={clip.icon ?? ''} max={16} allowEmpty
-                  change={(icon) => void send({ action: 'clip-edit', target: clip.id, icon })} />
+                <div className="audio-field">
+                  <span className="lbl-mono">{t('audio.clipIcon')}</span>
+                  <button type="button" className="btn sm audio-icon-btn" disabled={!library} onClick={() => setIconFor(clip.id)}>
+                    <ClipIcon clip={clip} library={library} size={24} />{t('audio.iconChoose')}
+                  </button>
+                </div>
                 <VolumeSlider key={clip.id + '-volume'} value={clip.volume} label={t('audio.volume')}
                   onChange={(value) => void send({ action: 'clip-edit', target: clip.id, value })} />
                 <div className="ligne audio-buttons">
@@ -234,6 +237,7 @@ export function Soundboards({ state, send, importClips }: {
           </>}
         </div>
       </div>
+      {iconFor && clip && library && <ClipIconPicker clip={clip} library={library} send={send} onClose={() => setIconFor(null)} />}
       {remove && clip && <Feuille titre={t('audio.deleteClip')} onClose={() => setRemove(false)}>
         <p>{clip.name}</p>
         <button type="button" className="btn dn" onClick={() => {

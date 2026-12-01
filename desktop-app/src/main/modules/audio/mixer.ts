@@ -33,6 +33,13 @@ export class Mixer {
   private heardAt = new Map<string, number>();
   private readonly icons = new Map<string, string | null>();
   private unavailable = false;
+  private iconsVersion = 0;
+
+  /** Une icône de l'atelier a changé : les touches de sons doivent se redessiner. */
+  iconsChanged(): void {
+    this.iconsVersion++;
+    void this.refresh();
+  }
   private readonly watch = new AudioWatch<AudioSnapshot>(() => this.read(), audioSignature);
 
   private installing = false;
@@ -145,6 +152,7 @@ export class Mixer {
       })),
       canRoute: core?.canRoute ?? false,
       silence: this.library.silence,
+      icons: this.iconsVersion,
       overlap: this.library.overlap,
       call,
       banks: this.library.banks, groups: this.library.groups, playing: this.player.playing,

@@ -1816,6 +1816,7 @@
   "icons.showMore": "Afficher plus ({n} restants)",
   "icons.src.recent": "Récents",
   "icons.src.selection": "Sélection",
+  "icons.src.emoji": "Emojis",
   "icons.stateOff": "Éteint",
   "icons.stateOn": "Allumé",
   "icons.stroke": "Épaisseur du trait",
@@ -1948,7 +1949,16 @@
   "audio.noClips": "Aucun son dans cette banque.",
   "audio.editClip": "Réglages du son",
   "audio.clipName": "Nom du son",
-  "audio.clipIcon": "Symbole ou emoji",
+  "audio.clipIcon": "Icône",
   "audio.play": "Écouter",
-  "audio.deleteClip": "Supprimer le son"
+  "audio.deleteClip": "Supprimer le son",
+  "audio.iconChoose": "Choisir une icône",
+  "audio.iconTitle": "Icône de « {name} »",
+  "audio.iconSymbol": "Emoji ou symbole",
+  "audio.iconImage": "Image de mon PC",
+  "audio.iconRemove": "Retirer l'icône",
+  "audio.iconLibrary": "Mes icônes de l'atelier",
+  "audio.iconEmpty": "Aucune icône dans l'atelier pour l'instant.",
+  "audio.iconError": "Impossible de créer l'icône.",
+  "audio.iconHint": "Les icônes créées ici sont rangées dans le dossier « Sons » de l'atelier, où tu peux changer leurs couleurs et leur forme. Elles s'affichent aussi sur le Stream Deck."
 }

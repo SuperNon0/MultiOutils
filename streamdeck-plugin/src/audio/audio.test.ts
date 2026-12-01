@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AudioSnapshot, AudioTrack } from '../../../packages/shared/src/audio';
 import { AUDIO_PROFILE, audioSlots, type Page } from './layout';
 import { buildAudioProfile } from './profile';
-import { AUDIO_DARK, renderAudioSlot } from './render';
+import { AUDIO_DARK, designMarkup, renderAudioSlot } from './render';
 import manifest from '../../com.supernon0.multioutils.sdPlugin/manifest.json';
 
 const track = (i: number): AudioTrack => ({
@@ -12,7 +12,7 @@ const track = (i: number): AudioTrack => ({
 });
 
 const snapshot = (): AudioSnapshot => ({
-  revision: 1, routes: [], canRoute: true, silence: 8, status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
+  revision: 1, routes: [], canRoute: true, silence: 8, icons: 0, status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
   microphone: null, preferredMicrophone: null, playing: null, playbackError: false,
   tracks: [1, 2, 3, 4, 5].map(track)
 });
@@ -88,5 +88,19 @@ describe('Son sur un Stream Deck de 15 touches', () => {
     expect(manifest.Profiles.some((profile) => profile.Name === AUDIO_PROFILE && profile.DeviceType === 0)).toBe(true);
     const bytes = readFileSync(new URL('../../com.supernon0.multioutils.sdPlugin/' + AUDIO_PROFILE + '.streamDeckProfile', import.meta.url));
     expect(Buffer.from(buildAudioProfile()).equals(bytes)).toBe(true);
+  });
+
+  it('place une icône de l’atelier sur une touche de son', () => {
+    const decode = (data: string): string => decodeURIComponent(data.split(',')[1]);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#141b28"/></svg>';
+    const markup = designMarkup('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+    expect(markup).toBe('<rect width="144" height="144" fill="#141b28"/>');
+    const key = decode(renderAudioSlot({ title: 'Trompette', icon: '▶' }, AUDIO_DARK, undefined, markup));
+    expect(key).toContain('translate(40 10)');
+    expect(key).not.toContain('▶');
+    const big = svg.replace(/144/g, '288');
+    expect(designMarkup('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(big))).toContain('scale(0.5)');
+    expect(designMarkup('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<rect', '<script>x</script><rect')))).toBeNull();
+    expect(designMarkup('data:image/png;base64,AAAA')).toBeNull();
   });
 });

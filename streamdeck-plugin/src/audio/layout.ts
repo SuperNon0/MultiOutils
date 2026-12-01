@@ -20,6 +20,8 @@ export interface Page {
 export interface Slot {
   title?: string;
   icon?: string;
+  /** Icône de l'atelier MultiOutils (dessinée par l'app). */
+  design?: string;
   muted?: boolean;
   locked?: boolean;
   active?: boolean;
@@ -106,7 +108,7 @@ export function audioSlots(state: AudioSnapshot | null, page: Page): Slot[] {
       if ('volume' in entry) {
         const clip: AudioClip = entry;
         slots[CONTENT[index]] = {
-          title: clip.name, icon: clip.icon || '▶', active: clip.id === state.playing,
+          title: clip.name, icon: clip.icon || '▶', design: clip.design, active: clip.id === state.playing,
           command: { action: 'play', target: clip.id }
         };
       } else {

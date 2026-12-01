@@ -36,6 +36,8 @@ export interface AudioClip {
   name: string;
   volume: number;
   icon?: string;
+  /** Icône de l'atelier MultiOutils (identifiant), prioritaire sur l'emoji. */
+  design?: string;
 }
 
 export interface AudioBank {
@@ -74,6 +76,8 @@ export interface AudioSnapshot {
   silence: number;
   /** Augmente à chaque changement visible : les clients attendent le suivant au lieu de redemander l'état. */
   revision: number;
+  /** Change quand une icône de l'atelier est modifiée (le Stream Deck redessine les sons). */
+  icons: number;
   status: 'ready' | 'unsupported' | 'unavailable';
   tracks: AudioTrack[];
   inputs: AudioDevice[];
@@ -107,7 +111,7 @@ export type AudioCommand = AudioControl
   | { action: 'track-group'; target: string; group: string | null }
   | { action: 'group-add' | 'bank-add'; name: string }
   | { action: 'bank-rename'; target: string; name: string }
-  | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string }
+  | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string; design?: string | null }
   | { action: 'clip-move'; target: string; before: string | null }
   | { action: 'clip-remove'; target: string };
 

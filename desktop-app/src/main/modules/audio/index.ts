@@ -24,6 +24,7 @@ export function createAudioMainModule(registerMedia: (handler: (id: string) => P
       player = sound;
       mixer = audio;
       sound.register();
+      ctx.events.on('icons:changed', () => audio.iconsChanged());
       registerMedia(async (id) => {
         const file = library.clipPath(id);
         if (!file) return new Response(null, { status: 404 });

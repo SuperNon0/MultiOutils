@@ -38,7 +38,7 @@ describe('Commandes audio', () => {
     const state = {
       status: 'ready' as const, tracks: [track], inputs: [], outputs: [], microphone: null,
       preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false,
-      routes: [], canRoute: true, silence: 8, overlap: false,
+      routes: [], canRoute: true, silence: 8, overlap: false, icons: 0,
       call: { installed: false, microphone: null, enabled: false, working: null, installing: false }
     };
     expect(audioSignature({ ...state, tracks: [{ ...track, peak: 0.9 }] })).toBe(audioSignature(state));

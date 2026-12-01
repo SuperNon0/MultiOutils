@@ -10996,7 +10996,7 @@ function audioSlots(state, page) {
             if ('volume' in entry) {
                 const clip = entry;
                 slots[CONTENT[index]] = {
-                    title: clip.name, icon: clip.icon || '▶', active: clip.id === state.playing,
+                    title: clip.name, icon: clip.icon || '▶', design: clip.design, active: clip.id === state.playing,
                     command: { action: 'play', target: clip.id }
                 };
             }
@@ -11051,7 +11051,33 @@ function compact(value) {
             ? chars.slice(split).join('').trim() : chars.slice(split, split + 13).join('').trim() + '…'
     ];
 }
-function renderAudioSlot(slot, look, custom) {
+/**
+ * Contenu d'une icône de l'atelier (SVG 144×144 dessiné par MultiOutils),
+ * sans la balise <svg> pour l'inclure dans la touche. null si invalide.
+ */
+function designMarkup(dataUrl) {
+    if (typeof dataUrl !== 'string' || dataUrl.length > 400000)
+        return null;
+    const match = /^data:image\/svg\+xml;charset=utf-8,(.*)$/s.exec(dataUrl);
+    if (!match)
+        return null;
+    let svg;
+    try {
+        svg = decodeURIComponent(match[1]);
+    }
+    catch {
+        return null;
+    }
+    const open = /^<svg\b[^>]*viewBox="0 0 (\d+) \1"[^>]*>/.exec(svg);
+    if (!open || !svg.endsWith('</svg>'))
+        return null;
+    const body = svg.slice(open[0].length, -'</svg>'.length);
+    if (/<script|<foreignObject|\son[a-z]+\s*=/i.test(body))
+        return null;
+    const scale = 144 / Number(open[1]);
+    return scale === 1 ? body : '<g transform="scale(' + scale + ')">' + body + '</g>';
+}
+function renderAudioSlot(slot, look, custom, design) {
     if (slot.nav && validImage(custom))
         return custom;
     const foreground = look.theme === 'dark' ? '#f0ede6' : '#1b1d22';
@@ -11071,7 +11097,10 @@ function renderAudioSlot(slot, look, custom) {
     }
     else if (slot.title) {
         const { nav, icon } = slot;
-        if (validImage(icon))
+        // icône de l'atelier : 64 px en haut de la touche (contenu 144 réduit)
+        if (design)
+            content += '<g transform="translate(40 10) scale(' + (64 / 144).toFixed(4) + ')">' + design + '</g>';
+        else if (validImage(icon))
             content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
         else
             content += text(72, 65, 40, nav === 'back' ? '↩' : nav === 'previous' ? '‹' : nav === 'next' ? '›' : icon || '♪', accent);
@@ -11103,6 +11132,29 @@ let snapshot = null;
 let look = AUDIO_DARK;
 let listening = false;
 let mutations = Promise.resolve();
+/** Icônes de l'atelier déjà dessinées (null : introuvable), vidées quand l'atelier change. */
+const designs = new Map();
+const loadingDesigns = new Set();
+let designsVersion = -1;
+function designFor(id) {
+    if (!id)
+        return null;
+    if (snapshot && snapshot.icons !== designsVersion) {
+        designsVersion = snapshot.icons;
+        designs.clear();
+    }
+    if (designs.has(id))
+        return designs.get(id) ?? null;
+    if (!loadingDesigns.has(id)) {
+        loadingDesigns.add(id);
+        void get('/icons/render?id=' + encodeURIComponent(id))
+            .then((data) => designs.set(id, designMarkup(data.image)))
+            // MultiOutils fermé : on réessaiera dans 10 s, sans boucle de requêtes
+            .catch(() => { designs.set(id, null); setTimeout(() => designs.get(id) === null && designs.delete(id), 10000); })
+            .finally(() => { loadingDesigns.delete(id); draw(); });
+    }
+    return null;
+}
 function newPage(settings = {}) {
     const { mode, bank, step, masterColumn } = settings;
     return {
@@ -11148,7 +11200,7 @@ function draw() {
         if (!available.has(key.device))
             available.set(key.device, audioSlots(snapshot, page));
         const slot = available.get(key.device)[key.slot];
-        const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined);
+        const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined, designFor(slot.design));
         if (image === key.last)
             continue;
         key.last = image;

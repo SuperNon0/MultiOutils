@@ -63,6 +63,7 @@ export function readAudioCommand(value: unknown): AudioCommand | null {
         action, target,
         name: typeof name === 'string' ? name : undefined,
         icon: typeof icon === 'string' ? icon : undefined,
+        design: typeof data.design === 'string' || data.design === null ? data.design : undefined,
         value: typeof data.value === 'number' && Number.isFinite(data.value) ? data.value : undefined
       };
   }

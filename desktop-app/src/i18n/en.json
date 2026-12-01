@@ -1816,6 +1816,7 @@
   "icons.showMore": "Show more ({n} left)",
   "icons.src.recent": "Recent",
   "icons.src.selection": "Picks",
+  "icons.src.emoji": "Emojis",
   "icons.stateOff": "Off",
   "icons.stateOn": "On",
   "icons.stroke": "Stroke width",
@@ -1948,7 +1949,16 @@
   "audio.noClips": "There are no sounds on this soundboard.",
   "audio.editClip": "Clip settings",
   "audio.clipName": "Sound name",
-  "audio.clipIcon": "Symbol or emoji",
+  "audio.clipIcon": "Icon",
   "audio.play": "Preview",
-  "audio.deleteClip": "Remove sound"
+  "audio.deleteClip": "Remove sound",
+  "audio.iconChoose": "Choose an icon",
+  "audio.iconTitle": "Icon for “{name}”",
+  "audio.iconSymbol": "Emoji or symbol",
+  "audio.iconImage": "Image from my PC",
+  "audio.iconRemove": "Remove icon",
+  "audio.iconLibrary": "My workshop icons",
+  "audio.iconEmpty": "No icons in the workshop yet.",
+  "audio.iconError": "Couldn't create the icon.",
+  "audio.iconHint": "Icons made here go into the workshop's “Sons” folder, where you can change their colours and shape. They also show on the Stream Deck."
 }

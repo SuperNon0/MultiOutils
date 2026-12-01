@@ -6,7 +6,7 @@
 
 /* ───────── bibliothèques de symboles ───────── */
 
-export type SymbolLib = 'phosphor' | 'tabler' | 'mdi' | 'pack';
+export type SymbolLib = 'phosphor' | 'tabler' | 'mdi' | 'emoji' | 'pack';
 export type PhosphorWeight = 'thin' | 'light' | 'regular' | 'bold' | 'fill' | 'duotone';
 
 export interface SymbolRef {
@@ -28,11 +28,15 @@ export interface SymbolArt {
   paint: 'fill' | 'stroke';
   /** Image (pack PNG) en data URL, à la place de body. */
   image?: string;
+  /** Garde ses propres couleurs (emoji) : jamais recoloré. */
+  keep?: boolean;
 }
 
 /** Entrée du catalogue d'une bibliothèque. */
 export interface SymbolEntry {
   name: string;
+  /** Nom affiché quand il diffère du nom technique (emoji : « visage souriant »). */
+  label?: string;
   /** Identifiant de catégorie (traduit côté renderer). */
   cat: string;
   tags: string[];
@@ -210,7 +214,7 @@ const str = (v: unknown, max: number, fb = ''): string => (typeof v === 'string'
 const SHAPES: IconShape[] = ['squircle', 'round', 'rounded', 'square', 'none'];
 const SHADOWS: IconShadow[] = ['none', 'soft', 'glow'];
 const CORNERS: IconCorner[] = ['tr', 'tl', 'br', 'bl'];
-const LIBS: SymbolLib[] = ['phosphor', 'tabler', 'mdi', 'pack'];
+const LIBS: SymbolLib[] = ['phosphor', 'tabler', 'mdi', 'emoji', 'pack'];
 
 export const newIconId = (): string => `ic_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -437,6 +441,8 @@ function symbolMarkup(art: SymbolArt, color: string, box: { x: number; y: number
   const [, , vw, vh] = art.viewBox.split(/[\s,]+/).map(Number);
   const vb = Math.max(vw || 24, vh || 24);
   const k = box.size / vb;
+  const at = `translate(${box.x.toFixed(2)} ${box.y.toFixed(2)}) scale(${k.toFixed(4)})`;
+  if (art.keep) return `<g transform="${at}">${art.body}</g>`;
   const paint = art.paint === 'stroke' ? `fill="none" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"` : `fill="${color}"`;
   return `<g transform="translate(${box.x.toFixed(2)} ${box.y.toFixed(2)}) scale(${k.toFixed(4)})" ${paint}>${paintBody(art.body, color)}</g>`;
 }

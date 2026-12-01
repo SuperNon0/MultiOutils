@@ -10,6 +10,9 @@ type Bank = Omit<AudioBank, 'clips' | 'output'> & { clips: Clip[]; output?: stri
 export interface TrackOptions { group?: string | null; pinned?: boolean; locked?: boolean; output?: string | null }
 export interface RouteOptions { name: string; device: string | null }
 
+/** Identifiant d'une icône de l'atelier (même règle que le module Icônes). */
+const DESIGN_ID = /^[a-z0-9_-]{3,60}$/i;
+
 export const SILENCE_CHOICES = [3, 5, 8, 15, 30, 60];
 
 interface Library {
@@ -68,7 +71,7 @@ export class AudioLibrary {
 
   get banks(): AudioBank[] {
     return this.data.banks.map((bank) => ({
-      ...bank, output: bank.output ?? null, clips: bank.clips.map(({ id, name, volume, icon }) => ({ id, name, volume, icon }))
+      ...bank, output: bank.output ?? null, clips: bank.clips.map(({ id, name, volume, icon, design }) => ({ id, name, volume, icon, design }))
     }));
   }
 
@@ -155,6 +158,8 @@ export class AudioLibrary {
             if (typeof command.name === 'string') clip.name = nameFor(command.name, clip.name);
             if (typeof command.value === 'number') clip.volume = audioVolume(command.value);
             if (typeof command.icon === 'string') clip.icon = nameFor(command.icon, '').slice(0, 16) || undefined;
+            if (command.design === null) delete clip.design;
+            else if (typeof command.design === 'string' && DESIGN_ID.test(command.design)) clip.design = command.design;
           }
           break;
         }
