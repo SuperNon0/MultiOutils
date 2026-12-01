@@ -16,6 +16,7 @@ import { Eyedropper } from './windows/Eyedropper';
 import { QuickBar } from './windows/QuickBar';
 import { RegionOverlay } from './windows/RegionOverlay';
 import { WindowPicker } from './windows/WindowPicker';
+import { AudioPlayer } from './modules/audio/AudioPlayer';
 
 // Home Assistant (pop-ups, barre de la mini fenêtre) : chargés à part aussi.
 const HaToasts = lazy(() => import('./modules/launcher/ha/HaToasts').then((m) => ({ default: m.HaToasts })));
@@ -41,6 +42,7 @@ const ZonePeek = lazy(() => import('./modules/desktop/ZonePeek').then((m) => ({ 
  * #/picker) — voir src/main/windows.ts (loadRenderer).
  */
 function Root(): ReactNode {
+  if (window.location.hash === '#/audio-player') return <AudioPlayer />;
   if (window.location.hash.startsWith('#/launcher')) {
     document.body.dataset.fenetre = 'launcher'; // fond transparent dès le premier rendu
     return (

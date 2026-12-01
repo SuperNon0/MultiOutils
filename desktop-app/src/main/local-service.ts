@@ -14,6 +14,7 @@ interface Route {
   method: string;
   pattern: RegExp;
   handler: RouteHandler;
+  nativeOnly?: boolean;
 }
 
 /**
@@ -76,8 +77,8 @@ export class LocalService {
    * des simples commandes : par ex. lister les profils d'autoclic (le panneau de
    * configuration du plugin, exécuté dans un navigateur, l'interroge → CORS ouvert).
    */
-  registerRoute(method: string, pattern: RegExp, handler: RouteHandler): void {
-    this.routes.push({ method, pattern, handler });
+  registerRoute(method: string, pattern: RegExp, handler: RouteHandler, options?: { nativeOnly?: boolean }): void {
+    this.routes.push({ method, pattern, handler, nativeOnly: options?.nativeOnly });
   }
 
   start(port = LOCAL_SERVICE_PORT): void {
@@ -112,6 +113,11 @@ export class LocalService {
         (r) => r.method === req.method && r.pattern.test(url.pathname)
       );
       if (route) {
+        if (route.nativeOnly && origin !== undefined) {
+          res.statusCode = 403;
+          res.end(JSON.stringify({ error: 'origine non autorisée' }));
+          return;
+        }
         readBody(req).then((body) => route.handler(url, body)).then(
           (value) => {
             if (value === undefined) {

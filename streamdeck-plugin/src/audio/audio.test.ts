@@ -1,0 +1,71 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { AudioSnapshot, AudioTrack } from '../../../packages/shared/src/audio';
+import { AUDIO_PROFILE, audioSlots, type Page } from './layout';
+import { buildAudioProfile } from './profile';
+import { AUDIO_DARK, renderAudioSlot } from './render';
+import manifest from '../../com.supernon0.multioutils.sdPlugin/manifest.json';
+
+const track = (i: number): AudioTrack => ({
+  id: 'app' + i, name: 'App ' + i, peak: 0.5, volume: i * 10, active: true,
+  muted: false, outputs: [], group: null, pinned: false, locked: false
+});
+
+const snapshot = (): AudioSnapshot => ({
+  status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
+  microphone: null, preferredMicrophone: null, playing: null, playbackError: false,
+  tracks: [1, 2, 3, 4, 5].map(track)
+});
+
+describe('Son sur un Stream Deck de 15 touches', () => {
+  it('paginates four tracks, keeps muted tracks, and clamps the last page', () => {
+    const state = snapshot();
+    const page: Page = { mode: 'mix', number: 0, step: 5 };
+    const first = audioSlots(state, page);
+    expect(first[0].nav).toBe('back');
+    expect(first[5].nav).toBe('next');
+    expect(first[10].nav).toBeUndefined();
+    expect(first[1].title).toBe('App 1');
+    expect(first[6]).toMatchObject({ gauge: 'upper', volume: 10, command: { action: 'step', value: 5 } });
+    expect(first[11]).toMatchObject({ gauge: 'lower', volume: 10, command: { action: 'step', value: -5 } });
+    page.number = 1;
+    expect(audioSlots(state, page)[1].title).toBe('App 5');
+    expect(audioSlots(state, page)[10].nav).toBe('previous');
+    state.tracks[4].active = false;
+    state.tracks[4].muted = true;
+    expect(audioSlots(state, page)[1].title).toBe('App 5');
+    state.tracks[4].muted = false;
+    expect(audioSlots(state, page)[1].title).toBe('App 1');
+    expect(page.number).toBe(0);
+  });
+
+  it('preserves the bank order and reserves the last key for Stop on each page', () => {
+    const state = snapshot();
+    state.banks = [{
+      id: 'bank', name: 'Studio',
+      clips: Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: 'Clip ' + i, volume: 100 }))
+    }];
+    const page: Page = { mode: 'soundboards', bank: 'bank', number: 0, step: 5 };
+    const first = audioSlots(state, page);
+    expect(first[13].command).toEqual({ action: 'play', target: '10' });
+    expect(first[14].command).toEqual({ action: 'stop' });
+    page.number = 1;
+    const next = audioSlots(state, page);
+    expect(next[1].command).toEqual({ action: 'play', target: '11' });
+    expect(next[14].command).toEqual({ action: 'stop' });
+    expect(next[10].nav).toBe('previous');
+  });
+
+  it('draws the percentage on the upper key and escapes names', () => {
+    const decode = (data: string): string => decodeURIComponent(data.split(',')[1]);
+    expect(decode(renderAudioSlot({ gauge: 'upper', volume: 78 }, AUDIO_DARK))).toContain('78 %');
+    expect(decode(renderAudioSlot({ gauge: 'lower', volume: 78 }, AUDIO_DARK))).not.toContain('78 %');
+    expect(decode(renderAudioSlot({ title: '<clip&' }, AUDIO_DARK))).toContain('&lt;clip&amp;');
+  });
+
+  it('packages the same profile that is registered in the manifest', () => {
+    expect(manifest.Profiles.some((profile) => profile.Name === AUDIO_PROFILE && profile.DeviceType === 0)).toBe(true);
+    const bytes = readFileSync(new URL('../../com.supernon0.multioutils.sdPlugin/' + AUDIO_PROFILE + '.streamDeckProfile', import.meta.url));
+    expect(Buffer.from(buildAudioProfile()).equals(bytes)).toBe(true);
+  });
+});

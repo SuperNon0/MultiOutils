@@ -5,6 +5,7 @@
  */
 import type { ToolModule } from './host/types';
 import { autoclickerModule } from './modules/autoclicker';
+import { audioModule } from './modules/audio';
 import { clipboardModule } from './modules/clipboard';
 import { colorPickerModule } from './modules/color-picker';
 import { desktopModule } from './modules/desktop';
@@ -17,6 +18,7 @@ export const modules: ToolModule[] = [
   colorPickerModule,
   clipboardModule,
   autoclickerModule,
+  audioModule,
   launcherModule,
   desktopModule,
   iconsModule

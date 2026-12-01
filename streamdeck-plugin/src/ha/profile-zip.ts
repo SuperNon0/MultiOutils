@@ -4,7 +4,7 @@
  * plugins que Stream Deck installe : un dossier <UUID>.sdProfile avec un
  * manifest.json et un dossier vide par touche.
  */
-import { panelLayout, profileManifest } from './light-panel';
+import { profileManifest } from './light-panel';
 
 export const PROFILE_UUID = '6F1D2C3B-4A5E-4F60-9B7A-2C4D6E8F0A1B';
 
@@ -91,12 +91,14 @@ export function zipStore(files: Array<{ name: string; data?: Uint8Array }>): Uin
 
 /** Octets du fichier « MultiOutils Lumière.streamDeckProfile ». */
 export function buildLightProfile(): Uint8Array {
-  const root = `${PROFILE_UUID}.sdProfile\\`;
+  return buildProfileArchive(PROFILE_UUID, profileManifest());
+}
+
+export function buildProfileArchive(uuid: string, manifest: Record<string, unknown>): Uint8Array {
+  const root = `${uuid}.sdProfile\\`;
   const files: Array<{ name: string; data?: Uint8Array }> = [{ name: root }];
-  const keys = panelLayout()
-    .map((k) => `${k.col},${k.row}`)
-    .sort();
+  const keys = Object.keys(manifest.Actions as Record<string, unknown>).sort();
   for (const k of keys) files.push({ name: `${root}${k}\\` });
-  files.push({ name: `${root}manifest.json`, data: new TextEncoder().encode(JSON.stringify(profileManifest())) });
+  files.push({ name: `${root}manifest.json`, data: new TextEncoder().encode(JSON.stringify(manifest)) });
   return zipStore(files);
 }
