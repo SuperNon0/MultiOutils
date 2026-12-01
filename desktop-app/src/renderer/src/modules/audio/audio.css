@@ -66,3 +66,7 @@
   .audio-layout.audio-with-details { grid-template-columns: minmax(0, 1fr); }
   .audio-details { position: relative; }
 }
+
+.audio-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; }
+.audio-route > small { grid-column: 1 / -1; }
+@media (max-width: 560px) { .audio-route { grid-template-columns: minmax(0, 1fr); } }

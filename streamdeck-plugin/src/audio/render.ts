@@ -59,7 +59,8 @@ export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string): s
   const background = slot.title || slot.gauge ? look.background : '#080a0d';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144">'
     + '<rect width="144" height="144" fill="' + background + '"/>'
-    + '<g font-family="system-ui,Segoe UI,sans-serif" font-weight="600" text-anchor="middle">'
+    + '<g font-family="system-ui,Segoe UI,sans-serif" font-weight="600" text-anchor="middle"'
+    + (slot.disabled ? ' opacity=".4"' : '') + '>'
     + content + '</g></svg>';
   return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(svg);
 }

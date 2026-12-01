@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volume général</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <label><span class="lbl-mono">Appui sur la touche</span><select class="select" id="mode">
+    <option value="mute">Couper ou rétablir le son</option>
+    <option value="up">Monter le volume</option>
+    <option value="down">Baisser le volume</option>
+  </select></label>
+  <label id="step-field"><span class="lbl-mono">Pas de volume</span><select class="select" id="step">
+    <option value="2">2 %</option><option value="5">5 %</option><option value="10">10 %</option>
+  </select></label>
+  <p class="muted">La touche affiche le volume de la sortie Windows par défaut. MultiOutils doit être ouvert.</p>
+</main>
+<script>
+const el = (id) => document.getElementById(id);
+let socket, context, settings = {};
+function apply() {
+  el('mode').value = settings.masterMode ?? 'mute';
+  el('step').value = settings.step ?? 5;
+  el('step-field').hidden = el('mode').value === 'mute';
+}
+function save(patch) {
+  settings = { ...settings, ...patch };
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'setSettings', context, payload: settings }));
+  apply();
+}
+el('mode').onchange = () => save({ masterMode: el('mode').value });
+el('step').onchange = () => save({ step: Number(el('step').value) });
+window.connectElgatoStreamDeckSocket = (port, id, event, _info, actionInfo) => {
+  context = id;
+  settings = JSON.parse(actionInfo).payload.settings ?? {};
+  socket = new WebSocket('ws://127.0.0.1:' + port);
+  socket.onopen = () => socket.send(JSON.stringify({ event, uuid: id }));
+  socket.onmessage = (message) => {
+    const data = JSON.parse(message.data);
+    if (data.event !== 'didReceiveSettings') return;
+    settings = data.payload.settings ?? {};
+    apply();
+  };
+  apply();
+  void fetch('http://127.0.0.1:41320/theme', { signal: AbortSignal.timeout(2500) })
+    .then((response) => response.json())
+    .then((theme) => {
+      if (theme.theme === 'dark' || theme.theme === 'light') document.documentElement.dataset.theme = theme.theme;
+      const entry = theme.palette?.find((item) => item.color === theme.accent);
+      if (entry) document.documentElement.dataset.accent = entry.id;
+    }).catch(() => {});
+};
+</script>
+</html>

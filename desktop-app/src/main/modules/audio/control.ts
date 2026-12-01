@@ -7,6 +7,7 @@ export function readAudioControl(value: unknown): AudioControl | null {
   if (action === 'stop' || action === 'windows-mixer') return { action };
   if (typeof target !== 'string' || target.length > 512) return null;
   if (action === 'mute' || action === 'play') return { action, target };
+  if (action === 'route' && (input.route === 0 || input.route === 1)) return { action, target, route: input.route };
   if ((action === 'volume' || action === 'step') && typeof input.value === 'number' && Number.isFinite(input.value)) {
     return { action, target, value: input.value };
   }
@@ -21,11 +22,26 @@ export function readAudioCommand(value: unknown): AudioCommand | null {
   const { action, target, name, group, icon, before } = data;
   if (action === 'microphone' && target === null) return { action, target };
   if ((action === 'group-add' || action === 'bank-add') && typeof name === 'string') return { action, name };
+  if (action === 'silence' && typeof data.value === 'number' && Number.isInteger(data.value)) return { action, value: data.value };
+  if (action === 'route-set' && (data.route === 0 || data.route === 1)) {
+    const device = data.device;
+    if (device !== undefined && device !== null && (typeof device !== 'string' || device.length > 512)) return null;
+    return {
+      action, route: data.route,
+      name: typeof name === 'string' ? name : undefined,
+      device: device === undefined ? undefined : device as string | null
+    };
+  }
   if (typeof target !== 'string' || target.length > 512) return null;
   switch (action) {
     case 'pin':
     case 'lock':
       return typeof data.value === 'boolean' ? { action, target, value: data.value } : null;
+    case 'track-output': {
+      const output = data.output;
+      if (output !== null && (typeof output !== 'string' || output.length > 512)) return null;
+      return { action, target, output };
+    }
     case 'microphone':
     case 'clip-remove':
       return { action, target };

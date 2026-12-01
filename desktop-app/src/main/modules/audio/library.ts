@@ -7,14 +7,22 @@ import { audioVolume, type AudioBank, type AudioClip, type AudioCommand, type Au
 export const AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'm4a', 'opus', 'flac'];
 type Clip = AudioClip & { extension: string };
 type Bank = Omit<AudioBank, 'clips'> & { clips: Clip[] };
-export interface TrackOptions { group?: string | null; pinned?: boolean; locked?: boolean }
+export interface TrackOptions { group?: string | null; pinned?: boolean; locked?: boolean; output?: string | null }
+export interface RouteOptions { name: string; device: string | null }
+
+export const SILENCE_CHOICES = [3, 5, 8, 15, 30, 60];
 
 interface Library {
   banks: Bank[];
   groups: AudioGroup[];
   tracks: Record<string, TrackOptions>;
   microphone: string | null;
+  /** Ajoutés après le premier brouillon : absents des anciennes bibliothèques. */
+  routes?: RouteOptions[];
+  silence?: number;
 }
+
+const DEFAULT_ROUTES: RouteOptions[] = [{ name: 'Sortie 1', device: null }, { name: 'Sortie 2', device: null }];
 
 const DEFAULT_GROUPS: AudioGroup[] = [
   { id: 'vocal', name: 'Vocal' }, { id: 'games', name: 'Jeux' }, { id: 'media', name: 'Médias' }
@@ -47,6 +55,8 @@ export class AudioLibrary {
   }
 
   get microphone(): string | null { return this.data.microphone; }
+  get routes(): RouteOptions[] { return this.data.routes ?? DEFAULT_ROUTES; }
+  get silence(): number { return this.data.silence ?? 8; }
   get groups(): AudioGroup[] { return this.data.groups; }
 
   get banks(): AudioBank[] {
@@ -71,12 +81,26 @@ export class AudioLibrary {
     this.data = draft;
   }
 
-  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' }>): void {
+  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' }>): void {
     const removed = command.action === 'clip-remove' ? this.clipPath(command.target) : undefined;
     this.update((draft) => {
       switch (command.action) {
         case 'microphone':
           draft.microphone = command.target;
+          break;
+        case 'silence':
+          if (SILENCE_CHOICES.includes(command.value)) draft.silence = command.value;
+          break;
+        case 'route-set': {
+          const routes = draft.routes ??= structuredClone(DEFAULT_ROUTES);
+          const route = routes[command.route];
+          if (!route) return;
+          if (typeof command.name === 'string') route.name = nameFor(command.name, route.name).slice(0, 30);
+          if (command.device !== undefined) route.device = command.device;
+          break;
+        }
+        case 'track-output':
+          (draft.tracks[command.target] ??= {}).output = command.output;
           break;
         case 'group-add':
         case 'bank-add': {

@@ -17,6 +17,8 @@ type Settings = JsonObject & {
   backIcon?: string;
   previousIcon?: string;
   nextIcon?: string;
+  /** Action autonome « Volume général » : couper, monter ou baisser. */
+  masterMode?: 'mute' | 'up' | 'down';
 };
 
 interface OpenPage extends Page {
@@ -33,6 +35,9 @@ interface KeyEntry {
 
 const pages = new Map<string, OpenPage>();
 const keys = new Map<string, KeyEntry>();
+/** Touches « Volume général » posées sur n'importe quel profil. */
+const masterKeys = new Map<string, { draw(image: string): Promise<void>; mode: 'mute' | 'up' | 'down'; step: number; last?: string }>();
+const watched = (): boolean => keys.size + masterKeys.size > 0;
 const held = new Map<string, { slot: Slot; timer: ReturnType<typeof setTimeout>; long: boolean }>();
 let snapshot: AudioSnapshot | null = null;
 let look = AUDIO_DARK;
@@ -60,7 +65,23 @@ function pageFor(device: string): OpenPage {
   return page;
 }
 
+/** Image d'une touche « Volume général » (pourcentage en direct). */
+export function masterSlot(state: AudioSnapshot | null, mode: 'mute' | 'up' | 'down'): Slot {
+  const master = state?.outputs.find((item) => item.id === state.master);
+  if (!master) return { title: 'Volume général', icon: '!' };
+  const percent = master.volume + ' %';
+  if (mode === 'up') return { title: 'Monter · ' + percent, icon: '+', muted: master.muted };
+  if (mode === 'down') return { title: 'Baisser · ' + percent, icon: '−', muted: master.muted };
+  return { title: 'Général · ' + percent, icon: master.muted ? '🔇' : '🔊', muted: master.muted };
+}
+
 function draw(): void {
+  for (const key of masterKeys.values()) {
+    const image = renderAudioSlot(masterSlot(snapshot, key.mode), look);
+    if (image === key.last) continue;
+    key.last = image;
+    void key.draw(image).catch(() => { key.last = undefined; });
+  }
   const available = new Map<string, Slot[]>();
   for (const key of keys.values()) {
     const page = pageFor(key.device);
@@ -98,7 +119,7 @@ async function listen(): Promise<void> {
   if (listening) return;
   listening = true;
   let since = -1;
-  while (keys.size) {
+  while (watched()) {
     try {
       const next = await get<AudioSnapshot>('/audio/state?since=' + since, 30000);
       accept(next, since);
@@ -116,7 +137,7 @@ async function listen(): Promise<void> {
 }
 
 async function refreshTheme(): Promise<void> {
-  if (!keys.size) return;
+  if (!watched()) return;
   const next = await get<AudioLook>('/theme').catch(() => null);
   if (!next || ![next.accent, next.background, next.live].every((value) => /^#[0-9a-f]{6}$/i.test(value))) return;
   if (JSON.stringify(next) === JSON.stringify(look)) return;
@@ -124,8 +145,9 @@ async function refreshTheme(): Promise<void> {
   draw();
 }
 
-function send(command: AudioControl, key: Key): Promise<void> {
-  mutations = mutations.then(async () => {
+/** Envoie une commande à MultiOutils ; renvoie false (et un ⚠ sur la touche) en cas d'échec. */
+function send(command: AudioControl, key: Key): Promise<boolean> {
+  const result = mutations.then(async () => {
     try {
       const response = await fetch(BASE + '/audio/control', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -134,12 +156,15 @@ function send(command: AudioControl, key: Key): Promise<void> {
       if (!response.ok) throw new Error('HTTP ' + response.status);
       accept(await response.json() as AudioSnapshot);
       draw();
+      return true;
     } catch (error) {
       streamDeck.logger.warn('[audio]', error);
       await key.showAlert().catch(() => undefined);
+      return false;
     }
   });
-  return mutations;
+  mutations = result.then(() => undefined);
+  return result;
 }
 
 class AudioProfileOpener extends SingletonAction<Settings> {
@@ -159,8 +184,33 @@ class AudioProfileOpener extends SingletonAction<Settings> {
 
 class AudioMasterKey extends SingletonAction<Settings> {
   override readonly manifestId = 'com.supernon0.multioutils.audio-master';
-  override onKeyDown(event: KeyDownEvent<Settings>): Promise<void> {
-    return send({ action: 'mute', target: 'master' }, event.action);
+
+  override onWillAppear(event: WillAppearEvent<Settings>): void {
+    if (event.action.isKey()) this.register(event.action, event.payload.settings);
+  }
+
+  override onDidReceiveSettings(event: DidReceiveSettingsEvent<Settings>): void {
+    if (event.action.isKey()) this.register(event.action, event.payload.settings);
+  }
+
+  override onWillDisappear(event: WillDisappearEvent<Settings>): void {
+    masterKeys.delete(event.action.id);
+  }
+
+  private register(key: Key, settings: Settings): void {
+    const mode = settings.masterMode === 'up' || settings.masterMode === 'down' ? settings.masterMode : 'mute';
+    const step = typeof settings.step === 'number' && [2, 5, 10].includes(settings.step) ? settings.step : 5;
+    masterKeys.set(key.id, { draw: (image) => key.setImage(image), mode, step });
+    draw();
+    void listen();
+    void refreshTheme();
+  }
+
+  override async onKeyDown(event: KeyDownEvent<Settings>): Promise<void> {
+    const key = masterKeys.get(event.action.id);
+    const mode = key?.mode ?? 'mute';
+    await send(mode === 'mute' ? { action: 'mute', target: 'master' }
+      : { action: 'step', target: 'master', value: (mode === 'up' ? 1 : -1) * (key?.step ?? 5) }, event.action);
   }
 }
 
@@ -225,7 +275,11 @@ class AudioPanelKey extends SingletonAction<Settings> {
       page.bank = undefined;
       page.number = 0;
     }
-    if (slot.backTo === 'mix') page.routing = undefined;
+    if (slot.backTo === 'mix') {
+      page.routing = undefined;
+      page.routeAll = false;
+    }
+    if (slot.toggleAll) page.routeAll = !page.routeAll;
     if (slot.nav === 'next') page.number++;
     if (slot.nav === 'previous') page.number = Math.max(0, page.number - 1);
     if (slot.bank) {
@@ -234,7 +288,10 @@ class AudioPanelKey extends SingletonAction<Settings> {
     }
     if (slot.command) {
       if (slot.locked) await event.action.showAlert();
-      else await send(slot.command, event.action);
+      else if (await send(slot.command, event.action) && slot.closeRouting) {
+        page.routing = undefined;
+        page.routeAll = false;
+      }
     }
     draw();
   }

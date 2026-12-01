@@ -6,7 +6,6 @@ import type { SoundPlayer } from './sound-player';
 import { audioSignature, collectTracks } from './tracks';
 import { AudioWatch } from './watch';
 
-const SILENCE_MS = 8000;
 /** Deux lectures très rapprochées (appli + Stream Deck) partagent le même relevé Windows. */
 const CACHE_MS = 150;
 
@@ -24,6 +23,8 @@ function autoGroup(track: NativeTrack): string | null {
   if (['chrome', 'msedge', 'firefox', 'spotify', 'vlc'].includes(appName)) return 'media';
   return null;
 }
+
+const TRACK_ID = /^(system|(?:app|session):[a-f0-9]{32})$/;
 
 export class Mixer {
   private backend: Promise<CoreAudio | null> | null = null;
@@ -90,15 +91,19 @@ export class Mixer {
   }
 
   private async read(): Promise<Omit<AudioSnapshot, 'revision'>> {
-    const native = this.scan(await this.core());
+    const core = await this.core();
+    const native = this.scan(core);
     const now = Date.now();
+    const silence = this.library.silence * 1000;
     const tracks: AudioTrack[] = collectTracks(native?.tracks ?? []).map((track) => {
       if (track.peak > 0.0001) this.heardAt.set(track.id, now);
       const options = this.library.options(track.id);
       return {
         id: track.id, name: FRIENDLY[track.name.toLowerCase()] ?? track.name,
         volume: track.volume, muted: track.muted, peak: track.peak, outputs: track.outputs,
-        active: now - (this.heardAt.get(track.id) ?? -Infinity) < SILENCE_MS,
+        active: now - (this.heardAt.get(track.id) ?? -Infinity) < silence,
+        assigned: options.output ?? null,
+        pending: Boolean(options.output) && !track.outputs.includes(options.output!),
         group: options.group === undefined ? autoGroup(track) : options.group,
         pinned: options.pinned ?? false, locked: options.locked ?? false, icon: this.icon(track)
       };
@@ -112,6 +117,11 @@ export class Mixer {
       microphone: this.library.microphone ?? native?.defaultInput ?? null,
       preferredMicrophone: this.library.microphone,
       master: native?.defaultOutput ?? null,
+      routes: this.library.routes.map((route) => ({
+        ...route, connected: Boolean(route.device && native?.outputs.some((item) => item.id === route.device))
+      })),
+      canRoute: core?.canRoute ?? false,
+      silence: this.library.silence,
       banks: this.library.banks, groups: this.library.groups, playing: this.player.playing,
       playbackError: this.player.failed
     };
@@ -136,17 +146,61 @@ export class Mixer {
       case 'mute':
         await this.changeLevel(command);
         break;
+      case 'route':
+        await this.routeFromDeck(command.target, command.route);
+        break;
+      case 'track-output':
+        await this.route([command.target], command.output);
+        break;
+      case 'route-set':
+        if (command.device && !(await this.refresh()).outputs.some((item) => item.id === command.device)) {
+          throw new Error('audio-device');
+        }
+        this.library.edit(command);
+        break;
       default:
         if (command.action === 'clip-remove' && this.player.playing === command.target) this.player.stop();
         if (command.action === 'track-group' && command.group !== null && !this.library.groups.some((group) => group.id === command.group)) {
           throw new Error('audio-group');
         }
         if (command.action === 'pin' || command.action === 'lock' || command.action === 'track-group') {
-          if (!/^(system|(?:app|session):[a-f0-9]{32})$/.test(command.target)) throw new Error('audio-track');
+          if (!TRACK_ID.test(command.target)) throw new Error('audio-track');
         }
         this.library.edit(command);
     }
     return this.refresh();
+  }
+
+  /** Sortie 1 ou 2 depuis le Deck, pour une piste ou pour toutes les pistes visibles. */
+  private async routeFromDeck(target: string, index: number): Promise<void> {
+    const device = this.library.routes[index]?.device;
+    if (!device) throw new Error('audio-route');
+    const state = await this.refresh();
+    if (!state.outputs.some((item) => item.id === device)) throw new Error('audio-device');
+    const ids = target === 'visible'
+      ? state.tracks.filter((track) => (track.active || track.muted || track.pinned) && !track.locked).map((track) => track.id)
+      : [target];
+    await this.route(ids, device);
+  }
+
+  /** Envoie des applications vers une sortie (null : suivre Windows) et mémorise le choix. */
+  private async route(ids: string[], device: string | null): Promise<void> {
+    const core = await this.core();
+    if (!core?.canRoute) throw new Error('audio-route-unavailable');
+    let applied = 0;
+    for (const id of ids) {
+      if (!TRACK_ID.test(id)) throw new Error('audio-track');
+      if (this.library.options(id).locked) {
+        if (ids.length === 1) throw new Error('audio-locked');
+        continue;
+      }
+      if (core.routeTrack(id, device)) {
+        this.library.edit({ action: 'track-output', target: id, output: device });
+        applied++;
+      }
+    }
+    this.cache = null;
+    if (!applied) throw new Error('audio-unavailable');
   }
 
   private async changeLevel(command: Extract<AudioCommand, { action: 'volume' | 'step' | 'mute' }>): Promise<void> {

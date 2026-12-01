@@ -59,7 +59,8 @@ function useAudio(): {
         const message = String(exception);
         setError(message.includes('audio-locked') ? 'audio.locked'
           : message.includes('audio-size') ? 'audio.fileSize'
-          : message.includes('audio-format') ? 'audio.fileFormat' : 'audio.error');
+          : message.includes('audio-format') ? 'audio.fileFormat'
+          : message.includes('audio-route') ? 'audio.routeFailed' : 'audio.error');
       }
     };
     queue.current = queue.current.then(run);
@@ -138,10 +139,21 @@ function TrackDetails({ track, state, send, close, previous, next }: {
       <div className="audio-field">
         <b className="lbl-mono">{t('audio.output')}</b>
         <span>{names.join(' · ') || t('audio.deviceMissing')}</span>
-        <button type="button" className="btn sm" disabled={track.locked}
-          onClick={() => void send({ action: 'windows-mixer' })}>
-          <Icon name="plug" size={15} />{t('audio.changeOutput')}
-        </button>
+        {track.pending && <small className="muted">{t('audio.outputPending')}</small>}
+        {state.canRoute ? (
+          <select className="select sm" value={track.assigned ?? ''} disabled={track.locked} aria-label={t('audio.changeOutput')}
+            onChange={(event) => void send({ action: 'track-output', target: track.id, output: event.target.value || null })}>
+            <option value="">{t('audio.followWindows')}</option>
+            {track.assigned && !state.outputs.some((item) => item.id === track.assigned) &&
+              <option value={track.assigned}>{t('audio.deviceMissing')}</option>}
+            {state.outputs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" className="btn sm" disabled={track.locked}
+            onClick={() => void send({ action: 'windows-mixer' })}>
+            <Icon name="plug" size={15} />{t('audio.changeOutputWindows')}
+          </button>
+        )}
       </div>
       <label className="audio-field">
         <span className="lbl-mono">{t('audio.group')}</span>
@@ -241,6 +253,13 @@ function MixerView({ state, send }: { state: AudioSnapshot; send: SendAudio }): 
             <input type="checkbox" className="sw" checked={showSilent} onChange={(event) => setShowSilent(event.target.checked)} />
             {t('audio.showSilent')}
           </label>
+          <label className="ligne audio-silent">
+            {t('audio.silenceDelay')}
+            <select className="select sm" value={state.silence}
+              onChange={(event) => void send({ action: 'silence', value: Number(event.target.value) })}>
+              {[3, 5, 8, 15, 30, 60].map((value) => <option key={value} value={value}>{value} s</option>)}
+            </select>
+          </label>
         </div>
         {current && <TrackDetails track={current} state={state} close={close} previous={tracks[index - 1] ? () => setSelected(tracks[index - 1].id) : undefined}
           next={tracks[index + 1] ? () => setSelected(tracks[index + 1].id) : undefined}
@@ -276,11 +295,43 @@ function MicrophoneView({ state, send }: { state: AudioSnapshot; send: SendAudio
   );
 }
 
+/** Sortie 1 et Sortie 2 : les deux choix proposés sur le Deck après un appui long sur une application. */
+function RouteSlots({ state, send }: { state: AudioSnapshot; send: SendAudio }): ReactNode {
+  const { t } = useI18n();
+  return (
+    <section className="carte audio-device">
+      <div>
+        <b>{t('audio.routesTitle')}</b>
+        <div className="muted">{t(state.canRoute ? 'audio.routesHint' : 'audio.routesUnavailable')}</div>
+      </div>
+      {state.routes.map((route, index) => (
+        <div className="audio-route" key={index}>
+          <input className="input sm" maxLength={30} defaultValue={route.name} key={route.name}
+            aria-label={t('audio.routeName', { n: index + 1 })}
+            onBlur={(event) => {
+              if (event.target.value.trim() && event.target.value !== route.name) {
+                void send({ action: 'route-set', route: index, name: event.target.value });
+              }
+            }} />
+          <select className="select sm" value={route.device ?? ''} aria-label={t('audio.routeDevice', { n: index + 1 })}
+            onChange={(event) => void send({ action: 'route-set', route: index, device: event.target.value || null })}>
+            <option value="">{t('audio.routeNone')}</option>
+            {route.device && !route.connected && <option value={route.device}>{t('audio.unplugged')}</option>}
+            {state.outputs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          {route.device && !route.connected && <small className="muted">{t('audio.unplugged')}</small>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function OutputsView({ state, send }: { state: AudioSnapshot; send: SendAudio }): ReactNode {
   const { t } = useI18n();
   if (!state.outputs.length) return <div className="vide"><Icon name="plug" /><p>{t('audio.deviceMissing')}</p></div>;
   return (
     <div className="audio-stack">
+      <RouteSlots state={state} send={send} />
       {state.outputs.map((device) => (
         <DeviceLevel key={device.id} device={device} target={'output:' + device.id} title={device.name}
           subtitle={device.id === state.master ? t('audio.windowsDefault') : ''} send={send} />

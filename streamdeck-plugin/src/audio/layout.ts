@@ -11,6 +11,8 @@ export interface Page {
   number: number;
   bank?: string;
   routing?: AudioTrack;
+  /** Écran de sortie : la touche 15 élargit le choix à toutes les pistes visibles. */
+  routeAll?: boolean;
   masterColumn?: boolean;
   step: number;
 }
@@ -28,6 +30,12 @@ export interface Slot {
   bank?: string;
   track?: AudioTrack;
   command?: AudioControl;
+  /** Touche grisée, sans effet. */
+  disabled?: boolean;
+  /** Touche 15 de l'écran de sortie : bascule « Toutes les pistes ». */
+  toggleAll?: boolean;
+  /** Quitte l'écran de sortie une fois la commande envoyée. */
+  closeRouting?: boolean;
 }
 
 const CONTENT = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13];
@@ -60,11 +68,32 @@ export function audioSlots(state: AudioSnapshot | null, page: Page): Slot[] {
 
   if (page.routing) {
     const track = state.tracks.find((item) => item.id === page.routing?.id) ?? page.routing;
-    slots[0].backTo = 'mix';
-    slots[2] = { title: track.name, icon: track.icon };
-    if (!track.locked && state.status === 'ready') {
-      slots[7] = { title: 'Sortie dans Windows', command: { action: 'windows-mixer' }, icon: '↗' };
+    slots[0] = { title: 'Annuler', nav: 'back', backTo: 'mix' };
+    slots[7] = { title: page.routeAll ? 'Toutes les pistes' : track.name, icon: page.routeAll ? '≡' : track.icon };
+    if (state.status !== 'ready') return slots;
+    if (!state.canRoute) {
+      // Windows ne permet pas le changement direct : on ouvre son mixeur.
+      slots[1] = { title: 'Sortie dans Windows', command: { action: 'windows-mixer' }, icon: '↗', closeRouting: true };
+      return slots;
     }
+    if (track.locked && !page.routeAll) {
+      slots[2] = { title: 'Piste verrouillée', icon: '🔒' };
+    } else {
+      state.routes.forEach((route, index) => {
+        const ready = route.device !== null && route.connected;
+        slots[1 + index] = {
+          title: route.name,
+          icon: ready ? String(index + 1) : '–',
+          active: !page.routeAll && ready && track.assigned === route.device,
+          disabled: !ready,
+          command: ready ? { action: 'route', target: page.routeAll ? 'visible' : track.id, route: index } : undefined,
+          closeRouting: ready
+        };
+        if (!ready) slots[1 + index].title = route.name + (route.device ? ' débranchée' : ' à régler');
+      });
+      slots[3] = { title: 'Les deux · bientôt', icon: '⇉', disabled: true };
+    }
+    slots[14] = { title: 'Toutes les pistes', icon: page.routeAll ? '✓' : '≡', active: page.routeAll, toggleAll: true };
     return slots;
   }
 

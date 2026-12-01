@@ -8,11 +8,11 @@ import manifest from '../../com.supernon0.multioutils.sdPlugin/manifest.json';
 
 const track = (i: number): AudioTrack => ({
   id: 'app' + i, name: 'App ' + i, peak: 0.5, volume: i * 10, active: true,
-  muted: false, outputs: [], group: null, pinned: false, locked: false
+  muted: false, outputs: [], group: null, pinned: false, locked: false, assigned: null, pending: false
 });
 
 const snapshot = (): AudioSnapshot => ({
-  revision: 1, status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
+  revision: 1, routes: [], canRoute: true, silence: 8, status: 'ready', banks: [], groups: [], inputs: [], outputs: [], master: null,
   microphone: null, preferredMicrophone: null, playing: null, playbackError: false,
   tracks: [1, 2, 3, 4, 5].map(track)
 });
@@ -54,6 +54,27 @@ describe('Son sur un Stream Deck de 15 touches', () => {
     expect(next[1].command).toEqual({ action: 'play', target: '11' });
     expect(next[14].command).toEqual({ action: 'stop' });
     expect(next[10].nav).toBe('previous');
+  });
+
+  it('offers Output 1, Output 2 and All tracks after a long press', () => {
+    const state = snapshot();
+    state.outputs = [{ id: 'a', name: 'Casque', volume: 50, muted: false }];
+    state.routes = [
+      { name: 'Casque principal', device: 'a', connected: true },
+      { name: 'Casque USB', device: 'b', connected: false }
+    ];
+    const page: Page = { mode: 'mix', number: 0, step: 5, routing: state.tracks[0] };
+    let slots = audioSlots(state, page);
+    expect(slots[0]).toMatchObject({ title: 'Annuler', backTo: 'mix' });
+    expect(slots[1]).toMatchObject({ title: 'Casque principal', command: { action: 'route', target: 'app1', route: 0 }, closeRouting: true });
+    expect(slots[2]).toMatchObject({ disabled: true });
+    expect(slots[2].command).toBeUndefined();
+    expect(slots[14]).toMatchObject({ toggleAll: true });
+    page.routeAll = true;
+    slots = audioSlots(state, page);
+    expect(slots[1].command).toEqual({ action: 'route', target: 'visible', route: 0 });
+    state.canRoute = false;
+    expect(audioSlots(state, page)[1].command).toEqual({ action: 'windows-mixer' });
   });
 
   it('draws the percentage on the upper key and escapes names', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationId, guid } from './core-audio';
+import { applicationId, guid, policyDeviceId } from './core-audio';
 import { readAudioCommand, readAudioControl } from './control';
 import { moveClip } from './library';
 import { audioSignature, collectTracks } from './tracks';
@@ -32,11 +32,12 @@ describe('Commandes audio', () => {
   it('ignores the instant level but not the playing state', () => {
     const track = {
       id: 'app:1', name: 'A', volume: 50, muted: false, peak: 0.2, active: true, outputs: [],
-      group: null, pinned: false, locked: false
+      group: null, pinned: false, locked: false, assigned: null, pending: false
     };
     const state = {
       status: 'ready' as const, tracks: [track], inputs: [], outputs: [], microphone: null,
-      preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false
+      preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false,
+      routes: [], canRoute: true, silence: 8
     };
     expect(audioSignature({ ...state, tracks: [{ ...track, peak: 0.9 }] })).toBe(audioSignature(state));
     expect(audioSignature({ ...state, tracks: [{ ...track, active: false }] })).not.toBe(audioSignature(state));
@@ -56,6 +57,20 @@ describe('Commandes audio', () => {
     volume = 20;
     expect((await next).volume).toBe(20);
     watch.dispose();
+  });
+
+  it('reads output commands from the Deck and the app', () => {
+    expect(readAudioControl({ action: 'route', target: 'visible', route: 1 })).toEqual({ action: 'route', target: 'visible', route: 1 });
+    expect(readAudioControl({ action: 'route', target: 'visible', route: 2 })).toBeNull();
+    expect(readAudioControl({ action: 'track-output', target: 'system', output: null })).toBeNull();
+    expect(readAudioCommand({ action: 'track-output', target: 'system', output: null })).toEqual({ action: 'track-output', target: 'system', output: null });
+    expect(readAudioCommand({ action: 'route-set', route: 0, name: 'Casque', device: 7 })).toBeNull();
+    expect(readAudioCommand({ action: 'silence', value: 15 })).toEqual({ action: 'silence', value: 15 });
+  });
+
+  it('builds the device id expected by AudioPolicyConfig', () => {
+    expect(policyDeviceId('{0.0.0.00000000}.{abc}'))
+      .toBe('\\\\?\\SWD#MMDEVAPI#{0.0.0.00000000}.{abc}#{e6327cad-dcec-4949-ae8a-991e976a79d2}');
   });
 
   it('passes Microsoft GUIDs in the ABI byte order', () => {

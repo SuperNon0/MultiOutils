@@ -486,9 +486,10 @@
     },
     {
       "UUID": "com.supernon0.multioutils.audio-master",
-      "Name": "Son : couper ou rétablir le volume général",
-      "Tooltip": "Bascule la sourdine de la sortie audio Windows par défaut",
+      "Name": "Son : volume général",
+      "Tooltip": "Coupe, monte ou baisse le volume de la sortie Windows par défaut, avec le pourcentage en direct",
       "Icon": "imgs/ha-media",
+      "PropertyInspectorPath": "ui/audio-master.html",
       "States": [
         {
           "Image": "imgs/key-ha-media"

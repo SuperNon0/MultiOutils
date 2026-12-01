@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { release } from 'node:os';
 import { win32 } from 'node:path';
 import type { TypeObject } from 'koffi';
 import { audioVolume, type AudioDevice } from '@multioutils/shared';
@@ -43,6 +44,23 @@ const IID_SIMPLE_VOLUME = guid('87ce5498-68d6-44e5-9215-6da47ef883d8');
 const IID_PEAK_METER = guid('c02216f6-8c67-4b5b-9d00-d008e73e0064');
 const FRIENDLY_NAME = Buffer.concat([guid('a45c254e-df1c-4efd-8020-67d146a850e0'), Buffer.from([14, 0, 0, 0])]);
 
+/**
+ * Changement de sortie par application : interface Windows non documentée
+ * « AudioPolicyConfig » (celle qu'utilisent EarTrumpet et Paramètres → Volume
+ * des applications). Son identifiant a changé avec Windows 10 21H2 (build 21390).
+ */
+const AUDIO_POLICY_CLASS = 'Windows.Media.Internal.AudioPolicyConfig';
+const IID_POLICY = guid(Number(release().split('.')[2] ?? 0) >= 21390
+  ? 'ab3d4648-e242-459f-b02f-541c70306324' : '2a59116d-6c4f-45e0-a74f-707e3fef9258');
+/** IUnknown (3) + IInspectable (3) + 19 méthodes inutilisées, puis Set/GetPersistedDefaultAudioEndpoint. */
+const POLICY_SET_ENDPOINT = 25;
+const MMDEVAPI_RENDER = '{e6327cad-dcec-4949-ae8a-991e976a79d2}';
+
+/** Forme d'identifiant attendue par AudioPolicyConfig pour une sortie MMDevice. */
+export function policyDeviceId(endpointId: string): string {
+  return '\\\\?\\SWD#MMDEVAPI#' + endpointId + '#' + MMDEVAPI_RENDER;
+}
+
 const ENDPOINT = { activate: 3, openPropertyStore: 4, getId: 5 };
 const ENDPOINT_VOLUME = { setVolume: 7, getVolume: 9, setMute: 14, getMute: 15 };
 const SESSION_VOLUME = { setVolume: 3, getVolume: 4, setMute: 5, getMute: 6 };
@@ -72,6 +90,11 @@ export class CoreAudio {
   private readonly processImage = Buffer.alloc(32768 * 2);
   /** Chemin de l'exécutable par PID, gardé d'une lecture à l'autre tant que le PID est vu. */
   private paths = new Map<number, string | undefined>();
+  private policy: Ptr | null | undefined;
+  private hstring?: {
+    create: (value: string | null, length: number, out: Array<Ptr | null>) => number;
+    remove: (value: Ptr | null) => number;
+  };
 
   private constructor(private readonly k: Koffi) {
     this.ptrSize = k.sizeof('void *');
@@ -106,6 +129,7 @@ export class CoreAudio {
   }
 
   dispose(): void {
+    if (this.policy) this.release(this.policy);
     this.release(this.enumerator);
     this.uninitialize();
   }
@@ -290,5 +314,68 @@ export class CoreAudio {
       applied ||= Boolean(changed);
     }));
     return applied;
+  }
+
+  /** Fabrique AudioPolicyConfig, ou null si cette version de Windows ne l'expose pas. */
+  private audioPolicy(): Ptr | null {
+    if (this.policy !== undefined) return this.policy;
+    this.policy = null;
+    try {
+      const combase = this.k.load('combase.dll');
+      const create = combase.func('int32 __stdcall WindowsCreateString(const char16_t *, uint32, _Out_ void **)');
+      const remove = combase.func('int32 __stdcall WindowsDeleteString(void *)');
+      const activate = combase.func('int32 __stdcall RoGetActivationFactory(void *, const void *, _Out_ void **)');
+      this.hstring = { create, remove };
+      const name = this.toHString(AUDIO_POLICY_CLASS);
+      try {
+        const out: Array<Ptr | null> = [null];
+        if (activate(name, IID_POLICY, out) >= 0 && out[0]) this.policy = out[0];
+      } finally { remove(name); }
+    } catch (error) {
+      console.warn('[audio] AudioPolicyConfig indisponible', error);
+    }
+    return this.policy;
+  }
+
+  private toHString(value: string): Ptr | null {
+    const out: Array<Ptr | null> = [null];
+    const hr = this.hstring!.create(value, value.length, out);
+    if (hr < 0) throw new Error('WindowsCreateString: ' + hr);
+    return out[0];
+  }
+
+  /** Le changement direct de sortie par application est-il possible ? */
+  get canRoute(): boolean {
+    return this.audioPolicy() !== null;
+  }
+
+  /**
+   * Envoie une application vers une sortie (ou la remet sur « Suivre Windows »
+   * avec null). Windows mémorise ce choix par programme : les sessions suivantes
+   * de l'application le reprennent. Certaines applis ne basculent qu'après une
+   * relance de leur lecture.
+   */
+  routeTrack(id: string, endpointId: string | null): boolean {
+    const policy = this.audioPolicy();
+    if (!policy) return false;
+    const pids = new Set<number>();
+    this.withDevices(0, (device) => this.withSessions(device, (_control, source) => {
+      if (this.identity(source, new Map()).id !== id) return;
+      const pid = this.read<number>(source, 14, 'uint32') ?? 0;
+      if (pid) pids.add(pid);
+    }));
+    if (!pids.size) return false;
+    const device = endpointId ? this.toHString(policyDeviceId(endpointId)) : null;
+    try {
+      let applied = true;
+      for (const pid of pids) {
+        for (const role of [0, 1]) { // eConsole, eMultimedia
+          applied = this.hr(policy, POLICY_SET_ENDPOINT, ['uint32', 'int32', 'int32', 'void *'], [pid, 0, role, device]) >= 0 && applied;
+        }
+      }
+      return applied;
+    } finally {
+      if (device) this.hstring!.remove(device);
+    }
   }
 }
