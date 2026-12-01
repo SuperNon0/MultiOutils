@@ -1960,13 +1960,5 @@
   "audio.iconLibrary": "Mes icônes de l'atelier",
   "audio.iconEmpty": "Aucune icône dans l'atelier pour l'instant.",
   "audio.iconError": "Impossible de créer l'icône.",
-  "audio.iconHint": "Les icônes créées ici sont rangées dans le dossier « Sons » de l'atelier, où tu peux changer leurs couleurs et leur forme. Elles s'affichent aussi sur le Stream Deck.",
-  "settings.section.audio": "Son",
-  "reglages.sub.audio": "Nom du micro virtuel",
-  "audio.cableNameTitle": "Nom du micro virtuel",
-  "audio.cableNameHint": "C'est le nom que tu choisis dans Discord, Teams ou OBS. Windows ajoute « (VB-Audio Virtual Cable) » derrière.",
-  "audio.cableNameMissing": "Installe d'abord le micro virtuel depuis la page Son → Soundboards.",
-  "audio.cableNameSave": "Renommer",
-  "audio.cableNameDone": "Micro virtuel renommé. Relance Discord s'il affiche encore l'ancien nom.",
-  "audio.cableRenameFailed": "Windows a refusé le nouveau nom. Tu peux le changer dans les paramètres Son de Windows."
+  "audio.iconHint": "Les icônes créées ici sont rangées dans le dossier « Sons » de l'atelier, où tu peux changer leurs couleurs et leur forme. Elles s'affichent aussi sur le Stream Deck."
 }

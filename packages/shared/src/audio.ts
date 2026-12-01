@@ -111,8 +111,6 @@ export type AudioCommand = AudioControl
   | { action: 'track-group'; target: string; group: string | null }
   | { action: 'group-add' | 'bank-add'; name: string }
   | { action: 'bank-rename'; target: string; name: string }
-  /** Nouveau nom du micro virtuel (VB-Cable), comme dans les paramètres Son de Windows. */
-  | { action: 'cable-rename'; name: string }
   | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string; design?: string | null }
   | { action: 'clip-move'; target: string; before: string | null }
   | { action: 'clip-remove'; target: string };

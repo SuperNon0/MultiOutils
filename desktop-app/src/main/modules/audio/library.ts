@@ -25,6 +25,8 @@ interface Library {
   silence?: number;
   overlap?: boolean;
   call?: boolean;
+  /** Le micro virtuel a déjà reçu son nom « Micro MultiOutils » (on ne le renomme qu'une fois). */
+  cableNamed?: boolean;
 }
 
 const DEFAULT_ROUTES: RouteOptions[] = [{ name: 'Sortie 1', device: null }, { name: 'Sortie 2', device: null }];
@@ -64,6 +66,8 @@ export class AudioLibrary {
   get silence(): number { return this.data.silence ?? 8; }
   get overlap(): boolean { return this.data.overlap ?? false; }
   get call(): boolean { return this.data.call ?? false; }
+  get cableNamed(): boolean { return this.data.cableNamed ?? false; }
+  markCableNamed(): void { this.update((draft) => { draft.cableNamed = true; }); }
   bankOf(clip: string): AudioBank | undefined {
     return this.banks.find((bank) => bank.clips.some((item) => item.id === clip));
   }
@@ -91,7 +95,7 @@ export class AudioLibrary {
     this.data = draft;
   }
 
-  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' | 'cable-install' | 'cable-rename' | 'sound-settings' }>): void {
+  edit(command: Exclude<AudioCommand, { action: 'play' | 'stop' | 'windows-mixer' | 'volume' | 'step' | 'mute' | 'route' | 'cable-install' | 'sound-settings' }>): void {
     const removed = command.action === 'clip-remove' ? this.clipPath(command.target) : undefined;
     this.update((draft) => {
       switch (command.action) {

@@ -103,12 +103,3 @@ describe('Commandes audio', () => {
       .toBe(applicationId('C:\\Discord\\app-1.0.2\\Discord.exe'));
   });
 });
-
-describe('Nom du micro virtuel', () => {
-  it('accepte un nom raisonnable et refuse le reste', () => {
-    expect(readAudioCommand({ action: 'cable-rename', name: '  Micro Noë ' })).toEqual({ action: 'cable-rename', name: 'Micro Noë' });
-    expect(readAudioCommand({ action: 'cable-rename', name: '   ' })).toBeNull();
-    expect(readAudioCommand({ action: 'cable-rename', name: 'x'.repeat(61) })).toBeNull();
-    expect(readAudioControl({ action: 'cable-rename', name: 'Micro' })).toBeNull();
-  });
-});

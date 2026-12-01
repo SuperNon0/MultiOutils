@@ -5,6 +5,9 @@ import path from 'node:path';
 import type { AudioDevice } from '@multioutils/shared';
 
 /** Page officielle de VB-Cable (gratuit, signé ; sa licence interdit de l'embarquer dans notre installeur). */
+/** Nom donné au micro virtuel après son installation (celui qu'on choisit dans Discord). */
+export const CABLE_NAME = 'Micro MultiOutils';
+
 export const CABLE_PAGE = 'https://vb-audio.com/Cable/';
 const CABLE_FALLBACK = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip';
 

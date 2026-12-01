@@ -14,7 +14,7 @@ const newest = (next: AudioSnapshot) => (previous: AudioSnapshot | null): AudioS
   previous && previous.revision > next.revision ? previous : next;
 
 /** Attend les changements du son (pas de relecture en boucle) tant que la page est visible. */
-export function useAudio(): {
+function useAudio(): {
   state: AudioSnapshot | null;
   error: string | null;
   send: SendAudio;
@@ -60,8 +60,7 @@ export function useAudio(): {
         setError(message.includes('audio-locked') ? 'audio.locked'
           : message.includes('audio-size') ? 'audio.fileSize'
           : message.includes('audio-format') ? 'audio.fileFormat'
-          : message.includes('audio-route') ? 'audio.routeFailed'
-          : message.includes('audio-rename') ? 'audio.cableRenameFailed' : 'audio.error');
+          : message.includes('audio-route') ? 'audio.routeFailed' : 'audio.error');
       }
     };
     queue.current = queue.current.then(run);

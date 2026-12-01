@@ -1,6 +1,6 @@
 import { app, net, shell } from 'electron';
 import { audioVolume, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
-import { findCable, installCable } from './cable';
+import { CABLE_NAME, findCable, installCable } from './cable';
 import { CoreAudio, type NativeAudioState, type NativeTrack } from './core-audio';
 import type { AudioLibrary } from './library';
 import type { SoundPlayer } from './sound-player';
@@ -34,6 +34,8 @@ export class Mixer {
   private readonly icons = new Map<string, string | null>();
   private unavailable = false;
   private iconsVersion = 0;
+  /** Un seul essai de nommage du micro virtuel par lancement. */
+  private cableNaming = false;
 
   /** Une icône de l'atelier a changé : les touches de sons doivent se redessiner. */
   iconsChanged(): void {
@@ -121,7 +123,8 @@ export class Mixer {
 
   private async read(): Promise<Omit<AudioSnapshot, 'revision'>> {
     const core = await this.core();
-    const native = this.scan(core);
+    let native = this.scan(core);
+    if (core && native && this.nameCable(core, native)) native = this.scan(core);
     const now = Date.now();
     const silence = this.library.silence * 1000;
     const tracks: AudioTrack[] = collectTracks(native?.tracks ?? []).map((track) => {
@@ -187,14 +190,6 @@ export class Mixer {
             });
         }
         break;
-      case 'cable-rename': {
-        const core = await this.core();
-        const native = this.scan(core);
-        const cable = native ? findCable(native.outputs, native.inputs).output : undefined;
-        if (!core || !cable || !core.renameDevice(cable.id, command.name)) throw new Error('audio-rename');
-        this.cache = null;
-        break;
-      }
       case 'sound-settings':
         if (process.platform === 'win32') await shell.openExternal('ms-settings:sound');
         break;
@@ -229,6 +224,25 @@ export class Mixer {
         this.library.edit(command);
     }
     return this.refresh();
+  }
+
+  /**
+   * Le micro virtuel s'appelle « Micro MultiOutils » dès son installation
+   * (une seule fois : si on le renomme ensuite dans Windows, on n'y touche plus).
+   */
+  private nameCable(core: CoreAudio, native: NativeAudioState): boolean {
+    if (this.library.cableNamed || this.cableNaming) return false;
+    const output = findCable(native.outputs, native.inputs).output;
+    if (!output) return false;
+    this.cableNaming = true;
+    if (!/^CABLE Output\b/i.test(output.name)) {
+      this.library.markCableNamed();
+      return false;
+    }
+    if (!core.renameDevice(output.id, CABLE_NAME)) return false;
+    this.library.markCableNamed();
+    this.cache = null;
+    return true;
   }
 
   /**
