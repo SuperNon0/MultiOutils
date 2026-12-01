@@ -1960,11 +1960,5 @@
   "audio.iconLibrary": "Mes icônes de l'atelier",
   "audio.iconEmpty": "Aucune icône dans l'atelier pour l'instant.",
   "audio.iconError": "Impossible de créer l'icône.",
-  "audio.iconHint": "Les icônes créées ici sont rangées dans le dossier « Sons » de l'atelier, où tu peux changer leurs couleurs et leur forme. Elles s'affichent aussi sur le Stream Deck.",
-  "settings.section.audio": "Son",
-  "reglages.sub.audio": "Groupes du mixeur",
-  "audio.groupsTitle": "Groupes du mixeur",
-  "audio.groupsHint": "Renomme ou supprime tes groupes. Les applications d'un groupe supprimé passent en « Sans groupe ».",
-  "audio.groupRemove": "Supprimer le groupe",
-  "audio.groupRemoveConfirm": "Supprimer"
+  "audio.iconHint": "Les icônes créées ici sont rangées dans le dossier « Sons » de l'atelier, où tu peux changer leurs couleurs et leur forme. Elles s'affichent aussi sur le Stream Deck."
 }

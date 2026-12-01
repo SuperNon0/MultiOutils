@@ -1960,11 +1960,5 @@
   "audio.iconLibrary": "My workshop icons",
   "audio.iconEmpty": "No icons in the workshop yet.",
   "audio.iconError": "Couldn't create the icon.",
-  "audio.iconHint": "Icons made here go into the workshop's “Sons” folder, where you can change their colours and shape. They also show on the Stream Deck.",
-  "settings.section.audio": "Sound",
-  "reglages.sub.audio": "Mixer groups",
-  "audio.groupsTitle": "Mixer groups",
-  "audio.groupsHint": "Rename or delete your groups. Apps in a deleted group become “Ungrouped”.",
-  "audio.groupRemove": "Delete group",
-  "audio.groupRemoveConfirm": "Delete"
+  "audio.iconHint": "Icons made here go into the workshop's “Sons” folder, where you can change their colours and shape. They also show on the Stream Deck."
 }

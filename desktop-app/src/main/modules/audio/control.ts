@@ -51,12 +51,10 @@ export function readAudioCommand(value: unknown): AudioCommand | null {
     }
     case 'microphone':
     case 'clip-remove':
-    case 'group-remove':
       return { action, target };
     case 'track-group':
       return typeof group === 'string' || group === null ? { action, target, group } : null;
     case 'bank-rename':
-    case 'group-rename':
       return typeof name === 'string' ? { action, target, name } : null;
     case 'clip-move':
       return typeof before === 'string' || before === null ? { action, target, before } : null;
