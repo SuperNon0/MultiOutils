@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AudioClip } from '@multioutils/shared';
 import type { SendAudio } from './AudioPanel';
-import { defaultDesign, newIconId, type IconDesign, type SymbolRef } from '../../../../common/icons';
+import { defaultDesign, newIconId, symbolKey, type IconDesign, type SymbolRef } from '../../../../common/icons';
 import type { IconLibraryPublic } from '../../../../common/api';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
@@ -72,7 +72,7 @@ export function ClipIconPicker({ clip, library, send, onClose }: {
   };
 
   const pickSymbol = (ref: SymbolRef): void => {
-    void window.api.icons.pushRecent(`${ref.lib}:${ref.name}${ref.weight ? '@' + ref.weight : ''}`);
+    void window.api.icons.pushRecent(symbolKey(ref));
     // emoji : ses propres couleurs sur fond encre ; symbole : thème lavande
     void create(ref.lib === 'emoji'
       ? { symbol: ref, bg: '#141b28', fg: '#ffffff', scale: 0.7 }
