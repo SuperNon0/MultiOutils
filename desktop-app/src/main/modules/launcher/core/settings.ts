@@ -162,8 +162,20 @@ export function sanitizeLauncherLook(raw: unknown): LauncherLook {
     position: r.position === 'top' || r.position === 'center' ? r.position : 'third',
     showSubtitles: typeof r.showSubtitles === 'boolean' ? r.showSubtitles : d.showSubtitles,
     showHotkeys: typeof r.showHotkeys === 'boolean' ? r.showHotkeys : d.showHotkeys,
-    accent: LOOK_ACCENTS.includes(r.accent as LauncherLook['accent']) ? (r.accent as LauncherLook['accent']) : d.accent
+    accent: LOOK_ACCENTS.includes(r.accent as LauncherLook['accent']) ? (r.accent as LauncherLook['accent']) : d.accent,
+    glass: typeof r.glass === 'boolean' ? r.glass : d.glass
   };
+}
+
+/**
+ * Migration (0.19.2) : le style « Verre » de Réglages → Apparence a été retiré
+ * de l'appli et ne reste que dans le lanceur. Si l'appli était en Verre et que
+ * le lanceur n'a pas encore son propre choix, il le garde.
+ */
+export function inheritsLegacyGlass(rawLauncher: unknown, rawAppearance: unknown): boolean {
+  const look = (rawLauncher as { look?: { glass?: unknown } } | null)?.look;
+  if (typeof look?.glass === 'boolean') return false;
+  return (rawAppearance as { style?: unknown } | null)?.style === 'verre';
 }
 
 /** Raccourcis : mot-clé sans espace (24 car. max), cible non vide, ids uniques. */

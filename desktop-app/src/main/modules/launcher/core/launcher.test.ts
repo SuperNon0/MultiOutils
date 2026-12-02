@@ -17,7 +17,12 @@ import {
 } from './parsers';
 import { compileExcludes, parseQuery } from './query';
 import { pushHistory, rank, UsageRecord } from './ranking';
-import { defaultLauncherSettings, mergeLauncherSettings, sanitizeLauncherSettings } from './settings';
+import {
+  defaultLauncherSettings,
+  inheritsLegacyGlass,
+  mergeLauncherSettings,
+  sanitizeLauncherSettings
+} from './settings';
 import { buildSearchUrl, detectUrl, engineHome } from './web';
 
 describe('matcher (portage du StringMatcher de Flow)', () => {
@@ -344,7 +349,7 @@ describe('réglages', () => {
 
   it("borne l'apparence de la barre et fusionne un patch partiel", () => {
     const s = sanitizeLauncherSettings({
-      look: { width: 5000, textSize: 10, opacity: 'x', position: 'bas', accent: 'rose', showHotkeys: false }
+      look: { width: 5000, textSize: 10, opacity: 'x', position: 'bas', accent: 'rose', showHotkeys: false, glass: 'oui' }
     });
     expect(s.look.width).toBe(1000);
     expect(s.look.textSize).toBe(85);
@@ -352,9 +357,19 @@ describe('réglages', () => {
     expect(s.look.position).toBe('third');
     expect(s.look.accent).toBe('app');
     expect(s.look.showHotkeys).toBe(false);
+    expect(s.look.glass).toBe(false);
+    expect(sanitizeLauncherSettings({ look: { glass: true } }).look.glass).toBe(true);
     const m = mergeLauncherSettings(s, { look: { radius: 8 } as never });
     expect(m.look.radius).toBe(8);
     expect(m.look.width).toBe(1000);
+  });
+
+  it("garde le Verre dans le lanceur si l'appli était en style Verre", () => {
+    expect(inheritsLegacyGlass(null, { accent: 'or', theme: 'auto', style: 'verre' })).toBe(true);
+    expect(inheritsLegacyGlass({ look: { width: 720 } }, { style: 'verre' })).toBe(true);
+    expect(inheritsLegacyGlass({ look: { glass: false } }, { style: 'verre' })).toBe(false);
+    expect(inheritsLegacyGlass(null, { style: 'encre' })).toBe(false);
+    expect(inheritsLegacyGlass(null, null)).toBe(false);
   });
 });
 
