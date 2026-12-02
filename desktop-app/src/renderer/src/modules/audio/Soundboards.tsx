@@ -3,6 +3,7 @@ import type { AudioSnapshot } from '@multioutils/shared';
 import { ClipIcon, ClipIconPicker, useIconLibrary } from './ClipIcons';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
+import { Aide } from '../../encre/ui';
 import { useI18n } from '../../i18n';
 import type { SendAudio } from './AudioPanel';
 import { VolumeSlider } from './VolumeSlider';
@@ -58,7 +59,9 @@ function CallCard({ state, send }: { state: AudioSnapshot; send: SendAudio }): R
       <div className="audio-call-head">
         <span className={`audio-call-ico ${status}`} aria-hidden="true"><Icon name="mic" size={20} /></span>
         <div>
-          <b>{t('audio.callTitle')}</b>
+          <b className="ligne audio-call-title">{t('audio.callTitle')}
+            <Aide titre={t('audio.callHelpTitle')} texte={t('audio.callHelp', { name: call.microphone ?? 'CABLE Output' })} />
+          </b>
           <p className="muted">{t('audio.callUse', { name: call.microphone ?? 'CABLE Output' })}</p>
         </div>
         <span className={`audio-pill ${status}`} role="status">{t('audio.callStatus.' + status)}</span>

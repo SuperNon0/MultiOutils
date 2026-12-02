@@ -1885,6 +1885,8 @@
   "audio.cableInstalling": "Installation… accepte la demande de Windows",
   "audio.cableNote": "Windows demandera une fois l’accord administrateur.",
   "audio.callUse": "Dans Discord, choisis le micro « {name} ».",
+  "audio.callHelpTitle": "Réglages Discord conseillés",
+  "audio.callHelp": "Dans Discord → Paramètres → Voix et vidéo : choisis « {name} » comme périphérique d'entrée, puis désactive la suppression de bruit (Krisp) et l'annulation d'écho. Sinon Discord prend les sons pour du bruit et les coupe ou les étouffe.",
   "audio.callStatus.off": "Désactivé",
   "audio.callStatus.on": "Actif",
   "audio.callStatus.error": "Pas de son",

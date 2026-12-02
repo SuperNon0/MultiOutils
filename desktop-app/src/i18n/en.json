@@ -1885,6 +1885,8 @@
   "audio.cableInstalling": "Installing… accept the Windows prompt",
   "audio.cableNote": "Windows will ask for administrator approval once.",
   "audio.callUse": "In Discord, choose the “{name}” microphone.",
+  "audio.callHelpTitle": "Recommended Discord settings",
+  "audio.callHelp": "In Discord → Settings → Voice & Video: pick “{name}” as the input device, then turn off noise suppression (Krisp) and echo cancellation. Otherwise Discord treats the sounds as noise and cuts or muffles them.",
   "audio.callStatus.off": "Off",
   "audio.callStatus.on": "On",
   "audio.callStatus.error": "No sound",

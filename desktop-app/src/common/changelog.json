@@ -10,6 +10,7 @@
       "Tu peux aussi coller le lien d’un son Myinstants dans la recherche pour l’ajouter.",
       "Soundboards : nouveau bouton « Depuis une vidéo ». Colle un lien YouTube (ou d’un autre site vidéo), ou choisis une vidéo de ton PC : MultiOutils en tire le son en MP3.",
       "Découpe : glisse sur la forme d’onde pour choisir le passage, ajuste le début et la fin au dixième de seconde, écoute-le, zoome dessus, puis ajoute-le à la banque. Un petit fondu évite les clics au début et à la fin.",
+      "Micro virtuel : un « ? » à côté du titre rappelle les réglages Discord conseillés (choisir le micro MultiOutils, couper la suppression de bruit et l’annulation d’écho).",
       "Tu peux aussi enregistrer le passage en MP3 sur ton PC, ou la vidéo entière en MP4.",
       "Au premier usage, MultiOutils télécharge une seule fois yt-dlp, FFmpeg et Deno (outils libres, environ 200 Mo) depuis leurs pages officielles, avec l’avancement affiché."
     ]

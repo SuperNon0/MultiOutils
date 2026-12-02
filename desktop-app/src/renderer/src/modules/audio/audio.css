@@ -310,3 +310,5 @@ button.audio-strip-head:focus-visible { outline: 2px solid var(--accent); outlin
   .vs-scale small:nth-child(2) { display: none; }
   .vs-actions .btn { flex: 1 1 100%; justify-content: center; }
 }
+
+.audio-call-title { gap: 6px; align-items: center; }
