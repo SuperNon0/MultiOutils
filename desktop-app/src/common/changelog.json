@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-02",
+    "titre": "Soundboards : chercher des sons sur Myinstants",
+    "nouveautes": [
+      "Soundboards : nouveau bouton « Chercher en ligne ». Tape un son, une réplique ou un mème, écoute les résultats de myinstants.com et clique sur « Ajouter » pour le mettre directement dans la banque ouverte, avec son nom.",
+      "La recherche est plus tolérante que celle du site : accents, petites fautes et mots dans le désordre sont pris en compte, et les résultats sont triés par pertinence.",
+      "Recherche intelligente (IA) : si l’IA est configurée, elle corrige la demande et propose le nom exact du mème ou de la réplique, cherchés en même temps.",
+      "Tu peux aussi coller le lien d’un son Myinstants dans la recherche pour l’ajouter."
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-01",
     "titre": "Son : mixeur par application, micro et soundboards au Stream Deck",

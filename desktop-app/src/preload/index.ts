@@ -23,6 +23,9 @@ const api: PreloadApi = {
     levels: () => ipcRenderer.invoke('audio:levels'),
     execute: (command) => ipcRenderer.invoke('audio:execute', command),
     importClips: (bank) => ipcRenderer.invoke('audio:import', bank),
+    searchWeb: (query, ai, page) => ipcRenderer.invoke('audio:web-search', query, ai, page),
+    resolveWeb: (link) => ipcRenderer.invoke('audio:web-resolve', link),
+    addWeb: (bank, sound) => ipcRenderer.invoke('audio:web-add', bank, sound),
     player: {
       onMessage: (cb) => subscribe('audio:engine', cb),
       ready: () => ipcRenderer.send('audio:player-ready'),

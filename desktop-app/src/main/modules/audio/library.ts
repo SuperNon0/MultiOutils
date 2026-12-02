@@ -172,12 +172,12 @@ export class AudioLibrary {
     if (removed) void unlink(removed).catch(() => undefined);
   }
 
-  async import(bank: string, paths: string[]): Promise<void> {
+  async import(bank: string, paths: string[], names: string[] = []): Promise<void> {
     if (!this.data.banks.some((item) => item.id === bank)) return;
     await mkdir(this.directory, { recursive: true });
     const created: Array<{ clip: Clip; file: string }> = [];
     try {
-      for (const source of paths) {
+      for (const [index, source] of paths.entries()) {
         const extension = path.extname(source).slice(1).toLowerCase();
         if (!AUDIO_EXTENSIONS.includes(extension)) throw new Error('audio-format');
         const info = await stat(source);
@@ -185,7 +185,7 @@ export class AudioLibrary {
         const id = randomUUID();
         const file = path.join(this.directory, id + '.' + extension);
         await copyFile(source, file);
-        created.push({ file, clip: { id, extension, name: nameFor(path.parse(source).name, 'Audio'), volume: 100 } });
+        created.push({ file, clip: { id, extension, name: nameFor(names[index] ?? path.parse(source).name, 'Audio'), volume: 100 } });
       }
       this.update((draft) => {
         draft.banks.find((item) => item.id === bank)?.clips.push(...created.map((item) => item.clip));

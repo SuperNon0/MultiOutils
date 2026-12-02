@@ -22,6 +22,25 @@ export type EngineMessage =
   /** Envoi de la voix dans le micro virtuel : mic null = micro Windows par défaut, cable null = arrêt. */
   | { type: 'call'; mic: string | null; cable: string | null };
 
+/** Son trouvé sur Myinstants. */
+export interface WebSound {
+  title: string;
+  /** Fichier du son (https://www.myinstants.com/media/sounds/…), null s'il faut le lire sur la page. */
+  file: string | null;
+  /** Page du son sur le site. */
+  page: string | null;
+  /** Couleur du bouton sur le site. */
+  color: string | null;
+}
+
+export interface WebSearchResult {
+  sounds: WebSound[];
+  /** Recherches proposées par l'IA (vide si elle n'est pas configurée ou désactivée). */
+  suggestions: string[];
+  /** L'IA était demandée mais n'a pas répondu (pas de clé, erreur). */
+  aiFailed: boolean;
+}
+
 export interface AudioApi {
   /** Attend un changement après `since` (-1 : état actuel tout de suite). */
   wait(since: number): Promise<AudioSnapshot>;
@@ -29,6 +48,12 @@ export interface AudioApi {
   /** Niveaux instantanés (vumètres) : id d'application ou « mic » → 0 à 1. */
   levels(): Promise<Record<string, number>>;
   importClips(bank: string): Promise<AudioSnapshot>;
+  /** Recherche de sons sur Myinstants (ai : reformulation par l'IA configurée). */
+  searchWeb(query: string, ai: boolean, page?: number): Promise<WebSearchResult>;
+  /** Lit un lien Myinstants collé (page d'un son ou fichier). */
+  resolveWeb(link: string): Promise<WebSound>;
+  /** Télécharge un son du site dans une banque. */
+  addWeb(bank: string, sound: WebSound): Promise<AudioSnapshot>;
   player: {
     onMessage(callback: (message: EngineMessage) => void): () => void;
     ready(): void;
