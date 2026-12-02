@@ -1,5 +1,5 @@
 import { app, net, shell } from 'electron';
-import { audioVolume, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
+import { audioVolume, deckTracks, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
 import { CABLE_NAME, findCable, installCable } from './cable';
 import { CoreAudio, type NativeAudioState, type NativeTrack } from './core-audio';
 import type { AudioLibrary } from './library';
@@ -127,6 +127,8 @@ export class Mixer {
     if (core && native && this.nameCable(core, native)) native = this.scan(core);
     const now = Date.now();
     const silence = this.library.silence * 1000;
+    // Sorties qu'on écoute : par défaut, Sortie 1/2. Le reste (micros virtuels…) ne compte pas.
+    const listened = new Set([native?.defaultOutput, ...this.library.routes.map((route) => route.device)]);
     const tracks: AudioTrack[] = collectTracks(native?.tracks ?? []).map((track) => {
       if (track.peak > 0.0001) this.heardAt.set(track.id, now);
       const options = this.library.options(track.id);
@@ -136,6 +138,7 @@ export class Mixer {
         active: now - (this.heardAt.get(track.id) ?? -Infinity) < silence,
         assigned: options.output ?? null,
         pending: Boolean(options.output) && !track.outputs.includes(options.output!),
+        heard: track.outputs.some((output) => output === options.output || listened.has(output)),
         group: options.group === undefined ? autoGroup(track) : options.group,
         pinned: options.pinned ?? false, locked: options.locked ?? false, icon: this.icon(track)
       };
@@ -272,7 +275,7 @@ export class Mixer {
     const state = await this.refresh();
     if (!state.outputs.some((item) => item.id === device)) throw new Error('audio-device');
     const ids = target === 'visible'
-      ? state.tracks.filter((track) => (track.active || track.muted || track.pinned) && !track.locked).map((track) => track.id)
+      ? deckTracks(state.tracks).filter((track) => !track.locked).map((track) => track.id)
       : [target];
     await this.route(ids, device);
   }

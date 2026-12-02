@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.20.2",
+    "date": "2026-12-02",
+    "titre": "Stream Deck : actions Son séparées et mixeur des applis",
+    "nouveautes": [
+      "Stream Deck : deux actions au lieu d’une, « Son : mixeur » et « Son : soundboards », à côté de « Son : volume général ». Les touches déjà posées continuent de marcher.",
+      "Mixeur du Stream Deck : toutes les applications ouvertes que tu entends, même silencieuses, à une place fixe (épinglées d’abord, puis par nom). Les applis qui ne jouent que dans un micro virtuel (Voicemod…) n’y sont plus.",
+      "Icônes Retour, Précédente et Suivante : un clic sur « Choisir » affiche les icônes de ton atelier, plus besoin d’enregistrer une image.",
+      "La page « Micro et audio PC » du Stream Deck est retirée (le choix du micro reste dans l’appli).",
+      "Le plugin Stream Deck 0.13.2.0 est disponible dans Réglages → Mises à jour."
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-01",
     "titre": "Son : mixeur par application, micro et soundboards au Stream Deck",
