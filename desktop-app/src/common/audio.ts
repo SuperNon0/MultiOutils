@@ -41,6 +41,34 @@ export interface WebSearchResult {
   aiFailed: boolean;
 }
 
+/** Avancement de la récupération d'un son de vidéo. */
+export interface VideoProgress {
+  /** tools : premier téléchargement de yt-dlp et FFmpeg ; download : vidéo ; convert : MP3. */
+  step: 'tools' | 'download' | 'convert';
+  percent: number | null;
+}
+
+/** Son tiré d'une vidéo, prêt à découper. */
+export interface VideoSound {
+  id: string;
+  title: string;
+  /** Durée en secondes. */
+  duration: number;
+  /** Forme d'onde (0 à 1). */
+  peaks: number[];
+  /** Lien d'origine (null pour un fichier du PC). */
+  source: string | null;
+}
+
+export interface VideoCut {
+  id: string;
+  start: number;
+  end: number;
+  name: string;
+  /** Petit fondu au début et à la fin (évite les clics). */
+  fade: boolean;
+}
+
 export interface AudioApi {
   /** Attend un changement après `since` (-1 : état actuel tout de suite). */
   wait(since: number): Promise<AudioSnapshot>;
@@ -54,6 +82,20 @@ export interface AudioApi {
   resolveWeb(link: string): Promise<WebSound>;
   /** Télécharge un son du site dans une banque. */
   addWeb(bank: string, sound: WebSound): Promise<AudioSnapshot>;
+  video: {
+    /** Son d'un lien (YouTube…) ; null si annulé. */
+    fromLink(link: string): Promise<VideoSound>;
+    /** Son d'un fichier vidéo ou audio du PC (null : choix annulé). */
+    fromFile(): Promise<VideoSound | null>;
+    /** Ajoute le passage choisi à une banque. */
+    add(bank: string, cut: VideoCut): Promise<AudioSnapshot>;
+    /** Enregistre le passage en MP3 sur le PC (false : annulé). */
+    saveMp3(cut: VideoCut): Promise<boolean>;
+    /** Enregistre la vidéo entière en MP4 (lien seulement ; false : annulé). */
+    saveMp4(id: string): Promise<boolean>;
+    forget(id: string): Promise<void>;
+    onProgress(callback: (progress: VideoProgress) => void): () => void;
+  };
   player: {
     onMessage(callback: (message: EngineMessage) => void): () => void;
     ready(): void;

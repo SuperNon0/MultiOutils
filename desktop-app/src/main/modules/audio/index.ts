@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, net } from 'electron';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +9,8 @@ import { AUDIO_EXTENSIONS, AudioLibrary } from './library';
 import { Mixer } from './mixer';
 import { AI_SYSTEM, MyInstants, readAiQueries, soundFileUrl } from './myinstants';
 import type { AiTextRequest } from '../ai';
-import type { WebSearchResult, WebSound } from '../../../common/audio';
+import type { VideoCut, VideoProgress, WebSearchResult, WebSound } from '../../../common/audio';
+import { clampRange, safeFileName, VIDEO_EXTENSIONS, VideoSounds } from './video';
 import { SoundPlayer } from './sound-player';
 
 function revisionOf(value: unknown): number {
@@ -31,7 +32,13 @@ export function createAudioMainModule(registerMedia: (handler: (id: string) => P
       sound.register();
       ctx.events.on('icons:changed', () => audio.iconsChanged());
       const web = new MyInstants((url, init) => net.fetch(url, init));
+      const video = new VideoSounds(path.join(app.getPath('userData'), 'audio-video'), (url) => net.fetch(url));
+      void video.clean();
       registerMedia(async (id) => {
+        if (id.startsWith('video:')) {
+          const file = video.filePath(id.slice(6));
+          return file ? net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 })) : new Response(null, { status: 404 });
+        }
         if (id.startsWith('web:')) {
           // Écoute d'un résultat Myinstants avant de l'ajouter (seulement les fichiers du site).
           const remote = soundFileUrl(id.slice(4));
@@ -105,6 +112,76 @@ export function createAudioMainModule(registerMedia: (handler: (id: string) => P
         }
         return audio.refresh();
       });
+      /* ---------- Son d'une vidéo (yt-dlp + FFmpeg) ---------- */
+      const progress = (sender: Electron.WebContents) => (value: VideoProgress): void => {
+        if (!sender.isDestroyed()) sender.send('audio:video-progress', value);
+      };
+      const readCut = (raw: unknown): VideoCut => {
+        const cut = raw as Partial<VideoCut> | null;
+        if (!cut || typeof cut.id !== 'string' || !video.filePath(cut.id)) throw new Error('video-gone');
+        const range = clampRange(Number(cut.start), Number(cut.end), video.duration(cut.id));
+        if (!range) throw new Error('video-range');
+        const name = typeof cut.name === 'string' && cut.name.trim() ? cut.name.trim().slice(0, 60) : video.title(cut.id);
+        return { id: cut.id, start: range.start, end: range.end, name, fade: cut.fade === true };
+      };
+      ipcMain.handle('audio:video-link', (event, link: unknown) => {
+        if (typeof link !== 'string') throw new Error('video-link');
+        return video.fromLink(link, progress(event.sender));
+      });
+      ipcMain.handle('audio:video-file', async (event) => {
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        if (!parent) return null;
+        const selected = await dialog.showOpenDialog(parent, {
+          title: ctx.i18n.t('audio.videoPick'),
+          properties: ['openFile'],
+          filters: [{ name: 'Vidéo / audio', extensions: VIDEO_EXTENSIONS }]
+        });
+        if (selected.canceled || !selected.filePaths[0]) return null;
+        return video.fromFile(selected.filePaths[0], progress(event.sender));
+      });
+      ipcMain.handle('audio:video-add', async (_event, bank: unknown, raw: unknown) => {
+        if (typeof bank !== 'string' || !library.banks.some((item) => item.id === bank)) throw new Error('audio-bank');
+        const cut = readCut(raw);
+        const file = await video.cut(cut.id, cut.start, cut.end, cut.fade);
+        try {
+          await library.import(bank, [file], [cut.name]);
+        } finally {
+          await rm(file, { force: true }).catch(() => undefined);
+        }
+        return audio.refresh();
+      });
+      ipcMain.handle('audio:video-mp3', async (event, raw: unknown) => {
+        const cut = readCut(raw);
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        if (!parent) return false;
+        const target = await dialog.showSaveDialog(parent, {
+          title: ctx.i18n.t('audio.videoSaveMp3'),
+          defaultPath: path.join(app.getPath('music'), safeFileName(cut.name) + '.mp3'),
+          filters: [{ name: 'MP3', extensions: ['mp3'] }]
+        });
+        if (target.canceled || !target.filePath) return false;
+        const file = await video.cut(cut.id, cut.start, cut.end, cut.fade);
+        try {
+          await copyFile(file, target.filePath);
+        } finally {
+          await rm(file, { force: true }).catch(() => undefined);
+        }
+        return true;
+      });
+      ipcMain.handle('audio:video-mp4', async (event, id: unknown) => {
+        if (typeof id !== 'string' || !video.filePath(id)) throw new Error('video-gone');
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        if (!parent) return false;
+        const target = await dialog.showSaveDialog(parent, {
+          title: ctx.i18n.t('audio.videoSaveMp4'),
+          defaultPath: path.join(app.getPath('videos'), safeFileName(video.title(id), 'video') + '.mp4'),
+          filters: [{ name: 'MP4', extensions: ['mp4'] }]
+        });
+        if (target.canceled || !target.filePath) return false;
+        await video.videoFile(id, target.filePath, progress(event.sender));
+        return true;
+      });
+      ipcMain.handle('audio:video-forget', (_event, id: unknown) => typeof id === 'string' ? video.forget(id) : undefined);
       ctx.registerLocalRoute('GET', /^\/audio\/state$/,
         (url) => audio.wait(revisionOf(url.searchParams.get('since'))), { nativeOnly: true });
       ctx.registerLocalRoute('GET', /^\/audio\/banks$/, () => library.banks.map(({ id, name }) => ({ id, name })));

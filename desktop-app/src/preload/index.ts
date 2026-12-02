@@ -26,6 +26,15 @@ const api: PreloadApi = {
     searchWeb: (query, ai, page) => ipcRenderer.invoke('audio:web-search', query, ai, page),
     resolveWeb: (link) => ipcRenderer.invoke('audio:web-resolve', link),
     addWeb: (bank, sound) => ipcRenderer.invoke('audio:web-add', bank, sound),
+    video: {
+      fromLink: (link) => ipcRenderer.invoke('audio:video-link', link),
+      fromFile: () => ipcRenderer.invoke('audio:video-file'),
+      add: (bank, cut) => ipcRenderer.invoke('audio:video-add', bank, cut),
+      saveMp3: (cut) => ipcRenderer.invoke('audio:video-mp3', cut),
+      saveMp4: (id) => ipcRenderer.invoke('audio:video-mp4', id),
+      forget: (id) => ipcRenderer.invoke('audio:video-forget', id),
+      onProgress: (cb) => subscribe('audio:video-progress', cb)
+    },
     player: {
       onMessage: (cb) => subscribe('audio:engine', cb),
       ready: () => ipcRenderer.send('audio:player-ready'),

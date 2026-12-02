@@ -38,3 +38,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 DM Serif Display, Archivo et DM Mono (`desktop-app/src/renderer/src/encre/polices/`)
 sont distribuées sous licence SIL Open Font License 1.1.
+
+## yt-dlp et FFmpeg (module Son, « Depuis une vidéo »)
+
+Ces outils ne sont pas inclus dans MultiOutils : ils sont téléchargés au premier
+usage depuis leurs pages officielles, dans le dossier de données de l'appli.
+
+- yt-dlp — https://github.com/yt-dlp/yt-dlp — domaine public (The Unlicense).
+- FFmpeg (version de https://github.com/yt-dlp/FFmpeg-Builds) — https://ffmpeg.org — GPL v3.
+
+Respecte les conditions des sites dont tu récupères les vidéos et les droits
+des auteurs : les sons sont pour ton usage personnel.

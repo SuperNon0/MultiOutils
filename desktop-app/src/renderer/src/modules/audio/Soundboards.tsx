@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import type { SendAudio } from './AudioPanel';
 import { VolumeSlider } from './VolumeSlider';
 import { WebSounds } from './WebSounds';
+import { VideoSounds } from './VideoSounds';
 import type { WebSound } from '../../../../common/audio';
 
 function NameField({ label, value, max = 60, allowEmpty = false, change }: {
@@ -93,6 +94,7 @@ export function Soundboards({ state, send, importClips, addWeb }: {
   const [remove, setRemove] = useState(false);
   const [iconFor, setIconFor] = useState<string | null>(null);
   const [web, setWeb] = useState(false);
+  const [video, setVideo] = useState(false);
   const library = useIconLibrary();
   const bank = state.banks.find((item) => item.id === bankId);
   const clip = bank?.clips.find((item) => item.id === clipId);
@@ -155,6 +157,9 @@ export function Soundboards({ state, send, importClips, addWeb }: {
                 </button>
                 <button type="button" className="btn sm" onClick={() => setWeb(true)}>
                   <Icon name="search" size={15} />{t('audio.webOpen')}
+                </button>
+                <button type="button" className="btn sm" onClick={() => setVideo(true)}>
+                  <Icon name="film" size={15} />{t('audio.videoOpen')}
                 </button>
                 <button type="button" className="btn sm dn" disabled={!state.playing} onClick={() => void send({ action: 'stop' })}>
                   <Icon name="x" size={15} />{t('audio.stop')}
@@ -244,6 +249,7 @@ export function Soundboards({ state, send, importClips, addWeb }: {
           </>}
         </div>
       </div>
+      {video && bank && <VideoSounds bank={bank} onClose={() => setVideo(false)} onAdded={() => undefined} />}
       {web && bank && <WebSounds bank={bank} onClose={() => setWeb(false)} onAdd={(sound) => addWeb(bank.id, sound)} />}
       {iconFor && clip && library && <ClipIconPicker clip={clip} library={library} send={send} onClose={() => setIconFor(null)} />}
       {remove && clip && <Feuille titre={t('audio.deleteClip')} onClose={() => setRemove(false)}>
