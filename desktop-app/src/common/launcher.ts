@@ -153,6 +153,8 @@ export interface LauncherLook {
   /** Numéros Alt+1…9 à droite des résultats. */
   showHotkeys: boolean;
   accent: LauncherLookAccent;
+  /** Style « Verre » : la barre en verre dépoli (renderer/src/encre/verre.css). */
+  glass: boolean;
 }
 
 export const LAUNCHER_LOOK_LIMITS = {
@@ -172,7 +174,8 @@ export const DEFAULT_LAUNCHER_LOOK: LauncherLook = {
   position: 'third',
   showSubtitles: true,
   showHotkeys: true,
-  accent: 'app'
+  accent: 'app',
+  glass: false
 };
 export type LauncherFileBackend = 'auto' | 'everything' | 'windows' | 'walk';
 

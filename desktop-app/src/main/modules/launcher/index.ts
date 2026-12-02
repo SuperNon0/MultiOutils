@@ -22,7 +22,12 @@ import type {
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { LauncherEngine, type Provider } from './core/engine';
 import { pushHistory, UsageRecord } from './core/ranking';
-import { defaultLauncherSettings, mergeLauncherSettings, sanitizeLauncherSettings } from './core/settings';
+import {
+  defaultLauncherSettings,
+  inheritsLegacyGlass,
+  mergeLauncherSettings,
+  sanitizeLauncherSettings
+} from './core/settings';
 import { createAliasesProvider } from './providers/aliases';
 import { createHomeAssistantProvider, HomeAssistantClient } from './providers/homeassistant';
 import { createSpotifyProvider, SpotifyClient, type SpotifyTokens } from './providers/spotify';
@@ -276,7 +281,12 @@ export function createLauncherMainModule(): MainToolModule {
     activate(hostCtx: MainHostContext): void {
       ctx = hostCtx;
       env.userDataDir = app.getPath('userData');
-      settings = sanitizeLauncherSettings(kvGet<unknown>(SETTINGS_KEY, null));
+      const rawSettings = kvGet<unknown>(SETTINGS_KEY, null);
+      settings = sanitizeLauncherSettings(rawSettings);
+      if (inheritsLegacyGlass(rawSettings, kvGet<unknown>('appearance', null))) {
+        settings = { ...settings, look: { ...settings.look, glass: true } };
+        kvSet(SETTINGS_KEY, settings);
+      }
       usage = new UsageRecord(kvGet<Record<string, number>>(USAGE_KEY, {}));
       history = kvGet<string[]>(HISTORY_KEY, []).filter((h) => typeof h === 'string');
       shellHistory = kvGet<Array<{ cmd: string; count: number }>>(SHELL_KEY, []).filter(

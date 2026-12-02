@@ -2,17 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { normalizeAppearance } from './settings';
 
 describe('normalizeAppearance', () => {
-  it('garde le style « verre » choisi', () => {
-    expect(normalizeAppearance({ accent: 'menthe', theme: 'sombre', style: 'verre' })).toEqual({
-      accent: 'menthe',
-      theme: 'sombre',
-      style: 'verre'
-    });
+  it("garde l'accent et le thème choisis", () => {
+    expect(normalizeAppearance({ accent: 'menthe', theme: 'sombre' })).toEqual({ accent: 'menthe', theme: 'sombre' });
   });
 
-  it('remet le style « encre » quand il manque ou est inconnu (anciens réglages)', () => {
-    expect(normalizeAppearance({ accent: 'or', theme: 'clair' }).style).toBe('encre');
-    expect(normalizeAppearance({ style: 'plastique' }).style).toBe('encre');
-    expect(normalizeAppearance(null)).toEqual({ accent: 'lavande', theme: 'auto', style: 'encre' });
+  it("oublie l'ancien style « Verre » de l'appli (il ne reste que dans le lanceur)", () => {
+    expect(normalizeAppearance({ accent: 'or', theme: 'clair', style: 'verre' })).toEqual({ accent: 'or', theme: 'clair' });
+  });
+
+  it('remet les valeurs par défaut quand elles manquent ou sont inconnues', () => {
+    expect(normalizeAppearance({ accent: 'rose', theme: 'gris' })).toEqual({ accent: 'lavande', theme: 'auto' });
+    expect(normalizeAppearance(null)).toEqual({ accent: 'lavande', theme: 'auto' });
   });
 });

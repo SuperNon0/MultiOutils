@@ -16,7 +16,7 @@ import { Aide, ui } from '../../encre/ui';
 import { Icon } from '../../host/Icon';
 import { RegLigne, RegSwitch } from '../../host/reglages';
 import { useI18n, type TFunc } from '../../i18n';
-import { lookClass, lookVars } from './look';
+import { lookClass, lookVars, shellClass } from './look';
 import './launcher.css';
 
 const ACCENTS: LauncherLookAccent[] = ['app', 'lavande', 'or', 'ambre', 'corail', 'menthe'];
@@ -71,7 +71,7 @@ function Apercu({ look }: { look: LauncherLook }): ReactNode {
   return (
     <div className="lzr-apercu" ref={boxRef} style={{ height: box.h ? box.h * k : undefined }} aria-hidden="true">
       <div className="lzr-apercu-in" ref={innerRef} style={{ width: full, transform: `scale(${k})` }}>
-        <div className="lz-shell" style={lookVars(look)}>
+        <div className={shellClass(look)} style={lookVars(look)}>
           <div className={`palette lz${lookClass(look)}`}>
             <div className="champ lz-champ">
               <Icon name="search" size={22} />
@@ -217,6 +217,13 @@ export function LookSettings({
       <Apercu look={look} />
 
       <div className="reg-lignes">
+        <RegSwitch
+          titre={t('launcher.look.glass')}
+          aide={aide(t, t('launcher.look.glass'), 'launcher.help.look.glass')}
+          sous={t('launcher.look.glassDesc')}
+          checked={look.glass}
+          onChange={(glass) => change({ glass }, 0)}
+        />
         <RegLigne
           titre={t('launcher.look.width')}
           aide={aide(t, t('launcher.look.width'), 'launcher.help.look.width')}
