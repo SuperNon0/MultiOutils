@@ -1971,7 +1971,7 @@
   "audio.videoPick": "Choose a video on this PC",
   "audio.videoIntro": "Paste a video link: MultiOutils turns its sound into an MP3, then you pick the part to keep.",
   "audio.videoStep.start": "Getting ready…",
-  "audio.videoStep.tools": "First use: installing yt-dlp and FFmpeg (only once)…",
+  "audio.videoStep.tools": "First use: installing yt-dlp, FFmpeg and Deno (only once)",
   "audio.videoStep.download": "Downloading",
   "audio.videoStep.convert": "Converting to MP3…",
   "audio.videoRange": "Part to keep",

@@ -176,9 +176,12 @@ export function VideoSounds({ bank, onAdded, onClose }: {
   const audio = useRef<HTMLAudioElement | null>(null);
   const timer = useRef<number>(0);
   const current = useRef<string | null>(null);
+  const mounted = useRef(true);
 
   useEffect(() => window.api.audio.video.onProgress(setProgress), []);
+  useEffect(() => { mounted.current = true; }, []);
   useEffect(() => () => {
+    mounted.current = false;
     stop();
     if (current.current) void window.api.audio.video.forget(current.current);
   }, []);
@@ -205,6 +208,8 @@ export function VideoSounds({ bank, onAdded, onClose }: {
     setBusy('load'); setError(null); setProgress(null);
     try {
       const next = await operation();
+      // Fenêtre fermée pendant le téléchargement : on libère le fichier.
+      if (next && !mounted.current) { void window.api.audio.video.forget(next.id); return; }
       if (next) open(next);
     } catch (exception) {
       setError(errorKey(exception));

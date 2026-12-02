@@ -10,7 +10,7 @@ import { Mixer } from './mixer';
 import { AI_SYSTEM, MyInstants, readAiQueries, soundFileUrl } from './myinstants';
 import type { AiTextRequest } from '../ai';
 import type { VideoCut, VideoProgress, WebSearchResult, WebSound } from '../../../common/audio';
-import { clampRange, safeFileName, VIDEO_EXTENSIONS, VideoSounds } from './video';
+import { clampRange, safeFileName, serveRange, VIDEO_EXTENSIONS, VideoSounds } from './video';
 import { SoundPlayer } from './sound-player';
 
 function revisionOf(value: unknown): number {
@@ -18,7 +18,7 @@ function revisionOf(value: unknown): number {
   return Number.isSafeInteger(number) ? number : -1;
 }
 
-export function createAudioMainModule(registerMedia: (handler: (id: string) => Promise<Response>) => void): MainToolModule {
+export function createAudioMainModule(registerMedia: (handler: (id: string, request: Request) => Promise<Response>) => void): MainToolModule {
   let player: SoundPlayer | undefined;
   let mixer: Mixer | undefined;
   return {
@@ -34,10 +34,12 @@ export function createAudioMainModule(registerMedia: (handler: (id: string) => P
       const web = new MyInstants((url, init) => net.fetch(url, init));
       const video = new VideoSounds(path.join(app.getPath('userData'), 'audio-video'), (url) => net.fetch(url));
       void video.clean();
-      registerMedia(async (id) => {
+      registerMedia(async (id, request) => {
         if (id.startsWith('video:')) {
+          // L'éditeur saute au début du passage : il faut répondre aux demandes de plage (Range).
           const file = video.filePath(id.slice(6));
-          return file ? net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 })) : new Response(null, { status: 404 });
+          return file ? serveRange(file, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
+            : new Response(null, { status: 404 });
         }
         if (id.startsWith('web:')) {
           // Écoute d'un résultat Myinstants avant de l'ajouter (seulement les fichiers du site).

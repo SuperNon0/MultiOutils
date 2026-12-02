@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { clampRange, peaksOf, readDuration, readPercent, safeFileName, videoLink } from './video';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { clampRange, peaksOf, readDuration, readPercent, safeFileName, serveRange, videoLink } from './video';
 import { formatTime, parseTime } from '../../../common/time';
 
 describe('Son d’une vidéo', () => {
@@ -38,5 +41,20 @@ describe('Son d’une vidéo', () => {
     expect(parseTime('1:15,2')).toBeCloseTo(75.2);
     expect(parseTime('1:02:03')).toBe(3723);
     expect(parseTime('abc')).toBeNull();
+  });
+
+  it('serves byte ranges so the editor can jump to a part', async () => {
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'mo-test-')), 'a.mp3');
+    writeFileSync(file, Buffer.from('0123456789'));
+    const whole = await serveRange(file, null);
+    expect(whole.status).toBe(200);
+    expect(await whole.text()).toBe('0123456789');
+    const part = await serveRange(file, 'bytes=2-5');
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 2-5/10');
+    expect(await part.text()).toBe('2345');
+    expect(await (await serveRange(file, 'bytes=7-')).text()).toBe('789');
+    expect(await (await serveRange(file, 'bytes=-3')).text()).toBe('789');
+    expect((await serveRange(file, 'bytes=20-')).status).toBe(416);
   });
 });
