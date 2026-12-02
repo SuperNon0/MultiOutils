@@ -259,7 +259,7 @@ export function IconEditor({
           <div className="ligne">
             <button type="button" className="btn sm ic-sym-btn" onClick={() => setPicking('main')}>
               {d.image && !sym ? <img src={d.image} alt="" width={22} height={22} /> : <SymbolThumb art={artOf(sym)} color={textColor} size={22} />}
-              <span>{d.image && !sym ? t('icons.image') : sym ? (sym.lib === 'pack' ? sym.name.split('/').pop() : sym.name) : t('icons.none')}</span>
+              <span>{d.image && !sym ? t('icons.image') : sym ? (sym.lib === 'pack' ? sym.name.split('/').pop() : sym.lib === 'emoji' ? t('icons.src.emoji') : sym.name) : t('icons.none')}</span>
             </button>
             <button type="button" className="btn sm gh" onClick={() => fileRef.current?.click()}>
               <Icon name="upload" size={15} /> {t('icons.importImage')}

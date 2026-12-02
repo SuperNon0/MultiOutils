@@ -50,6 +50,7 @@ export interface HaPickerData {
 }
 
 export interface PreloadApi {
+  audio: import('./audio').AudioApi;
   haKeyEditor: {
     init(): Promise<{ action: string; settings: Record<string, unknown> }>;
     send(message: { event: string; payload: Record<string, unknown> }): void;

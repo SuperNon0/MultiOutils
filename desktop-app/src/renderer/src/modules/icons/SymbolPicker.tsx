@@ -33,7 +33,7 @@ const norm = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').t
 
 /** Relit une clé de symbole (récents) : « lib:pack/nom@graisse ». */
 export function parseSymbolKey(key: string): SymbolRef | null {
-  const m = /^(phosphor|tabler|mdi|pack):(.+)$/.exec(key);
+  const m = /^(phosphor|tabler|mdi|emoji|pack):(.+)$/.exec(key);
   if (!m) return null;
   const lib = m[1] as SymbolLib;
   let rest = m[2];
@@ -56,6 +56,7 @@ export function SymbolThumb({ art, color, size = 28 }: { art: SymbolArt | null |
   if (art === undefined) return <span className="ic-sym-wait" style={{ width: size, height: size }} />;
   if (art === null) return <span className="ic-sym-wait miss" style={{ width: size, height: size }} />;
   if (art.image) return <img src={art.image} alt="" width={size} height={size} draggable={false} />;
+  if (art.keep) return <img src={svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${art.viewBox}">${art.body}</svg>`)} alt="" width={size} height={size} draggable={false} />;
   const paint = art.paint === 'stroke' ? `fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"` : `fill="${color}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${art.viewBox}" ${paint}>${art.body.replace(/currentColor/g, color)}</svg>`;
   return <img src={svgDataUrl(svg)} alt="" width={size} height={size} draggable={false} />;
@@ -67,16 +68,19 @@ export function SymbolPicker({
   current,
   recent,
   onPick,
-  onClose
+  onClose,
+  initial
 }: {
   current: SymbolRef | null;
   recent: string[];
   onPick(ref: SymbolRef): void;
   onClose(): void;
+  /** Onglet ouvert d'abord (ex. « emoji » depuis les sons). */
+  initial?: SymbolLib;
 }): ReactNode {
   const { t } = useI18n();
   useArtVersion();
-  const [source, setSource] = useState<Source>(current?.lib === 'pack' && current.pack ? `pack:${current.pack}` : current ? 'selection' : 'selection');
+  const [source, setSource] = useState<Source>(current?.lib === 'pack' && current.pack ? `pack:${current.pack}` : current?.lib === 'emoji' ? 'emoji' : initial ?? 'selection');
   const [packs, setPacks] = useState<StreamDeckPackInfo[]>([]);
   const [catalog, setCatalog] = useState<SymbolCatalog | null>(null);
   const [cat, setCat] = useState('');
@@ -158,10 +162,13 @@ export function SymbolPicker({
     { id: 'phosphor', label: 'Phosphor' },
     { id: 'tabler', label: 'Tabler' },
     { id: 'mdi', label: 'Material' },
+    { id: 'emoji', label: t('icons.src.emoji') },
     ...packs.map((p) => ({ id: `pack:${p.id}` as Source, label: p.name }))
   ];
 
   const curKey = current ? symbolKey(current) : '';
+  // les emojis ont un nom technique (code) et un nom lisible
+  const labels = useMemo(() => new Map((catalog?.entries ?? []).filter((e) => e.label).map((e) => [e.name, e.label as string])), [catalog]);
 
   return (
     <Feuille titre={t('icons.pickSymbol')} onClose={onClose} large className="ic-picker">
@@ -215,7 +222,7 @@ export function SymbolPicker({
           <div className="ic-pk-grid">
             {list.map((r) => {
               const k = symbolKey(r);
-              const label = r.lib === 'pack' ? r.name.replace(/\.[a-z]+$/i, '').split('/').pop() : r.name;
+              const label = r.lib === 'pack' ? r.name.replace(/\.[a-z]+$/i, '').split('/').pop() : labels.get(r.name) ?? r.name;
               return (
                 <button key={k} type="button" className={`ic-pk-it${k === curKey ? ' on' : ''}`} title={label} onClick={() => onPick(r)}>
                   <SymbolThumb art={artOf(r)} color={color} size={30} />

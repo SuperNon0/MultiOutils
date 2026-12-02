@@ -11,6 +11,7 @@ import type { MainHostContext } from './module-registry';
 import { MainModuleRegistry } from './module-registry';
 import { createNotificationCenter } from './notifications/center';
 import { createAutoclickerMainModule } from './modules/autoclicker';
+import { createAudioMainModule } from './modules/audio';
 import { createClipboardMainModule } from './modules/clipboard';
 import { createColorPickerMainModule } from './modules/color-picker';
 import { createIconsMainModule } from './modules/icons';
@@ -98,17 +99,19 @@ async function bootstrap(): Promise<void> {
     showMainWindow,
     broadcast,
     registerLocalCommand: (id, run) => localService.register(id, run),
-    registerLocalRoute: (method, pattern, handler) =>
-      localService.registerRoute(method, pattern, handler),
+    registerLocalRoute: (method, pattern, handler, options) =>
+      localService.registerRoute(method, pattern, handler, options),
     hasLocalCommand: (id) => localService.has(id),
     runLocalCommand: (id) => localService.run(id)
   };
 
   // Résolution des images (l'accès fichier reste confiné au process main).
   const repo = new CaptureRepo(db);
+  let audioMedia: ((id: string) => Promise<Response>) | undefined;
   protocol.handle('mo-media', (request) => {
     const url = new URL(request.url);
     const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    if (url.host === 'audio') return audioMedia?.(id) ?? new Response(null, { status: 404 });
     const capture = repo.get(id);
     if (!capture) return new Response('not found', { status: 404 });
     let file = capture.path;
@@ -132,6 +135,7 @@ async function bootstrap(): Promise<void> {
   registry.register(createAiMainModule());
   registry.register(createClipboardMainModule());
   registry.register(createAutoclickerMainModule());
+  registry.register(createAudioMainModule((handler) => { audioMedia = handler; }));
   registry.register(createLauncherMainModule());
   registry.register(createDesktopMainModule());
   await registry.activateAll(ctx);

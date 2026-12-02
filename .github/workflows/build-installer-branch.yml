@@ -25,6 +25,11 @@ jobs:
         shell: bash
         run: |
           rm -rf node_modules package-lock.json
+          # Si le binaire précompilé de better-sqlite3 ne se télécharge pas, npm
+          # le compile avec node-gyp. Celui fourni avec npm 10 ne reconnaît pas
+          # Visual Studio 2026 (version 18) des runners : on en prend un récent.
+          npm install -g node-gyp@12 --no-audit --no-fund
+          export npm_config_node_gyp="$(npm root -g)/node-gyp/bin/node-gyp.js"
           npm install --no-audit --no-fund
 
       - name: Recompiler better-sqlite3 pour Electron

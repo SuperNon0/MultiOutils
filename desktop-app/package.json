@@ -1,7 +1,7 @@
 {
   "name": "@multioutils/desktop-app",
   "productName": "MultiOutils",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "private": true,
   "description": "MultiOutils — boîte à outils modulaire pour Windows (capture d'écran)",
   "author": "SuperNon0",
@@ -21,8 +21,10 @@
     "@mdi/svg": "^7.4.47",
     "@phosphor-icons/core": "^2.1.1",
     "@tabler/icons": "^3.52.0",
+    "@twemoji/svg": "^15.0.0",
     "better-sqlite3": "^11.10.0",
     "electron-updater": "^6.8.9",
+    "emojibase-data": "^18.0.0",
     "koffi": "^3.3.3",
     "tesseract.js": "^5.1.1",
     "ws": "^8.22.2"

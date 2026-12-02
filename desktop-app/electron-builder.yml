@@ -17,6 +17,9 @@ files:
   - '!node_modules/@tabler/icons/icons/**'
   - '!node_modules/@mdi/svg/svg/**'
   - '!node_modules/@tabler/icons/categories/**'
+  # Emojis : seuls les noms français servent (les autres langues pèsent ~50 Mo).
+  - '!node_modules/emojibase-data/{bn,da,de,en-gb,en,es-mx,es,et,fi,hi,hu,it,ja,ko,lt,meta,ms,nb,nl,pl,pt,ru,sv,th,uk,versions,vi,zh-hant,zh}/**'
+  - '!node_modules/emojibase-data/fr/{data.json,shortcodes/**}'
 # Plugin Stream Deck livré avec l'app (bouton « Mettre à jour le plugin ») :
 # le manifeste (version) et le paquet .streamDeckPlugin empaqueté par la CI
 # juste avant (absent en build local : l'app le télécharge alors depuis la

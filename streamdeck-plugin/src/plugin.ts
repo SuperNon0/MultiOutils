@@ -8,6 +8,7 @@ import streamDeck, {
   type DidReceiveSettingsEvent
 } from '@elgato/streamdeck';
 import { registerHaActions } from './ha/actions';
+import { registerAudioActions } from './audio/actions';
 import { DesktopToggleHide, DesktopPeek } from './desktop-visibility';
 import { AutoclickTime, AutoclickCount } from './autoclick-progress';
 
@@ -380,6 +381,7 @@ streamDeck.actions.registerAction(new DesktopShow());
 
 // Home Assistant (une touche par modèle) + touches PC.
 registerHaActions({ theme: () => theme });
+registerAudioActions();
 
 void streamDeck.connect();
 

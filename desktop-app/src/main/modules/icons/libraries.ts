@@ -311,6 +311,60 @@ async function packArt(ref: SymbolRef): Promise<SymbolArt | null> {
   }
 }
 
+/* ───────── Emojis (Twemoji, noms français d'Emojibase) ───────── */
+
+interface EmojiData { hexcode: string; label: string; unicode: string; group?: number; order?: number; tags?: string[] }
+
+let twemojiDir: string | null = null;
+let twemojiFiles: Set<string> | null = null;
+
+function twemoji(): { dir: string; files: Set<string> } {
+  twemojiDir ??= path.dirname(require.resolve('@twemoji/svg/package.json'));
+  twemojiFiles ??= new Set(readdirSync(twemojiDir).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)));
+  return { dir: twemojiDir, files: twemojiFiles };
+}
+
+/** Nom de fichier Twemoji d'un emoji (« 2764-fe0f » → « 2764 »), ou null s'il n'existe pas. */
+export function twemojiName(hexcode: string, files: Set<string>): string | null {
+  const full = hexcode.toLowerCase();
+  if (files.has(full)) return full;
+  const short = full.split('-').filter((part) => part !== 'fe0f').join('-');
+  return files.has(short) ? short : null;
+}
+
+function emojiCatalog(): SymbolCatalog {
+  const data = require('emojibase-data/fr/compact.json') as EmojiData[];
+  const messages = require('emojibase-data/fr/messages.json') as { groups: Array<{ key: string; message: string; order: number }> };
+  const { files } = twemoji();
+  const groups = new Map(messages.groups.map((g) => [g.order, g.key]));
+  const labels: Record<string, string> = {};
+  for (const g of messages.groups) labels[g.key] = g.message.charAt(0).toUpperCase() + g.message.slice(1);
+  const entries: SymbolEntry[] = [];
+  for (const e of [...data].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))) {
+    const cat = e.group === undefined ? undefined : groups.get(e.group);
+    // composants (tons de peau seuls) et lettres régionales : inutiles seuls
+    if (!cat || cat === 'component') continue;
+    const name = twemojiName(e.hexcode, files);
+    if (!name) continue;
+    entries.push({ name, label: e.label, cat, tags: [...e.label.split(/\s+/), ...(e.tags ?? [])].slice(0, TAGS_MAX * 2) });
+  }
+  // ordre officiel des groupes (smileys d'abord), pas l'ordre alphabétique
+  const count = new Map<string, number>();
+  for (const e of entries) count.set(e.cat, (count.get(e.cat) ?? 0) + 1);
+  const categories = messages.groups
+    .filter((g) => count.has(g.key))
+    .map((g) => ({ id: g.key, label: labels[g.key], count: count.get(g.key) ?? 0 }));
+  return { lib: 'emoji', entries, categories };
+}
+
+async function emojiArt(ref: SymbolRef): Promise<SymbolArt | null> {
+  if (!/^[0-9a-f]+(-[0-9a-f]+)*$/.test(ref.name)) return null;
+  const { dir, files } = twemoji();
+  if (!files.has(ref.name)) return null;
+  const parts = splitSvg(await fs.readFile(path.join(dir, ref.name + '.svg'), 'utf8'));
+  return parts ? { ...parts, paint: 'fill', keep: true } : null;
+}
+
 /* ───────── API ───────── */
 
 export function getCatalog(lib: SymbolLib, pack?: string): SymbolCatalog {
@@ -318,7 +372,8 @@ export function getCatalog(lib: SymbolLib, pack?: string): SymbolCatalog {
   const hit = catalogs.get(key);
   if (hit) return hit;
   const cat =
-    lib === 'phosphor' ? phosphorCatalog() : lib === 'tabler' ? tablerCatalog() : lib === 'mdi' ? mdiCatalog() : packCatalog(pack ?? '');
+    lib === 'phosphor' ? phosphorCatalog() : lib === 'tabler' ? tablerCatalog() : lib === 'mdi' ? mdiCatalog()
+      : lib === 'emoji' ? emojiCatalog() : packCatalog(pack ?? '');
   // les packs peuvent changer (installation) : pas de cache long pour eux
   if (lib !== 'pack') catalogs.set(key, cat);
   return cat;
@@ -330,7 +385,8 @@ export async function getArt(ref: SymbolRef): Promise<SymbolArt | null> {
   let art: SymbolArt | null = null;
   try {
     art =
-      ref.lib === 'phosphor' ? await phosphorArt(ref) : ref.lib === 'tabler' ? tablerArt(ref) : ref.lib === 'mdi' ? mdiArt(ref) : await packArt(ref);
+      ref.lib === 'phosphor' ? await phosphorArt(ref) : ref.lib === 'tabler' ? tablerArt(ref) : ref.lib === 'mdi' ? mdiArt(ref)
+        : ref.lib === 'emoji' ? await emojiArt(ref) : await packArt(ref);
   } catch {
     art = null;
   }

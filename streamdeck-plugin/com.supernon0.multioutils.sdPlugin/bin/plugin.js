@@ -5383,7 +5383,7 @@ function freeze(value) {
  * @param source Source object that is being read from.
  * @returns Value of the property.
  */
-function get(path, source) {
+function get$1(path, source) {
     const props = path.split(".");
     return props.reduce((obj, prop) => obj && obj[prop], source);
 }
@@ -5431,11 +5431,11 @@ class I18nProvider {
     translate(key, language = this.language) {
         // When the language and default are the same, only check the language.
         if (language === I18nProvider.DEFAULT_LANGUAGE) {
-            return get(key, this.getTranslations(language))?.toString() || key;
+            return get$1(key, this.getTranslations(language))?.toString() || key;
         }
         // Otherwise check the language and default.
-        return (get(key, this.getTranslations(language))?.toString() ||
-            get(key, this.getTranslations(I18nProvider.DEFAULT_LANGUAGE))?.toString() ||
+        return (get$1(key, this.getTranslations(language))?.toString() ||
+            get$1(key, this.getTranslations(I18nProvider.DEFAULT_LANGUAGE))?.toString() ||
             key);
     }
     /**
@@ -10926,6 +10926,503 @@ function registerPcActions() {
     }
 }
 
+const AUDIO_PROFILE = 'profiles/multioutils-son';
+const AUDIO_KEY = 'com.supernon0.multioutils.audio-panel';
+const CONTENT = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13];
+function column(slots, col, target, id, title, step) {
+    const track = 'active' in target ? target : undefined;
+    const { muted, volume } = target;
+    slots[col] = { title, icon: track?.icon, muted, locked: track?.locked, track, command: { action: 'mute', target: id } };
+    for (const [index, gauge, direction] of [[col + 5, 'upper', 1], [col + 10, 'lower', -1]]) {
+        slots[index] = { gauge, volume, muted, locked: track?.locked, command: { action: 'step', target: id, value: direction * step } };
+    }
+}
+function paginate(slots, page, count, capacity) {
+    const last = Math.max(0, Math.ceil(count / capacity) - 1);
+    page.number = Math.min(page.number, last);
+    if (page.number < last)
+        slots[5] = { title: 'Suivante', nav: 'next' };
+    if (page.number > 0)
+        slots[10] = { title: 'Précédente', nav: 'previous' };
+    return page.number * capacity;
+}
+function audioSlots(state, page) {
+    const slots = Array.from({ length: 15 }, () => ({}));
+    slots[0] = { title: 'Retour', nav: 'back', backTo: 'profile' };
+    if (!state) {
+        slots[2] = { title: 'MultiOutils', icon: '!' };
+        return slots;
+    }
+    if (page.routing) {
+        const track = state.tracks.find((item) => item.id === page.routing?.id) ?? page.routing;
+        slots[0] = { title: 'Annuler', nav: 'back', backTo: 'mix' };
+        slots[7] = { title: page.routeAll ? 'Toutes les pistes' : track.name, icon: page.routeAll ? '≡' : track.icon };
+        if (state.status !== 'ready')
+            return slots;
+        if (!state.canRoute) {
+            // Windows ne permet pas le changement direct : on ouvre son mixeur.
+            slots[1] = { title: 'Sortie dans Windows', command: { action: 'windows-mixer' }, icon: '↗', closeRouting: true };
+            return slots;
+        }
+        if (track.locked && !page.routeAll) {
+            slots[2] = { title: 'Piste verrouillée', icon: '🔒' };
+        }
+        else {
+            state.routes.forEach((route, index) => {
+                const ready = route.device !== null && route.connected;
+                slots[1 + index] = {
+                    title: route.name,
+                    icon: ready ? String(index + 1) : '–',
+                    active: !page.routeAll && ready && track.assigned === route.device,
+                    disabled: !ready,
+                    command: ready ? { action: 'route', target: page.routeAll ? 'visible' : track.id, route: index } : undefined,
+                    closeRouting: ready
+                };
+                if (!ready)
+                    slots[1 + index].title = route.name + (route.device ? ' débranchée' : ' à régler');
+            });
+            slots[3] = { title: 'Les deux · bientôt', icon: '⇉', disabled: true };
+        }
+        slots[14] = { title: 'Toutes les pistes', icon: page.routeAll ? '✓' : '≡', active: page.routeAll, toggleAll: true };
+        return slots;
+    }
+    if (page.mode === 'soundboards') {
+        const bank = state.banks.find((item) => item.id === page.bank);
+        if (bank)
+            slots[0] = { title: 'Banques', nav: 'back', backTo: 'banks' };
+        const entries = bank?.clips ?? state.banks;
+        const from = paginate(slots, page, entries.length, CONTENT.length);
+        entries.slice(from, from + CONTENT.length).forEach((entry, index) => {
+            if ('volume' in entry) {
+                const clip = entry;
+                slots[CONTENT[index]] = {
+                    title: clip.name, icon: clip.icon || '▶', design: clip.design, active: clip.id === state.playing,
+                    command: { action: 'play', target: clip.id }
+                };
+            }
+            else {
+                slots[CONTENT[index]] = { title: entry.name, bank: entry.id, icon: '▤' };
+            }
+        });
+        slots[14] = { title: 'Arrêt', icon: '■', command: { action: 'stop' } };
+        return slots;
+    }
+    const master = state.outputs.find((item) => item.id === state.master);
+    if (page.mode === 'microphone') {
+        const mic = state.inputs.find((item) => item.id === state.microphone);
+        if (mic)
+            column(slots, 1, mic, 'mic', mic.muted ? 'Micro coupé' : 'Micro', page.step);
+        else
+            slots[1] = { title: 'Micro indisponible' };
+        if (master)
+            column(slots, 2, master, 'master', master.muted ? 'PC muet' : 'Audio PC', page.step);
+        return slots;
+    }
+    if (state.status !== 'ready') {
+        slots[2] = { title: 'Son indisponible', icon: '!' };
+        return slots;
+    }
+    let col = 1;
+    if (master && page.masterColumn)
+        column(slots, col++, master, 'master', 'Volume général', page.step);
+    const tracks = state.tracks.filter((item) => item.active || item.muted || item.pinned);
+    const capacity = 5 - col;
+    const from = paginate(slots, page, tracks.length, capacity);
+    tracks.slice(from, from + capacity).forEach((track) => column(slots, col++, track, track.id, track.name, page.step));
+    return slots;
+}
+
+const AUDIO_DARK = { theme: 'dark', accent: '#a99bff', background: '#141b28', live: '#4fc0ad' };
+function escape(value) {
+    return value.replace(/[<>&"'\u0000-\u001f]/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[char] ?? ' '));
+}
+function validImage(value) {
+    return typeof value === 'string' && value.length < 140000 && /^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(value);
+}
+function compact(value) {
+    const chars = Array.from(value);
+    if (chars.length <= 14)
+        return [value];
+    const index = chars.slice(0, 15).lastIndexOf(' ');
+    const split = index > 2 ? index : 14;
+    return [
+        chars.slice(0, split).join(''),
+        chars.slice(split).join('').trim().length <= 14
+            ? chars.slice(split).join('').trim() : chars.slice(split, split + 13).join('').trim() + '…'
+    ];
+}
+/**
+ * Contenu d'une icône de l'atelier (SVG 144×144 dessiné par MultiOutils),
+ * sans la balise <svg> pour l'inclure dans la touche. null si invalide.
+ */
+function designMarkup(dataUrl) {
+    if (typeof dataUrl !== 'string' || dataUrl.length > 400000)
+        return null;
+    const match = /^data:image\/svg\+xml;charset=utf-8,(.*)$/s.exec(dataUrl);
+    if (!match)
+        return null;
+    let svg;
+    try {
+        svg = decodeURIComponent(match[1]);
+    }
+    catch {
+        return null;
+    }
+    const open = /^<svg\b[^>]*viewBox="0 0 (\d+) \1"[^>]*>/.exec(svg);
+    if (!open || !svg.endsWith('</svg>'))
+        return null;
+    const body = svg.slice(open[0].length, -'</svg>'.length);
+    if (/<script|<foreignObject|\son[a-z]+\s*=/i.test(body))
+        return null;
+    const scale = 144 / Number(open[1]);
+    return scale === 1 ? body : '<g transform="scale(' + scale + ')">' + body + '</g>';
+}
+function renderAudioSlot(slot, look, custom, design) {
+    if (slot.nav && validImage(custom))
+        return custom;
+    const foreground = look.theme === 'dark' ? '#f0ede6' : '#1b1d22';
+    const accent = slot.muted ? (look.theme === 'dark' ? '#ff9882' : '#bf3f2c') : look.accent;
+    const text = (x, y, size, value, fill = foreground) => '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + fill + '">' + escape(value) + '</text>';
+    let content = '';
+    if (slot.gauge) {
+        const volume = slot.volume ?? 0;
+        const upper = slot.gauge === 'upper';
+        const height = Math.round(volume * 2.4);
+        const rail = upper ? 24 : -12;
+        const top = (upper ? 264 : 120) - height;
+        content = '<rect x="90" y="' + rail + '" width="18" height="132" rx="9" fill="' + foreground + '" opacity=".25"/>'
+            + '<rect x="90" y="' + top + '" width="18" height="' + height + '" rx="8" fill="' + accent + '"/>'
+            + text(48, 67, 40, upper ? '+' : '−', accent)
+            + (upper ? text(48, 107, 20, volume + ' %') : '');
+    }
+    else if (slot.title) {
+        const { nav, icon } = slot;
+        // icône de l'atelier : 64 px en haut de la touche (contenu 144 réduit)
+        if (design)
+            content += '<g transform="translate(40 10) scale(' + (64 / 144).toFixed(4) + ')">' + design + '</g>';
+        else if (validImage(icon))
+            content += '<image x="46" y="16" width="52" height="52" href="' + icon + '"/>';
+        else
+            content += text(72, 65, 40, nav === 'back' ? '↩' : nav === 'previous' ? '‹' : nav === 'next' ? '›' : icon || '♪', accent);
+        if (slot.locked)
+            content += text(122, 28, 14, '🔒');
+        if (slot.muted)
+            content += text(72, 84, 16, 'Muet', accent);
+        if (slot.active)
+            content += '<circle cx="125" cy="20" r="6" fill="' + look.live + '"/>';
+        compact(slot.title).forEach((line, index) => { content += text(72, 107 + index * 21, 17, line); });
+    }
+    const background = slot.title || slot.gauge ? look.background : '#080a0d';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144">'
+        + '<rect width="144" height="144" fill="' + background + '"/>'
+        + '<g font-family="system-ui,Segoe UI,sans-serif" font-weight="600" text-anchor="middle"'
+        + (slot.disabled ? ' opacity=".4"' : '') + '>'
+        + content + '</g></svg>';
+    return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(svg);
+}
+
+const BASE = 'http://127.0.0.1:41320';
+const pages = new Map();
+const keys = new Map();
+/** Touches « Volume général » posées sur n'importe quel profil. */
+const masterKeys = new Map();
+const watched = () => keys.size + masterKeys.size > 0;
+const held = new Map();
+let snapshot = null;
+let look = AUDIO_DARK;
+let listening = false;
+let mutations = Promise.resolve();
+/** Icônes de l'atelier déjà dessinées (null : introuvable), vidées quand l'atelier change. */
+const designs = new Map();
+const loadingDesigns = new Set();
+let designsVersion = -1;
+function designFor(id) {
+    if (!id)
+        return null;
+    if (snapshot && snapshot.icons !== designsVersion) {
+        designsVersion = snapshot.icons;
+        designs.clear();
+    }
+    if (designs.has(id))
+        return designs.get(id) ?? null;
+    if (!loadingDesigns.has(id)) {
+        loadingDesigns.add(id);
+        void get('/icons/render?id=' + encodeURIComponent(id))
+            .then((data) => designs.set(id, designMarkup(data.image)))
+            // MultiOutils fermé : on réessaiera dans 10 s, sans boucle de requêtes
+            .catch(() => { designs.set(id, null); setTimeout(() => designs.get(id) === null && designs.delete(id), 10000); })
+            .finally(() => { loadingDesigns.delete(id); draw(); });
+    }
+    return null;
+}
+function newPage(settings = {}) {
+    const { mode, bank, step, masterColumn } = settings;
+    return {
+        mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
+        bank: typeof bank === 'string' ? bank : undefined,
+        step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
+        masterColumn: masterColumn === true,
+        number: 0,
+        icons: { back: settings.backIcon, next: settings.nextIcon, previous: settings.previousIcon }
+    };
+}
+function pageFor(device) {
+    let page = pages.get(device);
+    if (!page) {
+        page = newPage();
+        pages.set(device, page);
+    }
+    return page;
+}
+/** Image d'une touche « Volume général » (pourcentage en direct). */
+function masterSlot(state, mode) {
+    const master = state?.outputs.find((item) => item.id === state.master);
+    if (!master)
+        return { title: 'Volume général', icon: '!' };
+    const percent = master.volume + ' %';
+    if (mode === 'up')
+        return { title: 'Monter · ' + percent, icon: '+', muted: master.muted };
+    if (mode === 'down')
+        return { title: 'Baisser · ' + percent, icon: '−', muted: master.muted };
+    return { title: 'Général · ' + percent, icon: master.muted ? '🔇' : '🔊', muted: master.muted };
+}
+function draw() {
+    for (const key of masterKeys.values()) {
+        const image = renderAudioSlot(masterSlot(snapshot, key.mode), look);
+        if (image === key.last)
+            continue;
+        key.last = image;
+        void key.draw(image).catch(() => { key.last = undefined; });
+    }
+    const available = new Map();
+    for (const key of keys.values()) {
+        const page = pageFor(key.device);
+        if (!available.has(key.device))
+            available.set(key.device, audioSlots(snapshot, page));
+        const slot = available.get(key.device)[key.slot];
+        const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined, designFor(slot.design));
+        if (image === key.last)
+            continue;
+        key.last = image;
+        void key.draw(image).catch((error) => {
+            if (key.last === image)
+                key.last = undefined;
+            streamDeck.logger.warn('[audio] dessin', error);
+        });
+    }
+}
+async function get(path, timeout = 2200) {
+    const response = await fetch(BASE + path, { signal: AbortSignal.timeout(timeout) });
+    if (!response.ok)
+        throw new Error('HTTP ' + response.status);
+    return response.json();
+}
+function accept(next, since) {
+    if (!Array.isArray(next.tracks))
+        throw new Error('format');
+    // since > révision reçue : MultiOutils a redémarré, son compteur repart de zéro.
+    const restarted = since !== undefined && next.revision < since;
+    if (restarted || !snapshot || next.revision >= snapshot.revision)
+        snapshot = next;
+}
+/**
+ * Tant que des touches du profil Son sont affichées, le plugin attend le
+ * prochain changement (la requête reste ouverte côté MultiOutils jusqu'à ce que
+ * quelque chose bouge). Aucune requête en boucle quand rien ne change.
+ */
+async function listen() {
+    if (listening)
+        return;
+    listening = true;
+    let since = -1;
+    while (watched()) {
+        try {
+            const next = await get('/audio/state?since=' + since, 30000);
+            accept(next, since);
+            since = next.revision;
+        }
+        catch {
+            snapshot = null;
+            since = -1;
+            draw();
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            continue;
+        }
+        draw();
+    }
+    listening = false;
+}
+async function refreshTheme() {
+    if (!watched())
+        return;
+    const next = await get('/theme').catch(() => null);
+    if (!next || ![next.accent, next.background, next.live].every((value) => /^#[0-9a-f]{6}$/i.test(value)))
+        return;
+    if (JSON.stringify(next) === JSON.stringify(look))
+        return;
+    look = next;
+    draw();
+}
+/** Envoie une commande à MultiOutils ; renvoie false (et un ⚠ sur la touche) en cas d'échec. */
+function send(command, key) {
+    const result = mutations.then(async () => {
+        try {
+            const response = await fetch(BASE + '/audio/control', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(command), signal: AbortSignal.timeout(3000)
+            });
+            if (!response.ok)
+                throw new Error('HTTP ' + response.status);
+            accept(await response.json());
+            draw();
+            return true;
+        }
+        catch (error) {
+            streamDeck.logger.warn('[audio]', error);
+            await key.showAlert().catch(() => undefined);
+            return false;
+        }
+    });
+    mutations = result.then(() => undefined);
+    return result;
+}
+class AudioProfileOpener extends SingletonAction {
+    manifestId = 'com.supernon0.multioutils.audio-profile';
+    async onKeyDown(event) {
+        const device = event.action.device.id;
+        pages.set(device, newPage(event.payload.settings));
+        try {
+            await streamDeck.profiles.switchToProfile(device, AUDIO_PROFILE);
+        }
+        catch (error) {
+            pages.delete(device);
+            streamDeck.logger.warn('[audio] profil', error);
+            await event.action.showAlert();
+        }
+    }
+}
+class AudioMasterKey extends SingletonAction {
+    manifestId = 'com.supernon0.multioutils.audio-master';
+    onWillAppear(event) {
+        if (event.action.isKey())
+            this.register(event.action, event.payload.settings);
+    }
+    onDidReceiveSettings(event) {
+        if (event.action.isKey())
+            this.register(event.action, event.payload.settings);
+    }
+    onWillDisappear(event) {
+        masterKeys.delete(event.action.id);
+    }
+    register(key, settings) {
+        const mode = settings.masterMode === 'up' || settings.masterMode === 'down' ? settings.masterMode : 'mute';
+        const step = typeof settings.step === 'number' && [2, 5, 10].includes(settings.step) ? settings.step : 5;
+        masterKeys.set(key.id, { draw: (image) => key.setImage(image), mode, step });
+        draw();
+        void listen();
+        void refreshTheme();
+    }
+    async onKeyDown(event) {
+        const key = masterKeys.get(event.action.id);
+        const mode = key?.mode ?? 'mute';
+        await send(mode === 'mute' ? { action: 'mute', target: 'master' }
+            : { action: 'step', target: 'master', value: (mode === 'up' ? 1 : -1) * (key?.step ?? 5) }, event.action);
+    }
+}
+class AudioPanelKey extends SingletonAction {
+    manifestId = AUDIO_KEY;
+    onWillAppear(event) {
+        if (event.action.isKey())
+            this.addKey(event.action, event.payload.settings.slot);
+    }
+    onDidReceiveSettings(event) {
+        if (event.action.isKey())
+            this.addKey(event.action, event.payload.settings.slot);
+    }
+    addKey(key, slot) {
+        if (slot === undefined || !Number.isInteger(slot) || slot < 0 || slot > 14)
+            return;
+        keys.set(key.id, { draw: (image) => key.setImage(image), device: key.device.id, slot });
+        draw();
+        void listen();
+        void refreshTheme();
+    }
+    onWillDisappear(event) {
+        const id = event.action.id;
+        clearTimeout(held.get(id)?.timer);
+        held.delete(id);
+        keys.delete(id);
+    }
+    onKeyDown(event) {
+        const key = keys.get(event.action.id);
+        if (!key || held.has(event.action.id))
+            return;
+        const page = pageFor(key.device);
+        const slot = audioSlots(snapshot, page)[key.slot];
+        const press = {
+            slot, long: false, timer: setTimeout(() => {
+                if (!slot.track || page.mode !== 'mix' || page.routing)
+                    return;
+                press.long = true;
+                page.routing = slot.track;
+                draw();
+            }, 500)
+        };
+        held.set(event.action.id, press);
+    }
+    async onKeyUp(event) {
+        const id = event.action.id;
+        const press = held.get(id);
+        if (!press)
+            return;
+        clearTimeout(press.timer);
+        held.delete(id);
+        const key = keys.get(id);
+        if (!key || press.long)
+            return;
+        const page = pageFor(key.device);
+        const { slot } = press;
+        if (slot.backTo === 'profile') {
+            pages.delete(key.device);
+            await streamDeck.profiles.switchToProfile(key.device).catch(() => event.action.showAlert());
+            return;
+        }
+        if (slot.backTo === 'banks') {
+            page.bank = undefined;
+            page.number = 0;
+        }
+        if (slot.backTo === 'mix') {
+            page.routing = undefined;
+            page.routeAll = false;
+        }
+        if (slot.toggleAll)
+            page.routeAll = !page.routeAll;
+        if (slot.nav === 'next')
+            page.number++;
+        if (slot.nav === 'previous')
+            page.number = Math.max(0, page.number - 1);
+        if (slot.bank) {
+            page.bank = slot.bank;
+            page.number = 0;
+        }
+        if (slot.command) {
+            if (slot.locked)
+                await event.action.showAlert();
+            else if (await send(slot.command, event.action) && slot.closeRouting) {
+                page.routing = undefined;
+                page.routeAll = false;
+            }
+        }
+        draw();
+    }
+}
+function registerAudioActions() {
+    streamDeck.actions.registerAction(new AudioProfileOpener());
+    streamDeck.actions.registerAction(new AudioMasterKey());
+    streamDeck.actions.registerAction(new AudioPanelKey());
+    setInterval(() => void refreshTheme(), 5000);
+}
+
 const BASE_URL$1 = 'http://127.0.0.1:41320';
 /** Deux états du manifeste, pilotés par l'app et personnalisables dans Stream Deck. */
 class DesktopVisibilitySwitch extends SingletonAction {
@@ -11660,6 +12157,7 @@ streamDeck.actions.registerAction(new DesktopPagePrev());
 streamDeck.actions.registerAction(new DesktopShow());
 // Home Assistant (une touche par modèle) + touches PC.
 registerHaActions({ theme: () => theme });
+registerAudioActions();
 void streamDeck.connect();
 // Animation des touches « en cours » : alterne le halo ~toutes les 500 ms.
 setInterval(() => {

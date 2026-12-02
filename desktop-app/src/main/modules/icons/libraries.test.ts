@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURATED } from '../../../common/icons';
-import { getArt, getCatalog, mdiExport, splitSvg } from './libraries';
+import { getArt, getCatalog, mdiExport, splitSvg, twemojiName } from './libraries';
 
 describe('bibliothèques de symboles', () => {
   it('lit les catalogues avec catégories', () => {
@@ -37,5 +37,31 @@ describe('bibliothèques de symboles', () => {
     expect(s?.viewBox).toBe('0 0 20 20');
     expect(s?.body).toBe('<path d="M0 0"/>');
     expect(mdiExport('mdi:lamp-outline')).toBe('mdiLampOutline');
+  });
+});
+
+describe('emojis', () => {
+  it('liste les emojis en français, rangés par groupe', () => {
+    const c = getCatalog('emoji');
+    expect(c.entries.length).toBeGreaterThan(1500);
+    expect(c.categories[0].id).toBe('smileys-emotion');
+    expect(c.categories.some((x) => x.id === 'component')).toBe(false);
+    const trumpet = c.entries.find((e) => e.name === '1f3ba');
+    expect(trumpet?.label).toBe('trompette');
+  });
+
+  it('dessine un emoji avec ses propres couleurs', async () => {
+    const art = await getArt({ lib: 'emoji', name: '1f600' });
+    expect(art?.keep).toBe(true);
+    expect(art?.viewBox).toBe('0 0 36 36');
+    expect(art?.body).toContain('#FFCC4D');
+    expect(await getArt({ lib: 'emoji', name: '../x' })).toBeNull();
+  });
+
+  it('retrouve le fichier Twemoji avec ou sans sélecteur de variante', () => {
+    const files = new Set(['2764', '1f3f3-fe0f-200d-1f308']);
+    expect(twemojiName('2764-FE0F', files)).toBe('2764');
+    expect(twemojiName('1F3F3-FE0F-200D-1F308', files)).toBe('1f3f3-fe0f-200d-1f308');
+    expect(twemojiName('1FAE9', files)).toBeNull();
   });
 });

@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-01",
+    "titre": "Son : mixeur par application, micro et soundboards au Stream Deck",
+    "nouveautes": [
+      "Nouvelle page Son. Mixeur : une carte par application qui joue du son, avec son volume, la sourdine, son groupe (Vocal, Jeux, Médias ou les tiens) et la possibilité de l’épingler ou de la verrouiller. Le volume général de Windows est en haut.",
+      "Micro et audio PC : choisis ton micro (ou celui de Windows par défaut), coupe-le ou règle son niveau, à côté du volume du PC.",
+      "Soundboards : crée des banques, importe tes sons (WAV, MP3, OGG…), donne-leur un nom, un symbole et un volume, et range-les par glisser-déposer.",
+      "Stream Deck : l’action « Son : ouvrir un profil » ouvre le mixeur, le micro ou une banque de sons sur 15 touches. Une colonne par application avec son logo (appui pour couper), + et − et une jauge de volume.",
+      "Le Deck et la page Son se mettent à jour dès que le son change, sans interroger Windows en continu quand rien ne bouge.",
+      "Le plugin Stream Deck 0.13.0.0 est disponible dans Réglages → Mises à jour.",
+      "Icônes des sons : choisis un emoji, un symbole ou une image de ton PC, ou reprends une icône de l’atelier. Elle s’affiche sur la tuile et sur la touche du Stream Deck, et se retrouve dans le dossier « Sons » de l’atelier pour changer ses couleurs.",
+      "Atelier d’icônes : tous les emojis (environ 1 900, avec leurs noms en français) rejoignent les symboles proposés.",
+      "Micro virtuel : il s’appelle directement « Micro MultiOutils » après l’installation, pas besoin de le renommer."
+    ]
+  },
+  {
     "version": "0.19.2",
     "date": "2026-12-01",
     "titre": "Le style Verre ne reste que sur le lanceur",
