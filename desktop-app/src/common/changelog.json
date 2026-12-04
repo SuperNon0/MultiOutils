@@ -1,7 +1,7 @@
 [
   {
-    "version": "0.20.2",
-    "date": "2026-12-02",
+    "version": "0.21.2",
+    "date": "2026-12-04",
     "titre": "Stream Deck : actions Son séparées et mixeur des applis",
     "nouveautes": [
       "Stream Deck : deux actions au lieu d’une, « Son : mixeur » et « Son : soundboards », à côté de « Son : volume général ». Les touches déjà posées continuent de marcher.",
@@ -9,6 +9,22 @@
       "Icônes Retour, Précédente et Suivante : un clic sur « Choisir » affiche les icônes de ton atelier, plus besoin d’enregistrer une image.",
       "La page « Micro et audio PC » du Stream Deck est retirée (le choix du micro reste dans l’appli).",
       "Le plugin Stream Deck 0.13.2.0 est disponible dans Réglages → Mises à jour."
+    ]
+  },
+  {
+    "version": "0.21.0",
+    "date": "2026-12-02",
+    "titre": "Soundboards : sons de Myinstants et de vidéos YouTube",
+    "nouveautes": [
+      "Soundboards : nouveau bouton « Chercher en ligne ». Tape un son, une réplique ou un mème, écoute les résultats de myinstants.com et clique sur « Ajouter » pour le mettre directement dans la banque ouverte, avec son nom.",
+      "La recherche est plus tolérante que celle du site : accents, petites fautes et mots dans le désordre sont pris en compte, et les résultats sont triés par pertinence.",
+      "Recherche intelligente (IA) : si l’IA est configurée, elle corrige la demande et propose le nom exact du mème ou de la réplique, cherchés en même temps.",
+      "Tu peux aussi coller le lien d’un son Myinstants dans la recherche pour l’ajouter.",
+      "Soundboards : nouveau bouton « Depuis une vidéo ». Colle un lien YouTube (ou d’un autre site vidéo), ou choisis une vidéo de ton PC : MultiOutils en tire le son en MP3.",
+      "Découpe : glisse sur la forme d’onde pour choisir le passage, ajuste le début et la fin au dixième de seconde, écoute-le, zoome dessus, puis ajoute-le à la banque. Un petit fondu évite les clics au début et à la fin.",
+      "Micro virtuel : un « ? » à côté du titre rappelle les réglages Discord conseillés (choisir le micro MultiOutils, couper la suppression de bruit et l’annulation d’écho).",
+      "Tu peux aussi enregistrer le passage en MP3 sur ton PC, ou la vidéo entière en MP4.",
+      "Au premier usage, MultiOutils télécharge une seule fois yt-dlp, FFmpeg et Deno (outils libres, environ 200 Mo) depuis leurs pages officielles, avec l’avancement affiché."
     ]
   },
   {

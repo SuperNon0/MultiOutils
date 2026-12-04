@@ -3,9 +3,13 @@ import type { AudioSnapshot } from '@multioutils/shared';
 import { ClipIcon, ClipIconPicker, useIconLibrary } from './ClipIcons';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
+import { Aide } from '../../encre/ui';
 import { useI18n } from '../../i18n';
 import type { SendAudio } from './AudioPanel';
 import { VolumeSlider } from './VolumeSlider';
+import { WebSounds } from './WebSounds';
+import { VideoSounds } from './VideoSounds';
+import type { WebSound } from '../../../../common/audio';
 
 function NameField({ label, value, max = 60, allowEmpty = false, change }: {
   label: string; value: string; max?: number; allowEmpty?: boolean; change(value: string): void;
@@ -55,7 +59,9 @@ function CallCard({ state, send }: { state: AudioSnapshot; send: SendAudio }): R
       <div className="audio-call-head">
         <span className={`audio-call-ico ${status}`} aria-hidden="true"><Icon name="mic" size={20} /></span>
         <div>
-          <b>{t('audio.callTitle')}</b>
+          <b className="ligne audio-call-title">{t('audio.callTitle')}
+            <Aide titre={t('audio.callHelpTitle')} texte={t('audio.callHelp', { name: call.microphone ?? 'CABLE Output' })} />
+          </b>
           <p className="muted">{t('audio.callUse', { name: call.microphone ?? 'CABLE Output' })}</p>
         </div>
         <span className={`audio-pill ${status}`} role="status">{t('audio.callStatus.' + status)}</span>
@@ -75,10 +81,11 @@ function CallCard({ state, send }: { state: AudioSnapshot; send: SendAudio }): R
   );
 }
 
-export function Soundboards({ state, send, importClips }: {
+export function Soundboards({ state, send, importClips, addWeb }: {
   state: AudioSnapshot;
   send: SendAudio;
   importClips(bank: string): Promise<void>;
+  addWeb(bank: string, sound: WebSound): Promise<boolean>;
 }): ReactNode {
   const { t } = useI18n();
   const [bankId, setBank] = useState<string | null>(null);
@@ -89,6 +96,8 @@ export function Soundboards({ state, send, importClips }: {
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
   const [iconFor, setIconFor] = useState<string | null>(null);
+  const [web, setWeb] = useState(false);
+  const [video, setVideo] = useState(false);
   const library = useIconLibrary();
   const bank = state.banks.find((item) => item.id === bankId);
   const clip = bank?.clips.find((item) => item.id === clipId);
@@ -148,6 +157,12 @@ export function Soundboards({ state, send, importClips }: {
               <div className="ligne audio-buttons sb-actions">
                 <button type="button" className="btn sm" onClick={() => void importClips(bank.id)}>
                   <Icon name="upload" size={15} />{t('audio.import')}
+                </button>
+                <button type="button" className="btn sm" onClick={() => setWeb(true)}>
+                  <Icon name="search" size={15} />{t('audio.webOpen')}
+                </button>
+                <button type="button" className="btn sm" onClick={() => setVideo(true)}>
+                  <Icon name="film" size={15} />{t('audio.videoOpen')}
                 </button>
                 <button type="button" className="btn sm dn" disabled={!state.playing} onClick={() => void send({ action: 'stop' })}>
                   <Icon name="x" size={15} />{t('audio.stop')}
@@ -237,6 +252,8 @@ export function Soundboards({ state, send, importClips }: {
           </>}
         </div>
       </div>
+      {video && bank && <VideoSounds bank={bank} onClose={() => setVideo(false)} onAdded={() => undefined} />}
+      {web && bank && <WebSounds bank={bank} onClose={() => setWeb(false)} onAdd={(sound) => addWeb(bank.id, sound)} />}
       {iconFor && clip && library && <ClipIconPicker clip={clip} library={library} send={send} onClose={() => setIconFor(null)} />}
       {remove && clip && <Feuille titre={t('audio.deleteClip')} onClose={() => setRemove(false)}>
         <p>{clip.name}</p>
