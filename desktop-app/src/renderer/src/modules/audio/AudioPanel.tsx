@@ -3,6 +3,7 @@ import type { AudioCommand, AudioDevice, AudioSnapshot, AudioTrack } from '@mult
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { Soundboards } from './Soundboards';
+import type { WebSound } from '../../../../common/audio';
 import { VolumeSlider } from './VolumeSlider';
 import './audio.css';
 
@@ -19,6 +20,7 @@ function useAudio(): {
   error: string | null;
   send: SendAudio;
   importClips: (bank: string) => Promise<void>;
+  addWeb: (bank: string, sound: WebSound) => Promise<boolean>;
 } {
   const [state, setState] = useState<AudioSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +72,15 @@ function useAudio(): {
   return {
     state, error,
     send: (command) => submit(() => window.api.audio.execute(command)),
-    importClips: (bank) => submit(() => window.api.audio.importClips(bank))
+    importClips: (bank) => submit(() => window.api.audio.importClips(bank)),
+    addWeb: async (bank, sound) => {
+      try {
+        setState(newest(await window.api.audio.addWeb(bank, sound)));
+        return true;
+      } catch {
+        return false;
+      }
+    }
   };
 }
 
@@ -413,7 +423,7 @@ function OutputsView({ state, send }: { state: AudioSnapshot; send: SendAudio })
 export function AudioPanel(): ReactNode {
   const { t } = useI18n();
   const [view, setView] = useState<View>('mix');
-  const { state, error, send, importClips } = useAudio();
+  const { state, error, send, importClips, addWeb } = useAudio();
   const tabs: View[] = ['mix', 'microphone', 'outputs', 'soundboards'];
   return (
     <div className="panel audio-panel">
@@ -427,7 +437,7 @@ export function AudioPanel(): ReactNode {
         </nav>
       </div>
       {(error || state?.playbackError) && <p className="bandeau-c" role="status">{t(error ?? 'audio.playbackError')}</p>}
-      {state && (view === 'soundboards' ? <Soundboards state={state} send={send} importClips={importClips} />
+      {state && (view === 'soundboards' ? <Soundboards state={state} send={send} importClips={importClips} addWeb={addWeb} />
         : state.status !== 'ready' ? <div className="vide"><Icon name="signal" /><p>{t(state.status === 'unsupported' ? 'audio.windowsOnly' : 'audio.error')}</p></div>
         : view === 'mix' ? <MixerView state={state} send={send} />
         : view === 'outputs' ? <OutputsView state={state} send={send} /> : <MicrophoneView state={state} send={send} />)}
