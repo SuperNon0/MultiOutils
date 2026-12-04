@@ -107,11 +107,11 @@ async function bootstrap(): Promise<void> {
 
   // Résolution des images (l'accès fichier reste confiné au process main).
   const repo = new CaptureRepo(db);
-  let audioMedia: ((id: string) => Promise<Response>) | undefined;
+  let audioMedia: ((id: string, request: Request) => Promise<Response>) | undefined;
   protocol.handle('mo-media', (request) => {
     const url = new URL(request.url);
     const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
-    if (url.host === 'audio') return audioMedia?.(id) ?? new Response(null, { status: 404 });
+    if (url.host === 'audio') return audioMedia?.(id, request) ?? new Response(null, { status: 404 });
     const capture = repo.get(id);
     if (!capture) return new Response('not found', { status: 404 });
     let file = capture.path;
