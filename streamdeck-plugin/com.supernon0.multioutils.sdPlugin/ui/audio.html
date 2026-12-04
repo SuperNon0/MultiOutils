@@ -10,58 +10,155 @@ body { min-height: 0; padding: 12px; font-size: 13px; }
 main, label { display: grid; gap: 6px; }
 main { gap: 12px; }
 [hidden] { display: none !important; }
-.audio-icon { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.audio-icon img { width: 32px; height: 32px; object-fit: contain; }
+.nav-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+.nav-prev { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--pop); font-size: 18px; overflow: hidden; }
+.nav-prev img { width: 100%; height: 100%; object-fit: contain; }
+#nav-rows { display: grid; gap: 6px; }
+.atelier { display: grid; gap: 8px; padding: 8px; border-radius: 10px; background: var(--pop); }
+.atelier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; }
+.atelier-grid button { display: grid; gap: 2px; justify-items: center; padding: 4px 2px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; cursor: pointer; font: inherit; font-size: 10px; }
+.atelier-grid button:hover, .atelier-grid button.on { border-color: var(--accent); }
+.atelier-grid img { width: 40px; height: 40px; }
+.atelier-grid span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 <main>
-  <label><span class="lbl-mono">Profil</span><select class="select" id="mode">
+  <label id="mode-field" hidden><span class="lbl-mono">Profil</span><select class="select" id="mode">
     <option value="mix">Mixeur</option>
-    <option value="microphone">Micro et audio PC</option>
     <option value="soundboards">Soundboards</option>
   </select></label>
   <label id="bank-field" hidden><span class="lbl-mono">Banque à ouvrir</span><select class="select" id="bank"></select></label>
-  <p class="muted" id="offline" hidden>Ouvre MultiOutils pour actualiser tes banques.</p>
+  <p class="muted" id="offline" hidden>Ouvre MultiOutils pour actualiser tes banques et tes icônes.</p>
   <label id="step-field"><span class="lbl-mono">Pas de volume</span><select class="select" id="step">
     <option value="2">2 %</option><option value="5">5 %</option><option value="10">10 %</option>
   </select></label>
   <label class="ligne" id="master-field"><input type="checkbox" id="master" class="sw"> Afficher le volume général dans le mixeur</label>
   <div class="lbl-mono">Icônes de navigation</div>
-  <div class="audio-icon"><img id="backIcon-preview" alt="" hidden><span id="backIcon-empty" aria-hidden="true">↩</span>
-    <label class="btn sm">Retour<input type="file" id="backIcon" accept="image/png,image/jpeg,image/webp" hidden></label>
-    <button class="btn sm gh" type="button" data-reset="backIcon" aria-label="Rétablir Retour">×</button></div>
-  <div class="audio-icon"><img id="previousIcon-preview" alt="" hidden><span id="previousIcon-empty" aria-hidden="true">‹</span>
-    <label class="btn sm">Précédente<input type="file" id="previousIcon" accept="image/png,image/jpeg,image/webp" hidden></label>
-    <button class="btn sm gh" type="button" data-reset="previousIcon" aria-label="Rétablir Précédente">×</button></div>
-  <div class="audio-icon"><img id="nextIcon-preview" alt="" hidden><span id="nextIcon-empty" aria-hidden="true">›</span>
-    <label class="btn sm">Suivante<input type="file" id="nextIcon" accept="image/png,image/jpeg,image/webp" hidden></label>
-    <button class="btn sm gh" type="button" data-reset="nextIcon" aria-label="Rétablir Suivante">×</button></div>
-  <p class="muted" id="image-error" role="status" hidden>Choisis une image PNG, JPEG ou WebP de 3 Mo maximum.</p>
+  <div id="nav-rows"></div>
+  <div class="atelier" id="atelier" hidden>
+    <div class="ligne"><input class="input" id="search" type="search" placeholder="Chercher une icône" autocomplete="off">
+      <button class="btn sm gh" type="button" id="atelier-close" aria-label="Fermer">×</button></div>
+    <div class="atelier-grid" id="grid"></div>
+    <p class="muted petit" id="atelier-empty" hidden>Aucune icône dans l’atelier. Crée-les dans MultiOutils → Icônes.</p>
+  </div>
 </main>
 <script>
+const BASE = 'http://127.0.0.1:41320';
 const el = (id) => document.getElementById(id);
-const iconFields = ['backIcon', 'previousIcon', 'nextIcon'];
-let socket, context, settings = {}, banks = [];
+const NAVS = [['back', 'Retour', '↩'], ['previous', 'Précédente', '‹'], ['next', 'Suivante', '›']];
+let socket, context, settings = {}, banks = [], kind = 'mix';
 let requestedBanks = false;
+let library = null, choosing = null;
+const renders = new Map();
+
+function mode() { return kind === 'profile' ? (settings.mode === 'soundboards' ? 'soundboards' : 'mix') : kind; }
+
+/** Image d'une icône de l'atelier (dessinée par MultiOutils, gardée en cache). */
+function render(id) {
+  if (!renders.has(id)) {
+    renders.set(id, fetch(BASE + '/icons/render?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(4000) })
+      .then((response) => response.ok ? response.json() : null).then((data) => data?.image ?? '')
+      .catch(() => { renders.delete(id); return ''; }));
+  }
+  return renders.get(id);
+}
+
+function navRows() {
+  el('nav-rows').replaceChildren(...NAVS.map(([nav, label, glyph]) => {
+    const row = document.createElement('div');
+    row.className = 'nav-row';
+    const preview = document.createElement('span');
+    preview.className = 'nav-prev';
+    const design = settings[nav + 'Design'], image = settings[nav + 'Icon'];
+    if (design || image) {
+      const img = document.createElement('img');
+      img.alt = '';
+      if (design) void render(design).then((src) => { if (src) img.src = src; else preview.textContent = glyph; });
+      else img.src = image;
+      preview.append(img);
+    } else preview.textContent = glyph;
+    const name = document.createElement('span');
+    name.textContent = label;
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'btn sm' + (choosing === nav ? ' pri' : '');
+    pick.textContent = 'Choisir';
+    pick.onclick = () => openAtelier(nav);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'btn sm gh';
+    reset.textContent = '×';
+    reset.setAttribute('aria-label', 'Rétablir ' + label);
+    reset.disabled = !design && !image;
+    reset.onclick = () => save({ [nav + 'Design']: '', [nav + 'Icon']: '' });
+    row.append(preview, name, pick, reset);
+    return row;
+  }));
+}
+
+async function openAtelier(nav) {
+  choosing = choosing === nav ? null : nav;
+  el('atelier').hidden = !choosing;
+  navRows();
+  if (!choosing) return;
+  if (!library) {
+    try {
+      const response = await fetch(BASE + '/icons/library', { signal: AbortSignal.timeout(2500) });
+      if (!response.ok) throw Error('offline');
+      library = await response.json();
+      el('offline').hidden = true;
+    } catch {
+      el('offline').hidden = false;
+      el('atelier').hidden = true;
+      choosing = null;
+      navRows();
+      return;
+    }
+  }
+  el('search').value = '';
+  grid();
+  el('search').focus();
+}
+
+function grid() {
+  const query = el('search').value.trim().toLowerCase();
+  const designs = (library?.designs ?? []).filter((item) => !query || item.name.toLowerCase().includes(query));
+  el('atelier-empty').hidden = Boolean(library?.designs?.length);
+  const current = choosing ? settings[choosing + 'Design'] : '';
+  el('grid').replaceChildren(...designs.slice(0, 120).map((item) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = item.name;
+    if (item.id === current) button.className = 'on';
+    const img = document.createElement('img');
+    img.alt = '';
+    void render(item.id).then((src) => { if (src) img.src = src; });
+    const name = document.createElement('span');
+    name.textContent = item.name;
+    button.append(img, name);
+    button.onclick = () => {
+      const nav = choosing;
+      choosing = null;
+      el('atelier').hidden = true;
+      save({ [nav + 'Design']: item.id, [nav + 'Icon']: '' });
+    };
+    return button;
+  }));
+}
 
 function apply() {
-  el('mode').value = settings.mode ?? 'mix';
+  const current = mode();
+  el('mode-field').hidden = kind !== 'profile';
+  el('mode').value = current;
   el('master').checked = settings.masterColumn === true;
   el('step').value = settings.step ?? 5;
-  el('bank-field').hidden = el('mode').value !== 'soundboards';
-  el('offline').hidden = true;
-  el('master-field').hidden = el('mode').value !== 'mix';
-  el('step-field').hidden = el('mode').value === 'soundboards';
+  el('bank-field').hidden = current !== 'soundboards';
+  el('master-field').hidden = current !== 'mix';
+  el('step-field').hidden = current !== 'mix';
   const items = [new Option('Liste des banques', ''), ...banks.map((item) => new Option(item.name, item.id))];
   if (settings.bank && !banks.some((item) => item.id === settings.bank)) items.push(new Option('Banque enregistrée', settings.bank));
   el('bank').replaceChildren(...items);
   el('bank').value = settings.bank ?? '';
-  for (const id of iconFields) {
-    const preview = el(id + '-preview');
-    preview.hidden = !settings[id];
-    el(id + '-empty').hidden = Boolean(settings[id]);
-    if (settings[id]) preview.src = settings[id];
-    else preview.removeAttribute('src');
-  }
+  navRows();
 }
 
 function save(patch) {
@@ -74,12 +171,13 @@ async function loadBanks() {
   if (requestedBanks) return;
   requestedBanks = true;
   try {
-    const response = await fetch('http://127.0.0.1:41320/audio/banks', { signal: AbortSignal.timeout(2500) });
+    const response = await fetch(BASE + '/audio/banks', { signal: AbortSignal.timeout(2500) });
     if (!response.ok) throw Error('offline');
     banks = await response.json();
+    el('offline').hidden = true;
     apply();
   } catch {
-    el('offline').hidden = el('mode').value !== 'soundboards';
+    el('offline').hidden = false;
   } finally {
     requestedBanks = false;
   }
@@ -92,35 +190,14 @@ el('mode').onchange = () => {
 el('bank').onchange = () => save({ bank: el('bank').value });
 el('step').onchange = () => save({ step: Number(el('step').value) });
 el('master').onchange = () => save({ masterColumn: el('master').checked });
-
-for (const id of iconFields) {
-  el(id).onchange = async () => {
-    const file = el(id).files[0];
-    el(id).value = '';
-    if (!file) return;
-    try {
-      if (file.size > 3000000 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw Error('image');
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 144;
-      const scale = 144 / Math.max(bitmap.width, bitmap.height);
-      const x = bitmap.width * scale, y = bitmap.height * scale;
-      canvas.getContext('2d').drawImage(bitmap, (144 - x) / 2, (144 - y) / 2, x, y);
-      bitmap.close();
-      save({ [id]: canvas.toDataURL('image/png') });
-      el('image-error').hidden = true;
-    } catch {
-      el('image-error').hidden = false;
-    }
-  };
-}
-for (const button of document.querySelectorAll('[data-reset]')) {
-  button.onclick = () => save({ [button.dataset.reset]: '' });
-}
+el('search').oninput = () => grid();
+el('atelier-close').onclick = () => openAtelier(choosing);
 
 window.connectElgatoStreamDeckSocket = (port, id, event, _info, actionInfo) => {
   context = id;
-  settings = JSON.parse(actionInfo).payload.settings ?? {};
+  const info = JSON.parse(actionInfo);
+  settings = info.payload.settings ?? {};
+  kind = info.action.endsWith('.audio-soundboards') ? 'soundboards' : info.action.endsWith('.audio-mixer') ? 'mix' : 'profile';
   socket = new WebSocket('ws://127.0.0.1:' + port);
   socket.onopen = () => socket.send(JSON.stringify({ event, uuid: id }));
   socket.onmessage = (message) => {
@@ -130,8 +207,8 @@ window.connectElgatoStreamDeckSocket = (port, id, event, _info, actionInfo) => {
     apply();
   };
   apply();
-  if (settings.mode === 'soundboards') void loadBanks();
-  void fetch('http://127.0.0.1:41320/theme', { signal: AbortSignal.timeout(2500) })
+  if (mode() === 'soundboards') void loadBanks();
+  void fetch(BASE + '/theme', { signal: AbortSignal.timeout(2500) })
     .then((response) => response.json())
     .then((theme) => {
       if (theme.theme === 'dark' || theme.theme === 'light') document.documentElement.dataset.theme = theme.theme;

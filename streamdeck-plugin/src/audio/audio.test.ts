@@ -31,12 +31,27 @@ describe('Son sur un Stream Deck de 15 touches', () => {
     page.number = 1;
     expect(audioSlots(state, page)[1].title).toBe('App 5');
     expect(audioSlots(state, page)[10].nav).toBe('previous');
+    // une appli silencieuse reste à sa place
     state.tracks[4].active = false;
-    state.tracks[4].muted = true;
     expect(audioSlots(state, page)[1].title).toBe('App 5');
-    state.tracks[4].muted = false;
+    // une appli qui ne joue que dans un micro virtuel n'est pas au mixeur
+    state.tracks[4].heard = false;
     expect(audioSlots(state, page)[1].title).toBe('App 1');
     expect(page.number).toBe(0);
+  });
+
+  it('lists every heard app, pinned first, then by name, Windows sounds last', () => {
+    const state = snapshot();
+    state.tracks = [
+      { ...track(1), id: 'system', name: 'Windows', active: false },
+      { ...track(2), name: 'Spotify', active: false },
+      { ...track(3), name: 'Voicemod', heard: false },
+      { ...track(4), name: 'discord', pinned: true },
+      { ...track(5), name: 'Chrome' }
+    ];
+    const slots = audioSlots(state, { mode: 'mix', number: 0, step: 5 });
+    expect([1, 2, 3, 4].map((i) => slots[i].title)).toEqual(['discord', 'Chrome', 'Spotify', 'Windows']);
+    expect(slots[5].nav).toBeUndefined();
   });
 
   it('preserves the bank order and reserves the last key for Stop on each page', () => {
@@ -75,6 +90,19 @@ describe('Son sur un Stream Deck de 15 touches', () => {
     expect(slots[1].command).toEqual({ action: 'route', target: 'visible', route: 0 });
     state.canRoute = false;
     expect(audioSlots(state, page)[1].command).toEqual({ action: 'windows-mixer' });
+  });
+
+  it('draws a navigation icon from the workshop on the whole key', () => {
+    const decode = (data: string): string => decodeURIComponent(data.split(',')[1]);
+    const key = decode(renderAudioSlot({ title: 'Retour', nav: 'back' }, AUDIO_DARK, undefined, '<circle r="9"/>'));
+    expect(key).toContain('<circle r="9"/>');
+    expect(key).not.toContain('Retour');
+    expect(decode(renderAudioSlot({ title: 'Retour', nav: 'back' }, AUDIO_DARK))).toContain('↩');
+  });
+
+  it('offers one Stream Deck action per sound page', () => {
+    const visible = manifest.Actions.filter((a) => a.UUID.includes('.audio-') && !('VisibleInActionsList' in a && a.VisibleInActionsList === false));
+    expect(visible.map((a) => a.Name)).toEqual(['Son : mixeur', 'Son : soundboards', 'Son : volume général']);
   });
 
   it('draws the percentage on the upper key and escapes names', () => {

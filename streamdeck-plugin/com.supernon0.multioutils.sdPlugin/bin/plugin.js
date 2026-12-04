@@ -10926,6 +10926,19 @@ function registerPcActions() {
     }
 }
 
+/**
+ * Pistes du mixeur Stream Deck : toutes les applications ouvertes qu'on entend,
+ * même silencieuses (les sons de Windows en dernier). Les épinglées
+ * d'abord, puis par nom, pour que chaque appli garde sa place sur les touches.
+ */
+function deckTracks(tracks) {
+    return tracks
+        .filter((track) => track.heard !== false)
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned)
+        || Number(a.id === 'system') - Number(b.id === 'system')
+        || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+}
+
 const AUDIO_PROFILE = 'profiles/multioutils-son';
 const AUDIO_KEY = 'com.supernon0.multioutils.audio-panel';
 const CONTENT = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13];
@@ -11008,16 +11021,6 @@ function audioSlots(state, page) {
         return slots;
     }
     const master = state.outputs.find((item) => item.id === state.master);
-    if (page.mode === 'microphone') {
-        const mic = state.inputs.find((item) => item.id === state.microphone);
-        if (mic)
-            column(slots, 1, mic, 'mic', mic.muted ? 'Micro coupé' : 'Micro', page.step);
-        else
-            slots[1] = { title: 'Micro indisponible' };
-        if (master)
-            column(slots, 2, master, 'master', master.muted ? 'PC muet' : 'Audio PC', page.step);
-        return slots;
-    }
     if (state.status !== 'ready') {
         slots[2] = { title: 'Son indisponible', icon: '!' };
         return slots;
@@ -11025,7 +11028,8 @@ function audioSlots(state, page) {
     let col = 1;
     if (master && page.masterColumn)
         column(slots, col++, master, 'master', 'Volume général', page.step);
-    const tracks = state.tracks.filter((item) => item.active || item.muted || item.pinned);
+    // Toutes les applis ouvertes qu'on entend, même silencieuses, à place fixe.
+    const tracks = deckTracks(state.tracks);
     const capacity = 5 - col;
     const from = paginate(slots, page, tracks.length, capacity);
     tracks.slice(from, from + capacity).forEach((track) => column(slots, col++, track, track.id, track.name, page.step));
@@ -11078,6 +11082,11 @@ function designMarkup(dataUrl) {
     return scale === 1 ? body : '<g transform="scale(' + scale + ')">' + body + '</g>';
 }
 function renderAudioSlot(slot, look, custom, design) {
+    if (slot.nav && design) {
+        // icône de navigation choisie dans l'atelier : elle occupe toute la touche
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144">' + design + '</svg>';
+        return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(svg);
+    }
     if (slot.nav && validImage(custom))
         return custom;
     const foreground = look.theme === 'dark' ? '#f0ede6' : '#1b1d22';
@@ -11155,15 +11164,17 @@ function designFor(id) {
     }
     return null;
 }
-function newPage(settings = {}) {
+const text = (value) => typeof value === 'string' && value ? value : undefined;
+function newPage(settings = {}, forced) {
     const { mode, bank, step, masterColumn } = settings;
+    const icon = (nav) => ({ design: text(settings[nav + 'Design']), image: text(settings[nav + 'Icon']) });
     return {
-        mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
+        mode: forced ?? (mode === 'soundboards' ? mode : 'mix'),
         bank: typeof bank === 'string' ? bank : undefined,
         step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
         masterColumn: masterColumn === true,
         number: 0,
-        icons: { back: settings.backIcon, next: settings.nextIcon, previous: settings.previousIcon }
+        icons: { back: icon('back'), next: icon('next'), previous: icon('previous') }
     };
 }
 function pageFor(device) {
@@ -11200,7 +11211,8 @@ function draw() {
         if (!available.has(key.device))
             available.set(key.device, audioSlots(snapshot, page));
         const slot = available.get(key.device)[key.slot];
-        const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined, designFor(slot.design));
+        const custom = slot.nav ? page.icons[slot.nav] : undefined;
+        const image = renderAudioSlot(slot, look, custom?.image, designFor(custom?.design ?? slot.design));
         if (image === key.last)
             continue;
         key.last = image;
@@ -11286,11 +11298,18 @@ function send(command, key) {
     mutations = result.then(() => undefined);
     return result;
 }
+/** Touche qui ouvre le profil Son : « Son : mixeur », « Son : soundboards » (ou l'ancienne touche à choix). */
 class AudioProfileOpener extends SingletonAction {
-    manifestId = 'com.supernon0.multioutils.audio-profile';
+    mode;
+    manifestId;
+    constructor(id, mode) {
+        super();
+        this.mode = mode;
+        this.manifestId = 'com.supernon0.multioutils.' + id;
+    }
     async onKeyDown(event) {
         const device = event.action.device.id;
-        pages.set(device, newPage(event.payload.settings));
+        pages.set(device, newPage(event.payload.settings, this.mode));
         try {
             await streamDeck.profiles.switchToProfile(device, AUDIO_PROFILE);
         }
@@ -11417,7 +11436,9 @@ class AudioPanelKey extends SingletonAction {
     }
 }
 function registerAudioActions() {
-    streamDeck.actions.registerAction(new AudioProfileOpener());
+    streamDeck.actions.registerAction(new AudioProfileOpener('audio-mixer', 'mix'));
+    streamDeck.actions.registerAction(new AudioProfileOpener('audio-soundboards', 'soundboards'));
+    streamDeck.actions.registerAction(new AudioProfileOpener('audio-profile'));
     streamDeck.actions.registerAction(new AudioMasterKey());
     streamDeck.actions.registerAction(new AudioPanelKey());
     setInterval(() => void refreshTheme(), 5000);

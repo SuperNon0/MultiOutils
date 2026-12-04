@@ -49,6 +49,11 @@ export function designMarkup(dataUrl: unknown): string | null {
 }
 
 export function renderAudioSlot(slot: Slot, look: AudioLook, custom?: string, design?: string | null): string {
+  if (slot.nav && design) {
+    // icône de navigation choisie dans l'atelier : elle occupe toute la touche
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144">' + design + '</svg>';
+    return 'data:image/svg+xml;charset=utf8,' + encodeURIComponent(svg);
+  }
   if (slot.nav && validImage(custom)) return custom;
   const foreground = look.theme === 'dark' ? '#f0ede6' : '#1b1d22';
   const accent = slot.muted ? (look.theme === 'dark' ? '#ff9882' : '#bf3f2c') : look.accent;

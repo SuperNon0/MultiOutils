@@ -20,6 +20,12 @@ export interface AudioTrack {
   assigned: string | null;
   /** Une sortie est choisie mais Windows ne l'utilise pas encore (l'appli doit souvent relancer sa lecture). */
   pending: boolean;
+  /**
+   * L'appli joue sur une sortie qu'on écoute (sortie Windows par défaut, Sortie 1/2
+   * ou sortie choisie), et pas seulement dans un micro virtuel (Voicemod, VB-Cable…).
+   * Absent (ancienne version de l'app) : considéré comme vrai.
+   */
+  heard?: boolean;
   icon?: string;
 }
 
@@ -114,6 +120,19 @@ export type AudioCommand = AudioControl
   | { action: 'clip-edit'; target: string; name?: string; value?: number; icon?: string; design?: string | null }
   | { action: 'clip-move'; target: string; before: string | null }
   | { action: 'clip-remove'; target: string };
+
+/**
+ * Pistes du mixeur Stream Deck : toutes les applications ouvertes qu'on entend,
+ * même silencieuses (les sons de Windows en dernier). Les épinglées
+ * d'abord, puis par nom, pour que chaque appli garde sa place sur les touches.
+ */
+export function deckTracks(tracks: AudioTrack[]): AudioTrack[] {
+  return tracks
+    .filter((track) => track.heard !== false)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned)
+      || Number(a.id === 'system') - Number(b.id === 'system')
+      || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+}
 
 export function audioVolume(value: number): number {
   return Math.round(Math.min(100, Math.max(0, value)));

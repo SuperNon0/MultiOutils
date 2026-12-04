@@ -1,9 +1,9 @@
-import type { AudioClip, AudioControl, AudioDevice, AudioSnapshot, AudioTrack } from '../../../packages/shared/src/audio';
+import { deckTracks, type AudioClip, type AudioControl, type AudioDevice, type AudioSnapshot, type AudioTrack } from '../../../packages/shared/src/audio';
 
 export const AUDIO_PROFILE = 'profiles/multioutils-son';
 export const AUDIO_KEY = 'com.supernon0.multioutils.audio-panel';
 
-export type Mode = 'mix' | 'microphone' | 'soundboards';
+export type Mode = 'mix' | 'soundboards';
 export type Navigation = 'back' | 'previous' | 'next';
 
 export interface Page {
@@ -120,21 +120,14 @@ export function audioSlots(state: AudioSnapshot | null, page: Page): Slot[] {
   }
 
   const master = state.outputs.find((item) => item.id === state.master);
-  if (page.mode === 'microphone') {
-    const mic = state.inputs.find((item) => item.id === state.microphone);
-    if (mic) column(slots, 1, mic, 'mic', mic.muted ? 'Micro coupé' : 'Micro', page.step);
-    else slots[1] = { title: 'Micro indisponible' };
-    if (master) column(slots, 2, master, 'master', master.muted ? 'PC muet' : 'Audio PC', page.step);
-    return slots;
-  }
-
   if (state.status !== 'ready') {
     slots[2] = { title: 'Son indisponible', icon: '!' };
     return slots;
   }
   let col = 1;
   if (master && page.masterColumn) column(slots, col++, master, 'master', 'Volume général', page.step);
-  const tracks = state.tracks.filter((item) => item.active || item.muted || item.pinned);
+  // Toutes les applis ouvertes qu'on entend, même silencieuses, à place fixe.
+  const tracks = deckTracks(state.tracks);
   const capacity = 5 - col;
   const from = paginate(slots, page, tracks.length, capacity);
   tracks.slice(from, from + capacity).forEach((track) => column(slots, col++, track, track.id, track.name, page.step));
