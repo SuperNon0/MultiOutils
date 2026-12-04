@@ -1,32 +1,27 @@
 import { Router } from 'express';
 import fs from 'node:fs';
 import { createToken, listTokens, revokeToken } from '../auth';
-import {
-  allowLocalLogin,
-  gateway,
-  getCfConfig,
-  isLocalPasswordSet,
-  setAllowLocalLogin,
-  setCfConfig,
-  setLocalPassword,
-  verifyLocalPassword
-} from '../security';
-import { describeCfAttempt, type CfAttempt } from '../cloudflareAccess';
 import { getDb } from '../db';
-import { uploadsDir } from '../env';
-import { dateFr, e, ic, layout } from '../html';
+import { env, uploadsDir } from '../env';
+import { dateFr, e, ic, layout, LIEN_DECONNEXION, LIEN_MON_COMPTE } from '../html';
+import { infoMigration } from '../migrations';
+import {
+  adresseSite,
+  anciennesAdresses,
+  confianceProxy,
+  setAdresseSite,
+  setAnciennesAdresses,
+  setConfianceProxy
+} from '../reglages';
 import { checkForUpdate, startUpdate, updateState } from '../update';
 import { getMaxUploadMb, setMaxUploadMb, UPLOAD_CEILING_MB } from '../uploads';
 import { VERSION } from '../version';
 
-/** Réglages / administration : apparence, accès, jetons d'API, mise à jour (docs/00 §7.2). */
+/** Réglages / administration : apparence, écran d'accueil, connexion, jetons d'API, site, mise à jour (docs/00 §7.2). */
 export const adminRouter = Router();
 
-// Ce routeur est monté à la racine (app.use(adminRouter)), donc on limite
-// explicitement l'exigence de session aux chemins /admin. Sans ce préfixe,
-// requireSession s'appliquait à TOUTES les routes (dont /setup et /login) et
-// provoquait une boucle de redirection au premier lancement (ERR_TOO_MANY_REDIRECTS).
-adminRouter.use('/admin', gateway);
+// Aucune vérification ici : la passerelle Authentik est devant /admin comme
+// devant toutes les pages. Qui peut entrer se règle dans le hub et Authentik.
 
 function storageStats(): { count: number; sizeMb: number } {
   const count = (
@@ -48,8 +43,7 @@ function storageStats(): { count: number; sizeMb: number } {
 }
 
 /** Panneaux des réglages (l'ancre #… de l'adresse ouvre le bon). */
-type Panneau = 'apparence' | 'acces' | 'motdepasse' | 'jetons' | 'envois' | 'maj' | 'sensible';
-const PANNEAUX: Panneau[] = ['apparence', 'acces', 'motdepasse', 'jetons', 'envois', 'maj', 'sensible'];
+type Panneau = 'apparence' | 'installer' | 'compte' | 'jetons' | 'envois' | 'site' | 'maj';
 
 /** Message dans un panneau : réussite, erreur ou information. */
 function avis(ton: 'ok' | 'err' | 'info', texte: string): string {
@@ -57,71 +51,40 @@ function avis(ton: 'ok' | 'err' | 'info', texte: string): string {
   return `<p class="avis ${ton}" role="${ton === 'err' ? 'alert' : 'status'}">${ic(icone, 's18')}<span>${texte}</span></p>`;
 }
 
+/** Une question / réponse repliable (composant « faq » du design encre). */
+function question(titre: string, reponse: string): string {
+  return `<details><summary>${ic('help')}${titre}${ic('chev', 's18 chev')}</summary><div class="rep">${reponse}</div></details>`;
+}
+
 function adminPage(opts: {
   newToken?: { name: string; token: string };
   updateBlock?: string;
   uploadSaved?: boolean;
-  cf?: { team: string; aud: string; verify: boolean; allowLocal: boolean };
-  cfSaved?: boolean;
-  test?: CfAttempt;
-  pwMessage?: { ok: boolean; text: string };
+  siteMessage?: { ok: boolean; text: string };
   panneau?: Panneau;
 }): string {
   const tokens = listTokens();
   const stats = storageStats();
-  const stored = getCfConfig();
-  const storedAllow = allowLocalLogin();
-  const cf = opts.cf ?? {
-    team: stored.team,
-    aud: stored.aud,
-    verify: stored.verify,
-    allowLocal: storedAllow
-  };
+  const migration = infoMigration();
 
   // Panneau ouvert d'office (après un envoi de formulaire).
   const ouvert: Panneau | undefined =
     opts.panneau ??
-    (opts.newToken
-      ? 'jetons'
-      : opts.uploadSaved
-        ? 'envois'
-        : opts.cfSaved || opts.test
-          ? 'acces'
-          : opts.pwMessage
-            ? 'motdepasse'
-            : opts.updateBlock
-              ? 'maj'
-              : undefined);
+    (opts.newToken ? 'jetons' : opts.uploadSaved ? 'envois' : opts.updateBlock ? 'maj' : undefined);
   const montre: Panneau = ouvert ?? 'apparence';
   const panneau = (id: Panneau, icone: string, titre: string, intro: string, corps: string): string =>
     `<section class="carte reg-panneau" id="p-${id}" data-panneau="${id}"${id === montre ? '' : ' hidden'}>
-      <h2>${ic(icone, id === 'sensible' ? 's22 dan' : 's22 acc')}${titre}</h2>
+      <h2>${ic(icone, 's22 acc')}${titre}</h2>
       <p class="intro">${intro}</p>
       ${corps}
     </section>`;
 
-  const li = (id: Panneau, icone: string, titre: string, sous: string, extra = ''): string =>
-    `<a class="li${id === montre ? ' on' : ''}${extra}" href="#${id}" data-reg="${id}"><span class="li-ic${
+  const li = (id: Panneau, icone: string, titre: string, sous: string): string =>
+    `<a class="li${id === montre ? ' on' : ''}" href="#${id}" data-reg="${id}"><span class="li-ic${
       id === 'apparence' ? ' acc' : ''
     }">${ic(icone)}</span><span class="tx">${titre}<small>${sous}</small></span>${ic('chev', 's18 muted')}</a>`;
 
   const actifs = tokens.filter((t) => !t.revoked).length;
-
-  // ── Résultat du test Cloudflare ──
-  const testBlock = ((): string => {
-    if (!opts.test) return `<p class="muted petit">Clique sur « Tester » pour vérifier la connexion.</p>`;
-    const t = opts.test;
-    const oui = (txt: string): string => `<span class="badge ok">${txt}</span>`;
-    const non = (txt: string): string => `<span class="badge non">${txt}</span>`;
-    const jeton = t.tokenPresent ? oui('Oui') : non('Non');
-    const jwt = !t.verify ? non('Désactivée') : t.ok ? oui('Réussie') : non('Échec');
-    return `<div class="reg-l"><div class="tx"><b>Jeton Cloudflare reçu</b></div>${jeton}</div>
-      <div class="reg-l"><div class="tx"><b>En-tête e-mail</b><span>${t.headerEmail ? e(t.headerEmail) : 'Aucun'}</span></div></div>
-      <div class="reg-l"><div class="tx"><b>Équipe / AUD</b><span class="mono">${e(cf.team) || '—'} / ${e(cf.aud) || '—'}</span></div></div>
-      <div class="reg-l"><div class="tx"><b>Vérification JWT</b></div>${jwt}</div>
-      <div class="reg-l"><div class="tx"><b>E-mail du jeton</b><span>${t.email ? e(t.email) : 'Aucun'}</span></div></div>
-      ${!t.ok ? avis('err', e(t.detail)) : ''}`;
-  })();
 
   // ── Jetons ──
   const tokenRows = tokens
@@ -143,7 +106,7 @@ function adminPage(opts: {
     )
     .join('');
 
-  const hiddenAllow = storedAllow ? '<input type="hidden" name="allowlocal" value="1">' : '';
+  const hoteSite = new URL(adresseSite()).host;
 
   const panneaux = [
     panneau(
@@ -169,51 +132,59 @@ function adminPage(opts: {
       </div>`
     ),
     panneau(
-      'acces',
-      'shield',
-      'Accès Cloudflare',
-      "L'entrée normale du site passe par Cloudflare Access. Ces valeurs se modifient sans redémarrer.",
-      `${opts.cfSaved ? avis('ok', 'Configuration enregistrée.') : ''}
-      <form method="post" class="form" data-occupe>
-        <label><span class="lbl">Équipe (nom seul, ex. super-nono)</span>
-          <input class="input" type="text" name="team" value="${e(cf.team)}" placeholder="super-nono" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-        <label><span class="lbl">AUD (Application Audience Tag)</span>
-          <input class="input" type="text" name="aud" value="${e(cf.aud)}" placeholder="Tag AUD de l'application Access" autocomplete="off" spellcheck="false"></label>
-        <label class="reg-l"><span class="tx"><b>Vérifier le JWT Cloudflare <button type="button" class="q" aria-label="Explication" data-t="Vérification JWT" data-d="Le site contrôle la signature du badge envoyé par Cloudflare. Recommandé en production.">?</button></b><span>Recommandé en production</span></span>
-          <input type="checkbox" class="sw" name="verify" value="1" ${cf.verify ? 'checked' : ''}></label>
-        ${hiddenAllow}
-        <div class="ligne">
-          <button class="btn" type="submit" formaction="/admin/cloudflare/test">${ic('zap', 's18')}Tester</button>
-          <button class="btn pri" type="submit" formaction="/admin/cloudflare">${ic('check', 's18')}Enregistrer</button>
-        </div>
-      </form>
-      <div class="reg-sec">
-        <div class="lbl-mono">Résultat du test</div>
-        ${testBlock}
-        <p class="muted petit aide-test">« Non » = aucun badge reçu (tu n'es pas derrière Cloudflare). Erreur « audience » → l'AUD ne correspond pas à l'app Access. Erreur « …cloudflareaccess.com… » → mets le <b>nom seul</b> dans Équipe.</p>
+      'installer',
+      'download',
+      "Ajouter à l'écran d'accueil",
+      "MultiOutils s'installe comme une appli, sans store : sur le téléphone et sur l'ordinateur. Il s'ouvre alors dans sa propre fenêtre, avec son icône.",
+      `<div class="reg-sec">
+        <div class="lbl-mono">Installer</div>
+        <p class="muted petit" id="pwa-etat">Suis les étapes de ton appareil ci-dessous.</p>
+        <div class="ligne"><button type="button" class="btn pri" id="installer-pwa" hidden>${ic('download', 's18')}Installer</button></div>
+      </div>
+      <div class="faq reg-sec">
+        ${question(
+          'Sur iPhone ou iPad (Safari)',
+          `<ol>
+            <li>Ouvre <b>${e(hoteSite)}</b> dans <b>Safari</b> (pas dans une autre appli).</li>
+            <li>Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</li>
+            <li>Fais défiler et touche <b>Sur l'écran d'accueil</b>.</li>
+            <li>Touche <b>Ajouter</b> : l'icône MultiOutils apparaît sur l'écran d'accueil.</li>
+          </ol>`
+        )}
+        ${question(
+          'Sur Android (Chrome)',
+          `<ol>
+            <li>Touche le bouton <b>Installer</b> ci-dessus s'il est affiché.</li>
+            <li>Sinon : touche le menu <b>⋮</b> en haut à droite, puis <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li>
+            <li>Confirme avec <b>Installer</b>.</li>
+          </ol>`
+        )}
+        ${question(
+          "Sur l'ordinateur (Chrome ou Edge)",
+          `<ol>
+            <li>Clique <b>Installer</b> ci-dessus s'il est affiché.</li>
+            <li>Sinon : clique l'<b>icône d'installation</b> au bout de la barre d'adresse (un écran avec une flèche).</li>
+            <li>Ou par le menu : <b>⋮</b> → <b>Caster, enregistrer et partager</b> → <b>Installer la page en tant qu'application</b> (Chrome), ou <b>…</b> → <b>Applications</b> → <b>Installer ce site en tant qu'application</b> (Edge).</li>
+          </ol>`
+        )}
       </div>`
     ),
     panneau(
-      'motdepasse',
-      'lock',
-      'Mot de passe de secours',
-      `Sert uniquement si Cloudflare est indisponible. ${
-        isLocalPasswordSet() ? 'Un mot de passe est défini.' : "Aucun mot de passe défini pour l'instant."
-      }`,
-      `<p class="bandeau-c">${ic('alert', 's18')}<span>En cas d'oubli, utilise le script <code>deploy/reset_admin.sh</code> sur le serveur.</span></p>
-      ${opts.pwMessage ? avis(opts.pwMessage.ok ? 'ok' : 'err', e(opts.pwMessage.text)) : ''}
-      <form method="post" action="/admin/password" class="form reg-sec" data-occupe>
-        ${isLocalPasswordSet() ? `<label><span class="lbl">Mot de passe actuel</span><input class="input" type="password" name="current" autocomplete="current-password"></label>` : ''}
-        <label><span class="lbl">Nouveau mot de passe</span><input class="input" type="password" name="password" autocomplete="new-password" minlength="8"></label>
-        <label><span class="lbl">Confirmer</span><input class="input" type="password" name="confirm" autocomplete="new-password" minlength="8"></label>
-        <div><button class="btn pri" type="submit">${ic('key', 's18')}Changer le mot de passe</button></div>
-      </form>`
+      'compte',
+      'user',
+      'Connexion',
+      "La connexion se fait par la passerelle super-nono.cc, avant d'arriver sur MultiOutils. Qui peut entrer se règle dans le hub de la passerelle, pas ici.",
+      `<div class="ligne reg-sec">
+        <a class="btn" href="${LIEN_MON_COMPTE}" rel="noopener">${ic('user', 's18')}Mon compte</a>
+        <a class="btn dn" href="${LIEN_DECONNEXION}">${ic('logout', 's18')}Se déconnecter</a>
+      </div>
+      <p class="muted petit">« Mon compte » : ton compte de la passerelle (connexion Google, sécurité). « Se déconnecter » ferme la session sur tous les sites super-nono.cc.</p>`
     ),
     panneau(
       'jetons',
       'key',
       "Jetons d'API",
-      "Un jeton permet à une app MultiOutils d'envoyer des captures (Paramètres → Serveur distant). Il n'est affiché qu'une seule fois.",
+      "Un jeton permet au logiciel PC et aux Raccourcis iPhone d'envoyer des captures et des clips (Paramètres → Serveur distant). Il n'est affiché qu'une seule fois.",
       `${
         opts.newToken
           ? `<div class="jeton-neuf">
@@ -245,10 +216,34 @@ function adminPage(opts: {
       </form>`
     ),
     panneau(
+      'site',
+      'cloud',
+      'Adresse du site',
+      "Ces réglages s'appliquent tout de suite, sans redémarrage. Un réglage enregistré ici passe avant le fichier .env.",
+      `${opts.siteMessage ? avis(opts.siteMessage.ok ? 'ok' : 'err', e(opts.siteMessage.text)) : ''}
+      <form method="post" action="/admin/site" class="form" data-occupe>
+        <label><span class="lbl">Adresse du site</span>
+          <input class="input" type="text" name="siteUrl" value="${e(adresseSite())}" placeholder="https://multioutils.super-nono.cc" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+        <label><span class="lbl">Anciennes adresses (une par ligne)</span>
+          <textarea class="input" name="anciennes" rows="3" placeholder="ancienne.exemple.fr" autocapitalize="off" spellcheck="false">${e(anciennesAdresses().join('\n'))}</textarea></label>
+        <p class="muted petit">Une page ouverte par une ancienne adresse est renvoyée vers l'adresse du site, au même endroit. Pas /api : le logiciel PC et les Raccourcis iPhone doivent recevoir la nouvelle adresse.</p>
+        <label class="reg-l"><span class="tx"><b>Derrière la passerelle <button type="button" class="q" aria-label="Explication" data-t="Derrière la passerelle" data-d="Le site croit les en-têtes X-Forwarded envoyés par la passerelle (adresse d'origine, https). À laisser activé.">?</button></b><span>À laisser activé</span></span>
+          <input type="checkbox" class="sw" name="proxy" value="1" ${confianceProxy() ? 'checked' : ''}></label>
+        <div><button class="btn pri" type="submit">${ic('check', 's18')}Enregistrer</button></div>
+      </form>
+      <div class="reg-sec">
+        <div class="lbl-mono">Restent dans le fichier .env</div>
+        <div class="reg-l"><div class="tx"><b>Port</b><span class="mono">PORT = ${e(env.port)}</span></div></div>
+        <div class="reg-l"><div class="tx"><b>Adresse d'écoute</b><span class="mono">HOST = ${e(env.host)}</span></div></div>
+        <div class="reg-l"><div class="tx"><b>Dossier des données</b><span class="mono">DATA_DIR = ${e(env.dataDir)}</span></div></div>
+        <p class="muted petit">Ces trois valeurs servent au démarrage du service : elles se changent dans /opt/multioutils/server/.env, puis <code>systemctl restart multioutils</code>. Aucune mise à jour ne touche à ce fichier.</p>
+      </div>`
+    ),
+    panneau(
       'maj',
       'refresh',
       'Mise à jour du site',
-      `Version installée : <b class="mono">${e(VERSION)}</b>. Exécute <code>git pull</code>, la réinstallation et le build, puis redémarre le service (dépôt public, aucune clé nécessaire).`,
+      `Version installée : <b class="mono">${e(VERSION)}</b>. Récupère la branche main du dépôt public (aucune clé nécessaire), réinstalle, compile, puis redémarre le service. Le fichier .env et la base ne sont pas touchés.`,
       `${opts.updateBlock ?? ''}
       <div class="ligne">
         <form method="post" action="/admin/update/check" data-occupe>
@@ -263,26 +258,16 @@ function adminPage(opts: {
       <div class="tuiles reg-sec">
         <div class="tuile"><div class="k">${ic('grid', 's16')}Captures</div><div class="v">${stats.count}</div></div>
         <div class="tuile"><div class="k">${ic('cloud', 's16')}Stockage</div><div class="v">${String(stats.sizeMb).replace('.', ',')}<small>Mo</small></div><div class="s">dans uploads/</div></div>
-      </div>`
-    ),
-    panneau(
-      'sensible',
-      'alert',
-      'Zone sensible',
-      "Les réglages qui peuvent t'empêcher d'entrer sur le site.",
-      `<div class="zone-d">
-        <h3>${ic('lock', 's18')}Accès local (secours)</h3>
-        <p>Décoché = accès <b>uniquement via Cloudflare</b> : tout accès direct (sans badge) est refusé. Ne le décoche que si l'origine est bien injoignable hors Cloudflare, sinon tu risques de te verrouiller dehors.</p>
-        <form method="post" action="/admin/cloudflare" class="form-sensible" data-occupe data-sensible>
-          <input type="hidden" name="team" value="${e(stored.team)}">
-          <input type="hidden" name="aud" value="${e(stored.aud)}">
-          ${stored.verify ? '<input type="hidden" name="verify" value="1">' : ''}
-          <input type="hidden" name="panneau" value="sensible">
-          <label class="reg-l"><span class="tx"><b>Autoriser l'accès local</b><span>Mot de passe sur le réseau domestique</span></span>
-            <input type="checkbox" class="sw" name="allowlocal" value="1" ${storedAllow ? 'checked' : ''}></label>
-          <button class="btn dn sm" type="submit">${ic('check', 's16')}Enregistrer</button>
-        </form>
-      </div>`
+      </div>
+      ${
+        migration
+          ? `<div class="reg-sec">
+              <div class="lbl-mono">Sauvegarde avant le passage à la passerelle</div>
+              <div class="copie"><code>${e(migration.sauvegarde)}</code><button type="button" class="btn sm" data-copier="${e(migration.sauvegarde)}">${ic('copy', 's16')}Copier</button></div>
+              <p class="muted petit">Faite le ${dateFr(migration.le)}, avant le ménage des anciens réglages de connexion.</p>
+            </div>`
+          : ''
+      }`
     )
   ].join('');
 
@@ -295,26 +280,22 @@ function adminPage(opts: {
           <div class="reg-g">Cet appareil</div>
           <div class="liste-r">
             ${li('apparence', 'palette', 'Apparence', "Couleur d'accent, thème")}
+            ${li('installer', 'download', "Sur l'écran d'accueil", 'iPhone, Android, ordinateur')}
           </div>
         </div>
         <div>
           <div class="reg-g">Accès</div>
           <div class="liste-r">
-            ${li('acces', 'shield', 'Accès Cloudflare', cf.team ? `Équipe ${e(cf.team)}` : 'Équipe et AUD')}
-            ${li('motdepasse', 'lock', 'Mot de passe de secours', isLocalPasswordSet() ? 'Défini' : 'Non défini')}
+            ${li('compte', 'user', 'Connexion', 'Mon compte, se déconnecter')}
             ${li('jetons', 'key', "Jetons d'API", `${actifs} actif${actifs > 1 ? 's' : ''}`)}
           </div>
         </div>
         <div>
           <div class="reg-g">Site</div>
           <div class="liste-r">
+            ${li('site', 'cloud', 'Adresse du site', e(hoteSite))}
             ${li('envois', 'upload', "Taille maximale d'envoi", `${getMaxUploadMb()} Mo`)}
             ${li('maj', 'refresh', 'Mise à jour', `Version ${e(VERSION)} · ${stats.count} capture${stats.count > 1 ? 's' : ''}`)}
-          </div>
-        </div>
-        <div>
-          <div class="liste-r">
-            ${li('sensible', 'alert', 'Zone sensible', storedAllow ? 'Accès local autorisé' : 'Cloudflare uniquement', ' dn')}
           </div>
         </div>
       </div>
@@ -355,62 +336,25 @@ adminRouter.post('/admin/settings/max-upload', (req, res) => {
   res.send(adminPage({ uploadSaved: true }));
 });
 
-// ── Cloudflare / Accès + mot de passe de secours (réglages intégrés) ─────────
+// ── Adresse du site, anciennes adresses, proxy (Réglages → Adresse du site) ─
 
-adminRouter.post('/admin/cloudflare', (req, res) => {
+adminRouter.post('/admin/site', (req, res) => {
   const b = req.body as Record<string, string>;
-  const team = (b.team ?? '').trim();
-  const aud = (b.aud ?? '').trim();
-  const verify = b.verify === '1';
-  setCfConfig({ team, aud, verify });
-  setAllowLocalLogin(b.allowlocal === '1');
-  const panneau = PANNEAUX.includes(b.panneau as Panneau) ? (b.panneau as Panneau) : undefined;
-  res.send(adminPage({ cfSaved: true, panneau }));
-});
-
-// « Tester » : vérifie avec les valeurs SAISIES (non enregistrées) sur CETTE requête.
-adminRouter.post('/admin/cloudflare/test', (req, res) => {
-  const b = req.body as Record<string, string>;
-  const team = (b.team ?? '').trim();
-  const aud = (b.aud ?? '').trim();
-  const verify = b.verify === '1';
-  const allowLocal = b.allowlocal === '1';
-  void describeCfAttempt(req, { team, aud, verify }).then((test) => {
-    res.send(adminPage({ cf: { team, aud, verify, allowLocal }, test }));
-  });
-});
-
-adminRouter.post('/admin/password', (req, res) => {
-  const b = req.body as Record<string, string>;
-  const password = b.password ?? '';
-  const confirm = b.confirm ?? '';
-  const current = b.current ?? '';
-  const render = (ok: boolean, text: string): void => {
-    res.send(adminPage({ pwMessage: { ok, text } }));
-  };
-  if (password.length < 8) {
-    render(false, 'Le nouveau mot de passe doit faire au moins 8 caractères.');
-    return;
-  }
-  if (password !== confirm) {
-    render(false, 'La confirmation ne correspond pas.');
-    return;
-  }
-  void (async (): Promise<void> => {
-    if (isLocalPasswordSet()) {
-      const ok = await verifyLocalPassword(current);
-      if (!ok) {
-        render(false, 'Mot de passe actuel incorrect.');
-        return;
-      }
-    }
-    await setLocalPassword(password);
-    render(true, 'Mot de passe de secours mis à jour.');
-  })();
+  const ok = setAdresseSite(b.siteUrl ?? '');
+  setAnciennesAdresses(b.anciennes ?? '');
+  setConfianceProxy(b.proxy === '1');
+  res.send(
+    adminPage({
+      panneau: 'site',
+      siteMessage: ok
+        ? { ok: true, text: 'Réglages du site enregistrés.' }
+        : { ok: false, text: 'Adresse du site invalide : écris par exemple multioutils.super-nono.cc. Les autres réglages sont enregistrés.' }
+    })
+  );
 });
 
 // Ancien lien /reglages → tout est désormais dans Réglages (/admin).
-adminRouter.get('/reglages', gateway, (_req, res) => res.redirect('/admin'));
+adminRouter.get('/reglages', (_req, res) => res.redirect('/admin'));
 
 adminRouter.post('/admin/update/check', (_req, res) => {
   void checkForUpdate().then((check) => {
@@ -424,8 +368,9 @@ adminRouter.post('/admin/update/check', (_req, res) => {
 });
 
 // Lance la mise à jour en ARRIÈRE-PLAN et redirige vers la page de suivi :
-// la requête répond tout de suite (Cloudflare coupe au-delà de ~100 s alors
-// que npm install + build durent plusieurs minutes).
+// la requête répond tout de suite (la passerelle coupe une requête trop
+// longue, alors que npm install + build durent plusieurs minutes). Ne touche
+// ni au .env ni à la base, et ne demande rien.
 adminRouter.post('/admin/update', (_req, res) => {
   startUpdate();
   res.redirect('/admin/update/status');

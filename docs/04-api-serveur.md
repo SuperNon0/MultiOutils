@@ -3,7 +3,8 @@
 Décrit les échanges **app ↔ serveur**. L'app est un **client** qui pousse des captures ;
 l'interface web est servie par le même serveur pour la consultation humaine.
 
-- **Base URL** : `http://IP:3010` (local) ou `https://screens.tondomaine.fr` (distant).
+- **Base URL** : `https://multioutils.super-nono.cc` (par la passerelle Authentik de
+  super-nono.cc). En direct, `http://IP:3010` ne répond qu'à la passerelle (pare-feu Proxmox).
 - **Format** : JSON, sauf l'upload d'image (multipart/form-data).
 - **Fuseau/dates** : ISO 8601 (UTC).
 
@@ -11,15 +12,20 @@ l'interface web est servie par le même serveur pour la consultation humaine.
 
 ## 1. Authentification
 
-Deux mécanismes distincts :
+La **passerelle Authentik** de super-nono.cc est devant le site. Deux chemins :
 
-| Public | Méthode | Usage |
+| Public | Par où | Qui vérifie |
 |---|---|---|
-| **App** | **Jeton d'API** (Bearer) | Envoi des captures. En-tête `Authorization: Bearer <jeton>`. |
-| **Humain (web)** | **Session** (cookie) après login | Consultation de la galerie à distance. |
+| **Humain (navigateur)** | toutes les pages (galerie, Clips, Déposer, Réglages…) | **Authentik** (connexion de la passerelle). Le site ne lit aucune identité, n'a ni page de connexion ni mot de passe. |
+| **Logiciel PC, Raccourcis iPhone** | `/api/…`, **ouvert** dans le hub (sans connexion) | le site : **jeton d'API** `Authorization: Bearer mo_…` sur **chaque** route, sauf `GET /api/health`. |
 
-Le jeton est généré dans **Administration → Jetons d'API** ; seul son **hash** est stocké
-côté serveur (il n'est affiché qu'une fois à la création).
+- Le jeton est généré dans **Réglages → Jetons d'API** ; seul son **hash** (argon2id)
+  est stocké (il n'est affiché qu'une fois à la création). Format strict : `mo_` + 43
+  caractères base64url. Vérifications simultanées limitées (429 + `Retry-After: 1`).
+- Sous `/api`, **aucun cookie ni session** n'est lu. Une nouvelle route ajoutée sous
+  `/api` est sous jeton par défaut (garde-fou posé avant toutes les routes).
+- Sans jeton ou avec un faux jeton : **401** `{ "error": "jeton invalide" }` partout,
+  sauf `/api/health`.
 
 ---
 
@@ -88,9 +94,9 @@ Met à jour l'organisation d'un clip : `{ "folder": "…" | null, "tags": ["…"
 ```
 
 ### `GET /api/clips/:id/raw?download=`
-Contenu brut (image/fichier, ou texte en `text/plain`). **Session OU jeton** —
-jamais public. `?download=1` force le téléchargement avec le nom d'origine
-(utile pour les fichiers depuis un navigateur).
+Contenu brut (image/fichier, ou texte en `text/plain`). **Jeton seulement**
+(le logiciel PC). `?download=1` force le téléchargement avec le nom d'origine.
+Les pages web utilisent `GET /clips/:id/raw`, hors de `/api`, derrière Authentik.
 
 ### `DELETE /api/clips/:id`
 Supprime un clip (et son fichier).
@@ -99,24 +105,34 @@ Supprime un clip (et son fichier).
 
 ## 3. Interface web (pour l'humain)
 
-Servie par le même serveur (pages HTML + assets), protégée par **session** :
+Servie par le même serveur (pages HTML + assets), protégée par la **passerelle
+Authentik** (rien à vérifier dans le site). Les envois de formulaires venus d'un autre
+site sont refusés (403).
 
 | Route | Rôle |
 |---|---|
-| `GET /login` · `POST /login` | Connexion admin |
 | `GET /` | Galerie (grille, filtres dossier/tag/date) |
 | `GET /captures/:id` | Aperçu grand + téléchargement |
+| `POST /captures/:id/delete` | Supprimer une capture |
+| `GET /media/:id` | Image d'une capture (`?download=1` : téléchargement) |
 | `GET /clips` | Boîte **Clips** : textes/photos/fichiers partagés, filtres dossier/tag |
+| `GET /clips/:id/raw` | Contenu d'un clip pour les pages (`?download=1`) |
 | `GET /clips/deposer` · `POST /clips/deposer` | Page « Déposer » (texte, photo ou fichier quelconque) |
 | `POST /clips/:id/organize` | Modifier dossier & tags d'un clip |
 | `POST /clips/:id/delete` | Supprimer un clip |
-| `GET /admin` | Administration |
-| `POST /admin/tokens` · `DELETE /admin/tokens/:id` | Gérer les jetons d'API |
-| `POST /admin/settings/max-upload` | Régler la taille maximale d'envoi (Mo, sans redémarrage) |
-| `POST /admin/update` | Bouton « Mettre à jour le site » (`git pull` + redémarrage) |
+| `GET /admin` (`/reglages` y mène) | Réglages |
+| `POST /admin/tokens` · `POST /admin/tokens/:id/revoke` · `DELETE /admin/tokens/:id` | Gérer les jetons d'API |
+| `POST /admin/settings/max-upload` | Taille maximale d'envoi (Mo, sans redémarrage) |
+| `POST /admin/site` | Adresse du site, anciennes adresses, « derrière la passerelle » |
+| `POST /admin/update/check` · `POST /admin/update` · `GET /admin/update/status` | « Mettre à jour le site » (main seule, `git pull` + build + redémarrage) |
 
-Au **tout premier lancement**, si aucun utilisateur n'existe, le serveur redirige vers un
-écran **« Créer le compte admin »**.
+**Toujours ouverts sans connexion** (le hub les laisse passer, un téléphone les lit
+sans cookie) : `/manifest.webmanifest`, `/apple-touch-icon.png`, `/favicon.ico`,
+`/favicon.svg`, `/favicon-32.png`, `/icones/…png`. `/sw.js` (service worker) est lu
+avec le cookie de connexion : pas besoin de l'ouvrir.
+
+Se déconnecter : `/outpost.goauthentik.io/sign_out`. Mon compte :
+`https://auth.super-nono.cc/if/user/`.
 
 ---
 
@@ -125,8 +141,9 @@ Au **tout premier lancement**, si aucun utilisateur n'existe, le serveur redirig
 | Code | Signification |
 |---|---|
 | 400 | Requête mal formée (métadonnées manquantes) |
-| 401 | Jeton/session invalide ou absent |
-| 403 | Accès refusé |
+| 401 | Jeton invalide ou absent (sous `/api`) |
+| 403 | Formulaire envoyé depuis un autre site |
+| 429 | Trop de vérifications de jetons en même temps (réessayer après 1 s) |
 | 404 | Ressource inconnue |
 | 413 | Fichier trop volumineux (dépasse la limite d'upload) |
 | 415 | Type de fichier non supporté |
@@ -136,8 +153,11 @@ Au **tout premier lancement**, si aucun utilisateur n'existe, le serveur redirig
 
 ## 5. Règles de sécurité (rappel)
 
-- HTTPS obligatoire en distant (Cloudflare Tunnel).
-- Mots de passe et jetons **hachés** (argon2/bcrypt).
+- HTTPS en distant, assuré par la passerelle (son tunnel Cloudflare).
+- Pare-feu Proxmox : port 3010 ouvert **seulement** à l'IP de la passerelle. C'est la
+  seule barrière des pages si quelqu'un joint le conteneur en direct.
+- Jetons **hachés** (argon2id), format strict, vérifications limitées.
 - Validation du **type MIME** et de la **taille** des uploads.
-- Aucune image accessible sans session ou sans jeton valide.
+- Aucune image ni aucun fichier lisible sans jeton (sous `/api`) ou sans passer par
+  Authentik (pages).
 - Journaux sans données sensibles.

@@ -1,24 +1,38 @@
 import express from 'express';
-import session from 'express-session';
 import helmet from 'helmet';
-import path from 'node:path';
-import { ensureDirs, env, sessionSecret } from './env';
+import { enteteCache, publicDir } from './assets';
+import { ensureDirs, env } from './env';
 import { accessCard, socleLayout } from './html';
+import { migrerVersPasserelle } from './migrations';
+import { pwaRouter } from './pwa';
+import { anciennesAdresses, adresseSite, confianceProxy } from './reglages';
 import { adminRouter } from './routes/admin';
 import { apiRouter } from './routes/api';
 import { webRouter } from './routes/web';
-import { allowLocalLogin, isLocalPasswordSet, seedSecurityFromEnv } from './security';
 import { VERSION } from './version';
 
-/** Bootstrap Express (docs/01 §3) : API + interface web sur le même port. */
+/**
+ * Bootstrap Express (docs/01 §3) : API + interface web sur le même port.
+ *
+ * Connexion : la passerelle Authentik de super-nono.cc est DEVANT le site et
+ * décide qui entre. Le site ne lit aucune identité, n'a ni page de connexion
+ * ni mot de passe. Toutes les pages passent par Authentik ; /api est ouvert
+ * dans le hub mais chaque route y exige un jeton « mo_… » (sauf /api/health).
+ * Le pare-feu Proxmox n'ouvre le port 3010 qu'à la passerelle.
+ */
 async function main(): Promise<void> {
   ensureDirs();
-  // Première install : amorce la config Cloudflare et le mot de passe de secours
-  // depuis l'environnement si le store est vide (voir security.ts).
-  await seedSecurityFromEnv();
+  // Passage à la passerelle : sauvegarde datée de la base PUIS ménage des
+  // anciens réglages (Cloudflare, mot de passe). Une erreur ici ne bloque
+  // jamais le démarrage : les anciens réglages restent alors, inoffensifs.
+  await migrerVersPasserelle().catch((err) => {
+    console.error('Passage à la passerelle : ménage reporté.', err);
+  });
   const app = express();
 
-  if (env.trustProxy) app.set('trust proxy', 1); // Cloudflare Tunnel en façade
+  // Derrière la passerelle : on fait confiance au premier proxy (réglable
+  // dans Réglages → Site, sinon TRUST_PROXY du .env).
+  app.set('trust proxy', (_ip: string, rang: number) => rang === 0 && confianceProxy());
   app.disable('x-powered-by');
   app.use(
     helmet({
@@ -29,67 +43,101 @@ async function main(): Promise<void> {
           imgSrc: ["'self'", 'data:'],
           styleSrc: ["'self'"],
           formAction: ["'self'"],
+          manifestSrc: ["'self'"],
+          workerSrc: ["'self'"],
           // On sert le site en HTTP simple sur le réseau local (l'HTTPS est
-          // assuré en façade par Cloudflare Tunnel). Sans ce null, Helmet
-          // ajoute `upgrade-insecure-requests`, qui force le navigateur à
-          // recharger CSS/polices en HTTPS → échec et page cassée en LAN.
+          // assuré en façade par la passerelle). Sans ce null, Helmet ajoute
+          // `upgrade-insecure-requests`, qui force le navigateur à recharger
+          // CSS/polices en HTTPS → échec et page cassée en accès direct.
           upgradeInsecureRequests: null
         }
       },
-      // HSTS n'a de sens que servi en HTTPS ; ici TLS est terminé par
-      // Cloudflare. L'activer sur du HTTP local est inutile et peut piéger un
-      // navigateur qui a déjà vu le domaine en HTTPS. On laisse Cloudflare le
-      // gérer.
+      // HSTS n'a de sens que servi en HTTPS ; ici TLS est terminé par la
+      // passerelle, qui le gère.
       hsts: false
     })
   );
-  app.use(express.urlencoded({ extended: false }));
-  // clips texte envoyés en JSON par le Raccourci iOS et l'app (docs/00 §9.4)
-  app.use(express.json({ limit: '1mb' }));
-  app.use(
-    session({
-      secret: sessionSecret(),
-      resave: false,
-      saveUninitialized: false,
-      cookie: {
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: 30 * 24 * 3600 * 1000
-      }
-    })
-  );
 
-  // assets publics (design « encre » dans public/encre/, site.css, site.js,
-  // theme.js) — aucune donnée utilisateur ici. Tous servis par nous-mêmes :
-  // la CSP ci-dessus (script-src/style-src 'self') suffit, sans script en ligne.
-  app.use('/public', express.static(path.resolve(__dirname, '..', 'public')));
-
-  // Premier lancement : tant qu'aucun mot de passe de secours local n'existe
-  // (et que le secours local est autorisé), on redirige vers /setup pour en
-  // définir un. Si le secours local est désactivé, l'entrée se fait uniquement
-  // par Cloudflare : pas de /setup.
+  // Ancienne adresse (Réglages → Site) : les PAGES sont renvoyées vers
+  // l'adresse du site en gardant le chemin. Jamais /api : une redirection y
+  // perdrait le jeton en route (le logiciel PC et l'iPhone changent l'adresse).
   app.use((req, res, next) => {
+    const hote = String(req.headers.host ?? '').toLowerCase();
     if (
-      allowLocalLogin() &&
-      !isLocalPasswordSet() &&
-      !req.path.startsWith('/setup') &&
-      !req.path.startsWith('/login') &&
-      !req.path.startsWith('/oubli') &&
-      !req.path.startsWith('/public') &&
-      !req.path.startsWith('/api')
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      !req.path.startsWith('/api') &&
+      anciennesAdresses().includes(hote)
     ) {
-      res.redirect('/setup');
+      res.redirect(301, `${adresseSite()}${req.originalUrl}`);
       return;
     }
     next();
   });
 
+  app.use(express.urlencoded({ extended: false }));
+  // clips texte envoyés en JSON par le Raccourci iOS et l'app (docs/00 §9.4)
+  app.use(express.json({ limit: '1mb' }));
+
+  // Assets publics (design « encre », site.css, site.js, theme.js), sans
+  // donnée. Cache long seulement avec la bonne empreinte ?v= (assets.ts).
+  app.use(
+    '/public',
+    express.static(publicDir, {
+      etag: true,
+      setHeaders: (res, fichier) => {
+        const rel = `/${fichier.slice(publicDir.length + 1).split(/[\\/]/).join('/')}`;
+        enteteCache(res, rel, (res.req as express.Request).query.v);
+      }
+    })
+  );
+
+  // Manifeste, icônes, favicon et service worker (chemins ouverts par le hub).
+  app.use(pwaRouter);
+
+  // /api : chaque route y exige un jeton (garde-fou dans apiRouter).
   app.use('/api', apiRouter);
+
+  // Pages (derrière Authentik) : on refuse les envois de formulaires venus
+  // d'un AUTRE site (protection contre la falsification de requête).
+  app.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      next();
+      return;
+    }
+    const site = String(req.headers['sec-fetch-site'] ?? '');
+    let refuse = site === 'cross-site' || site === 'same-site';
+    if (!site && req.headers.origin) {
+      try {
+        const origine = new URL(String(req.headers.origin)).host.toLowerCase();
+        const hotes = [req.headers.host, req.headers['x-forwarded-host']]
+          .map((h) => String(h ?? '').split(',')[0].trim().toLowerCase())
+          .filter(Boolean);
+        refuse = !hotes.includes(origine);
+      } catch {
+        refuse = true;
+      }
+    }
+    if (refuse) {
+      res.status(403).send(
+        socleLayout(
+          'Envoi refusé',
+          accessCard({
+            icone: 'lock',
+            ton: 'err',
+            titre: 'Envoi refusé',
+            texte: "Ce formulaire ne vient pas d'une page de MultiOutils. Rien n'a été modifié.",
+            actions: `<a class="btn pri w" href="/">Retour à la galerie</a>`
+          })
+        )
+      );
+      return;
+    }
+    next();
+  });
   app.use(adminRouter);
   app.use(webRouter);
 
-  // Page introuvable (hors API, qui garde la réponse d'Express) : même
-  // écran que la connexion, au design « encre ».
+  // Page introuvable (hors API, qui garde la réponse d'Express) : au design « encre ».
   app.use((req, res, next) => {
     if (req.path.startsWith('/api') || req.method !== 'GET') {
       next();
@@ -110,8 +158,8 @@ async function main(): Promise<void> {
   });
 
   // On écoute explicitement sur toutes les interfaces IPv4 (0.0.0.0) pour
-  // garantir l'accès depuis le réseau local par l'IP du conteneur, même si
-  // l'IPv6 est désactivé dans le LXC.
+  // garantir l'accès par l'IP du conteneur (la passerelle), même si l'IPv6
+  // est désactivé dans le LXC.
   app.listen(env.port, env.host, () => {
     console.log(`MultiOutils server v${VERSION} — http://${env.host}:${env.port}`);
     console.log(`Données : ${env.dataDir}`);

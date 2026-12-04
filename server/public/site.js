@@ -6,7 +6,9 @@
    - Boutons [data-copier] et clips (Copier, Agrandir).
    - Filtres : dans une feuille du bas sur téléphone.
    - Réglages : la liste, puis le panneau ouvert (#apparence, #jetons…).
-   - Recherche rapide (Ctrl K) : pages, réglages, dossiers et étiquettes. */
+   - Recherche rapide (Ctrl K) : pages, réglages, dossiers et étiquettes.
+   - Appli sur l'écran d'accueil : service worker /sw.js et bouton
+     « Installer » (beforeinstallprompt) dans Réglages. */
 (function () {
   "use strict";
 
@@ -23,9 +25,7 @@
     document.addEventListener("submit", function (e) {
       var form = e.target;
       if (!(form instanceof HTMLFormElement)) return;
-      // Zone sensible : ne confirmer que si l'accès local va être coupé.
-      var sw = form.hasAttribute("data-sensible") && form.querySelector('[name="allowlocal"]');
-      var aConfirmer = form.dataset.confirmer !== undefined && !form._confirme && !(sw && sw.checked);
+      var aConfirmer = form.dataset.confirmer !== undefined && !form._confirme;
       if (aConfirmer) {
         e.preventDefault();
         var submitter = e.submitter || null;
@@ -51,14 +51,6 @@
     addEventListener("pageshow", function () {
       $$("form").forEach(function (f) { f._envoye = false; f._confirme = false; });
       $$(".btn.occupe").forEach(function (b) { b.classList.remove("occupe"); });
-    });
-
-    // Zone sensible : message de confirmation propre à la coupure de l'accès local.
-    $$("form[data-sensible]").forEach(function (f) {
-      f.dataset.confirmer = "L'accès direct sans badge Cloudflare sera refusé, y compris pour toi. Vérifie d'abord que Cloudflare fonctionne.";
-      f.dataset.titre = "Couper l'accès local ?";
-      f.dataset.ok = "Couper l'accès local";
-      f.setAttribute("data-danger", "");
     });
 
     /* ------------------------------------------------------- copier */
@@ -148,12 +140,12 @@
       { titre: "Clips", sous: "Textes, photos et fichiers partagés", icone: "layers", mots: "presse-papiers textes", href: "/clips" },
       { titre: "Déposer un clip", sous: "Texte, photo ou fichier", icone: "upload", mots: "envoyer ajouter", href: "/clips/deposer" },
       { titre: "Apparence", sous: "Couleur d'accent, thème", icone: "palette", mots: "couleur theme sombre clair", href: "/admin#apparence" },
-      { titre: "Accès Cloudflare", sous: "Équipe, AUD, test", icone: "shield", mots: "cloudflare access jwt", href: "/admin#acces" },
-      { titre: "Mot de passe de secours", icone: "lock", mots: "mot de passe local", href: "/admin#motdepasse" },
+      { titre: "Sur l'écran d'accueil", sous: "Installer comme une appli", icone: "download", mots: "installer appli iphone android raccourci", href: "/admin#installer" },
+      { titre: "Connexion", sous: "Mon compte, se déconnecter", icone: "user", mots: "compte deconnexion passerelle", href: "/admin#compte" },
       { titre: "Jetons d'API", sous: "Relier le logiciel au serveur", icone: "key", mots: "token jeton api", href: "/admin#jetons" },
       { titre: "Taille maximale d'envoi", icone: "upload", mots: "limite mo taille", href: "/admin#envois" },
+      { titre: "Adresse du site", sous: "Adresse, anciennes adresses", icone: "cloud", mots: "adresse url domaine", href: "/admin#site" },
       { titre: "Mettre à jour le site", sous: "Vérifier, mettre à jour", icone: "refresh", mots: "mise à jour version", href: "/admin#maj" },
-      { titre: "Zone sensible", sous: "Accès local", icone: "alert", mots: "secours local", href: "/admin#sensible" },
     ]);
     var donnees = $("#mo-donnees");
     var lire = function (cle) {
@@ -177,6 +169,44 @@
       return Promise.resolve(res);
     };
   }
+
+  /* ------------------------------------- appli sur l'écran d'accueil */
+  // Service worker : réseau d'abord, cache seulement hors ligne (voir /sw.js).
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+    });
+  }
+  // Bouton « Installer » quand le navigateur le propose (Chrome, Edge, Android).
+  var proposition = null;
+  function majInstaller() {
+    var btn = document.getElementById("installer-pwa");
+    var etat = document.getElementById("pwa-etat");
+    if (!btn) return;
+    var installee = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    btn.hidden = !proposition || installee;
+    if (etat) {
+      etat.textContent = installee
+        ? "MultiOutils est déjà installé sur cet appareil."
+        : proposition
+          ? "Ton navigateur propose d'installer MultiOutils : touche « Installer »."
+          : "Suis les étapes de ton appareil ci-dessous.";
+    }
+  }
+  addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    proposition = e;
+    majInstaller();
+  });
+  addEventListener("appinstalled", function () { proposition = null; majInstaller(); });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#installer-pwa") || !proposition) return;
+    var p = proposition;
+    proposition = null;
+    p.prompt();
+    p.userChoice.finally(majInstaller);
+  });
+  document.addEventListener("DOMContentLoaded", majInstaller);
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();
