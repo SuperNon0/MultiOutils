@@ -70,9 +70,26 @@ select { text-overflow: ellipsis; }
 #mode-zone { display: grid; gap: 8px; }
 
 /* Fenêtre unique Encre : navigation, formulaire et aperçu, sans sous-fenêtre. */
-.ha-launcher { min-height: 0; padding: 8px; display: grid; gap: 8px; }
-.ha-launcher .btn { justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 34px; border-radius: 10px; }
-.ha-launcher p { color: var(--danger); font-size: 12px; }
+.ha-launcher { min-height: 0; padding: 10px 12px 14px; }
+.lanceur { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.l-tete { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.l-touche { width: 64px; height: 64px; flex: none; border-radius: 14px; background: var(--creux); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.l-touche img { width: 100%; height: 100%; display: block; }
+.l-infos { display: grid; gap: 2px; min-width: 0; }
+.l-infos .lbl-mono { font: 10px/1.4 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.l-infos b { font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.l-etat { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ha-launcher .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; }
+.ha-launcher .l-ouvrir { width: 100%; height: 42px; font-size: 14px; }
+.ha-launcher .l-ouvrir:not(:disabled):hover { filter: brightness(1.08); }
+.ha-launcher .btn:disabled { opacity: .55; cursor: default; }
+.l-actions { display: flex; gap: 6px; }
+.l-actions:not(:has(.btn:not([hidden]))) { display: none; }
+.l-actions .btn { flex: 1; height: 32px; }
+.ha-launcher .conn { margin: 0; }
+.l-msg { font-size: 12px; color: var(--soft); }
+.l-msg.ok { color: var(--ok); }
+.l-msg.err { color: var(--danger); }
 .large-editor { height: 100vh; height: 100dvh; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; font-size: 14px; }
 .editor-header { display: flex; align-items: center; gap: 20px; padding: 22px 28px; border-bottom: 1px solid var(--line); background: var(--surface); flex: none; }
 .editor-header h1 { font-size: 29px; margin: 4px 0 0; }

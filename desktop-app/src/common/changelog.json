@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.21.1",
+    "date": "2026-12-04",
+    "titre": "Stream Deck : nouveau bouton pour ouvrir le menu Home Assistant",
+    "nouveautes": [
+      "Dans le logiciel Stream Deck, le panneau d’une touche Home Assistant montre maintenant l’aperçu de la touche, le nom de l’entité et son état, avec un grand bouton « Ouvrir le menu de la touche » (ou « Choisir une entité » sur une touche neuve).",
+      "Boutons « Tester » et « Panneau lumière » (pour les lampes) directement sous le bouton, sans ouvrir le menu.",
+      "Le panneau dit clairement si MultiOutils est fermé ou si Home Assistant n’est pas réglé, au lieu d’un bouton gris qui ne fait rien.",
+      "Le plugin Stream Deck 0.13.1.0 est disponible dans Réglages → Mises à jour."
+    ]
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-02",
     "titre": "Soundboards : sons de Myinstants et de vidéos YouTube",
