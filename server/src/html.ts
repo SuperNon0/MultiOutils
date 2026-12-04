@@ -4,12 +4,17 @@
  * - `layout()` : pages de l'application (galerie, clips, réglages…) avec le
  *   menu de gauche (ordinateur), la barre du haut et la barre d'onglets
  *   flottante en verre (téléphone), et la recherche rapide (Ctrl K).
- * - `socleLayout()` : écrans d'accès centrés (connexion, secours, 403, erreurs).
+ * - `socleLayout()` : écrans centrés (page introuvable).
  *
  * Les fichiers du design sont servis tels quels depuis /public/encre/ ; les
  * réglages propres au site sont dans /public/site.css et /public/site.js.
+ * Chaque lien porte « ?v=<empreinte> » (voir assets.ts).
  * Aucun script en ligne : la CSP reste `script-src 'self'`.
+ *
+ * Connexion : la passerelle Authentik est devant le site. Le site ne lit
+ * aucune identité ; « Se déconnecter » et « Mon compte » mènent à Authentik.
  */
+import { asset } from './assets';
 import { getDb, parseTags } from './db';
 import { VERSION } from './version';
 
@@ -22,7 +27,12 @@ export function e(value: unknown): string {
 }
 
 /** Adresse du jeu d'icônes au trait (fichier à part, même site). */
-export const SPRITE = '/public/encre/icones.svg';
+export const SPRITE = asset('encre/icones.svg');
+
+/** Déconnexion de la passerelle (tous les sites super-nono.cc). */
+export const LIEN_DECONNEXION = '/outpost.goauthentik.io/sign_out';
+/** Compte Authentik : mot de passe, Google… */
+export const LIEN_MON_COMPTE = 'https://auth.super-nono.cc/if/user/';
 
 /** Une icône du jeu « encre » : `ic('trash', 's18')`. */
 export function ic(nom: string, cls = ''): string {
@@ -41,13 +51,19 @@ function head(title: string, extra = ''): string {
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
-<script src="/public/theme.js"></script>
-<link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/public/encre/polices.css">
-<link rel="stylesheet" href="/public/encre/encre.css">
-<link rel="stylesheet" href="/public/site.css">
-<script defer src="/public/encre/encre.js"></script>
-<script defer src="/public/site.js"></script>
+<script src="${asset('theme.js')}"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="MultiOutils">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="${asset('encre/polices.css')}">
+<link rel="stylesheet" href="${asset('encre/encre.css')}">
+<link rel="stylesheet" href="${asset('site.css')}">
+<script defer src="${asset('encre/encre.js')}"></script>
+<script defer src="${asset('site.js')}"></script>
 ${extra}`;
 }
 
@@ -112,10 +128,10 @@ export function layout(
   const tab = (href: string, key: string, icone: string, nom: string): string =>
     `<a class="tab" href="${href}" data-page="${key}"><span class="ti">${ic(icone, 's22')}</span>${nom}</a>`;
 
-  const logoutForm = (cls: string, inner: string, label = 'Se déconnecter'): string =>
-    `<form method="post" action="/logout" class="${cls}"><button type="submit" class="${
-      cls === 'form-deco' ? 'ib' : 'q-ext dn'
-    }" title="${label}" aria-label="${label}">${inner}</button></form>`;
+  // Déconnexion = celle de la passerelle (un lien, pas un formulaire : la
+  // CSP form-action 'self' bloquerait la redirection vers Authentik).
+  const deconnexion = (cls: string, inner: string, label = 'Se déconnecter'): string =>
+    `<a class="${cls}" href="${LIEN_DECONNEXION}" title="${label}" aria-label="${label}">${inner}</a>`;
 
   const data = showNav ? searchData() : null;
 
@@ -138,8 +154,8 @@ export function layout(
     </div>
     <div class="side-foot">
       <div class="side-compte">
-        <span class="av" aria-hidden="true">${ic('user', 's16')}</span><span>Session ouverte</span>
-        ${logoutForm('form-deco', ic('logout', 's18'))}
+        <span class="av" aria-hidden="true">${ic('user', 's16')}</span><span>Connecté</span>
+        ${deconnexion('ib form-deco', ic('logout', 's18'))}
       </div>
     </div>
   </aside>
@@ -169,9 +185,10 @@ ${content}
     <a class="qt" href="/admin#jetons">${ic('key', 's22')}Jetons</a>
     <a class="qt" href="/admin#maj">${ic('refresh', 's22')}Mise à jour</a>
   </div>
-  <a class="q-ext" href="/admin#acces">${ic('shield')}Accès Cloudflare</a>
+  <a class="q-ext" href="/admin#installer">${ic('download')}Sur l'écran d'accueil</a>
   <a class="q-ext" href="/admin#envois">${ic('upload')}Taille maximale d'envoi</a>
-  ${logoutForm('form-plus', `${ic('logout')}Se déconnecter`)}
+  <a class="q-ext" href="${LIEN_MON_COMPTE}" rel="noopener">${ic('user')}Mon compte</a>
+  ${deconnexion('q-ext dn', `${ic('logout')}Se déconnecter`)}
 </template>
 <div id="mo-donnees" hidden
   data-cap-dossiers="${e(JSON.stringify(data?.capDossiers ?? []))}"
@@ -196,9 +213,8 @@ ${shell}
 }
 
 /**
- * Layout des écrans d'ACCÈS centrés (connexion, secours, première config,
- * 403, erreurs) : mêmes feuilles de style que le reste du site, sans les
- * barres de navigation (classe `login-page` du design).
+ * Layout des écrans centrés (page introuvable) : mêmes feuilles de style que
+ * le reste du site, sans les barres de navigation (classe `login-page` du design).
  */
 export function socleLayout(
   title: string,

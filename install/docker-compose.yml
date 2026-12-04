@@ -3,6 +3,9 @@
 #   cp .env.example .env      # ajuste le port et le dossier de données
 #   docker compose up -d
 #
+# Une mise à jour (git pull + docker compose up -d --build) ne touche ni au .env
+# ni au dossier de données.
+#
 # À faire tourner dans une VM/LXC Debian sur Proxmox, ou n'importe quel hôte Docker.
 
 services:
@@ -19,13 +22,6 @@ services:
     volumes:
       - ${DATA_DIR:-./data}:/app/data   # images + base SQLite persistées
 
-  # (Optionnel) Cloudflare Tunnel pour l'accès distant sans ouvrir de port.
-  # Décommente et renseigne ton token de tunnel (créé sur le dashboard Cloudflare).
-  #
-  # cloudflared:
-  #   image: cloudflare/cloudflared:latest
-  #   container_name: multioutils-tunnel
-  #   restart: unless-stopped
-  #   command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
-  #   depends_on:
-  #     - multioutils-server
+# Accès depuis Internet : par la passerelle Authentik de super-nono.cc (son
+# propre tunnel). Pas de cloudflared ici. Le port exposé ne doit être joignable
+# QUE par la passerelle (pare-feu).

@@ -12,8 +12,9 @@ Aucune app à installer : on utilise l'app **Raccourcis** d'Apple (déjà sur l'
 
 ## Avant de commencer : 2 informations à récupérer
 
-1. **L'URL de ton serveur** — celle de ton tunnel Cloudflare, par ex.
-   `https://screens.tondomaine.fr` (elle doit être en **https**).
+1. **L'URL de ton serveur** — `https://multioutils.super-nono.cc` (par la
+   passerelle ; elle doit être en **https**). `/api` y est ouvert sans connexion :
+   c'est le jeton qui protège.
 2. **Un jeton API** — sur le site : **Administration → Jetons d'API →
    « Générer un jeton »** (nom : `iPhone` par exemple). Copie-le : il ressemble à
    `mo_XXXXXXXX…` et n'est affiché qu'une seule fois.
@@ -124,7 +125,7 @@ Depuis n'importe quel appareil (iPhone, tablette, autre PC), connecte-toi au sit
 | Symptôme | Cause probable | Solution |
 |---|---|---|
 | Erreur 401 | Jeton faux ou révoqué | Vérifie l'en-tête : `Bearer` + espace + jeton complet |
-| Délai dépassé | Tunnel Cloudflare arrêté | `systemctl status cloudflared` dans le conteneur |
+| Délai dépassé | Passerelle ou service arrêté | `systemctl status multioutils` dans le conteneur, puis le hub de la passerelle |
 | Erreur 415 / photo refusée | HEIC envoyé tel quel | Ajoute l'étape **Convertir l'image → JPEG** |
 | Rien n'apparaît sur le PC | Sync désactivée ou serveur non configuré dans l'app | Paramètres → Presse-papiers → « Récupérer automatiquement… » + Paramètres → Serveur distant |
 | Erreur 413 | Fichier/photo trop lourd | **Administration → Taille maximale d'envoi** — augmente la limite (appliquée sans redémarrage) |
@@ -133,5 +134,5 @@ Depuis n'importe quel appareil (iPhone, tablette, autre PC), connecte-toi au sit
 
 - Le jeton n'autorise que l'API (envoi/lecture de clips et captures) — jamais
   l'administration.
-- Tout transite en **HTTPS** via ton tunnel Cloudflare ; aucun port ouvert chez toi.
+- Tout transite en **HTTPS** par la passerelle super-nono.cc ; aucun port ouvert chez toi.
 - Perds-tu l'iPhone ? **Administration → Jetons d'API → Révoquer** le jeton `iPhone`.

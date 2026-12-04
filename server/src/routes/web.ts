@@ -2,14 +2,6 @@ import { Router } from 'express';
 import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
-import { requireSessionOrToken } from '../auth';
-import {
-  gateway,
-  isLocalPasswordSet,
-  requireLocalLoginEnabled,
-  setLocalPassword,
-  verifyLocalPassword
-} from '../security';
 import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db';
 import { uploadsDir } from '../env';
 import {
@@ -19,9 +11,7 @@ import {
   filtersBlock,
   ic,
   layout,
-  loginLogo,
-  selectField,
-  socleLayout
+  selectField
 } from '../html';
 import { getMaxUploadMb, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads';
 import {
@@ -30,139 +20,22 @@ import {
   insertImageClip,
   insertTextClip,
   organizeClip,
-  queryCaptures
+  queryCaptures,
+  sendClipRaw
 } from './api';
 
-/** Interface web de consultation (docs/00 §7.1). Auth : session. */
+/**
+ * Interface web de consultation (docs/00 §7.1).
+ *
+ * Aucune vérification ici : la passerelle Authentik est devant TOUTES ces
+ * pages (galerie, captures, Clips, Déposer, Réglages) et le pare-feu Proxmox
+ * n'ouvre le port 3010 qu'à la passerelle. Le site ne lit aucune identité.
+ */
 export const webRouter = Router();
-
-// ── Connexion & secours local ───────────────────────────────────────────
-// Identité normale = badge Cloudflare (voir security.ts / gateway). Le mot de
-// passe local est un SECOURS : un seul champ, aucun identifiant. Écrans au
-// design « encre » (login-page / login-card).
-
-/** Page de connexion locale (secours). */
-function loginPage(failed: boolean): string {
-  return socleLayout(
-    'Connexion locale',
-    `<div class="login-card">
-      ${loginLogo()}
-      <span class="badge">Accès local</span>
-      <h1 class="h-acces">Connexion</h1>
-      ${failed ? `<p class="login-error" role="alert">Mot de passe incorrect.</p>` : ''}
-      <form method="post" action="/login" data-occupe>
-        <input type="password" name="password" placeholder="Mot de passe" aria-label="Mot de passe" autofocus autocomplete="current-password">
-        <button type="submit" class="btn pri w">${ic('lock', 's18')}Se connecter</button>
-      </form>
-      <a class="forgot-link" href="/oubli">Mot de passe oublié ?</a>
-      <p class="access-note">Accès local (réseau domestique) · secours si Cloudflare est indisponible</p>
-    </div>`
-  );
-}
-
-/** Première configuration : définir le mot de passe de SECOURS local. */
-function setupPage(error?: string): string {
-  return socleLayout(
-    'Première configuration',
-    `<div class="login-card">
-      ${loginLogo()}
-      <span class="badge">Première configuration</span>
-      <h1 class="h-acces">Mot de passe de secours</h1>
-      <p class="access-text">Définis un mot de passe local (secours si Cloudflare
-      tombe). L'entrée normale, elle, passe par Cloudflare.</p>
-      ${error ? `<p class="login-error" role="alert">${e(error)}</p>` : ''}
-      <form method="post" action="/setup" data-occupe>
-        <input type="password" name="password" placeholder="Mot de passe (8 caractères ou plus)" aria-label="Mot de passe" autofocus autocomplete="new-password" minlength="8">
-        <input type="password" name="confirm" placeholder="Confirmer le mot de passe" aria-label="Confirmer le mot de passe" autocomplete="new-password" minlength="8">
-        <button type="submit" class="btn pri w">${ic('check', 's18')}Enregistrer</button>
-      </form>
-    </div>`
-  );
-}
-
-webRouter.get('/setup', requireLocalLoginEnabled, (_req, res) => {
-  if (isLocalPasswordSet()) {
-    res.redirect('/login');
-    return;
-  }
-  res.send(setupPage());
-});
-
-webRouter.post('/setup', requireLocalLoginEnabled, (req, res) => {
-  if (isLocalPasswordSet()) {
-    res.redirect('/login');
-    return;
-  }
-  const { password, confirm } = req.body as Record<string, string>;
-  if (!password || password.length < 8) {
-    res.status(400).send(setupPage('Mot de passe de 8 caractères ou plus requis.'));
-    return;
-  }
-  if (password !== confirm) {
-    res.status(400).send(setupPage('Les mots de passe ne correspondent pas.'));
-    return;
-  }
-  void setLocalPassword(password).then(() => res.redirect('/login'));
-});
-
-webRouter.get('/login', requireLocalLoginEnabled, (req, res) => {
-  if (!isLocalPasswordSet()) {
-    res.redirect('/setup');
-    return;
-  }
-  if (req.session.auth) {
-    res.redirect('/');
-    return;
-  }
-  res.send(loginPage('failed' in req.query));
-});
-
-webRouter.post('/login', requireLocalLoginEnabled, (req, res) => {
-  const { password } = req.body as Record<string, string>;
-  void verifyLocalPassword(password ?? '').then((ok) => {
-    if (!ok) {
-      res.redirect('/login?failed');
-      return;
-    }
-    req.session.auth = true;
-    res.redirect('/');
-  });
-});
-
-// « Mot de passe oublié » : AUCUN reset depuis le web. On indique la commande
-// serveur (script deploy/reset_admin.sh).
-// Pas de sudo : le conteneur Debian n'en a pas, et on y est déjà root.
-const RESET_CMD = 'bash /opt/multioutils/server/deploy/reset_admin.sh';
-const RESET_CMD_PCT = 'pct exec <CTID> -- bash /opt/multioutils/server/deploy/reset_admin.sh';
-
-webRouter.get('/oubli', requireLocalLoginEnabled, (_req, res) => {
-  res.send(
-    socleLayout(
-      'Mot de passe oublié',
-      `<div class="login-card forgot-card">
-        ${loginLogo()}
-        <span class="badge">Secours</span>
-        <h1 class="h-acces">Mot de passe oublié</h1>
-        <p class="forgot-intro">Par sécurité, le mot de passe local ne se
-        réinitialise pas depuis le web. Sur le <b>serveur</b>, lance :</p>
-        <div class="copie"><code>${e(RESET_CMD)}</code><button type="button" class="btn sm" data-copier="${e(RESET_CMD)}">${ic('copy', 's16')}Copier</button></div>
-        <p class="forgot-intro">Depuis l'hôte <b>Proxmox</b> (remplace &lt;CTID&gt; par le numéro du conteneur) :</p>
-        <div class="copie"><code>${e(RESET_CMD_PCT)}</code><button type="button" class="btn sm" data-copier="${e(RESET_CMD_PCT)}">${ic('copy', 's16')}Copier</button></div>
-        <p class="forgot-note">Un nouveau mot de passe est généré et affiché (ou
-        passe-le en argument). L'entrée normale, elle, passe par <b>Cloudflare</b>.</p>
-        <a class="btn gh w" href="/login">${ic('chevl', 's18')}Retour à la connexion</a>
-      </div>`
-    )
-  );
-});
-
-webRouter.post('/logout', (req, res) => {
-  req.session.destroy(() => res.redirect('/'));
-});
 
 // ── Galerie (docs/00 §7.1 : filtres dossier/tag/date, responsive) ───────
 
-webRouter.get('/', gateway, (req, res) => {
+webRouter.get('/', (req, res) => {
   const filters = {
     folder: req.query.folder ? String(req.query.folder) : undefined,
     tag: req.query.tag ? String(req.query.tag) : undefined,
@@ -247,7 +120,7 @@ webRouter.get('/', gateway, (req, res) => {
 
 // ── Vue d'une capture : grand aperçu + téléchargement + suppression ─────
 
-webRouter.get('/captures/:id', gateway, (req, res) => {
+webRouter.get('/captures/:id', (req, res) => {
   const c = getDb()
     .prepare('SELECT * FROM captures WHERE id = ?')
     .get(req.params.id) as ServerCapture | undefined;
@@ -291,7 +164,7 @@ webRouter.get('/captures/:id', gateway, (req, res) => {
   );
 });
 
-webRouter.post('/captures/:id/delete', gateway, (req, res) => {
+webRouter.post('/captures/:id/delete', (req, res) => {
   const row = getDb()
     .prepare('SELECT path FROM captures WHERE id = ?')
     .get(req.params.id) as { path: string } | undefined;
@@ -308,7 +181,7 @@ webRouter.post('/captures/:id/delete', gateway, (req, res) => {
 
 // ── Clips : consultation + dépôt (docs/00 §9.4) ─────────────────────────
 // Textes/photos partagés depuis l'iPhone (Raccourci), la page « Déposer »
-// ou l'app. Même exigence de session que la galerie.
+// ou l'app. Derrière Authentik, comme la galerie.
 
 // N'importe quel type de fichier est accepté (PDF, zip, docs…) — la taille
 // reste bornée par le plafond fixe (sécurité) puis par la limite réglable
@@ -336,7 +209,7 @@ function sourceOf(source: string | null): { label: string; icone: string } {
 /** Nombre de clips affichés par « page » sur /clips. */
 const CLIPS_PAGE = 200;
 
-webRouter.get('/clips', gateway, (req, res) => {
+webRouter.get('/clips', (req, res) => {
   const filterFolder = req.query.folder ? String(req.query.folder) : '';
   const filterTag = req.query.tag ? String(req.query.tag) : '';
 
@@ -393,10 +266,10 @@ webRouter.get('/clips', gateway, (req, res) => {
                <button class="btn sm gh" type="button" data-expand>${ic('external', 's16')}Agrandir</button>
              </div>`
           : clip.kind === 'image'
-            ? `<a class="clip-img" href="/api/clips/${e(clip.id)}/raw" target="_blank" rel="noopener">
-                 <img src="/api/clips/${e(clip.id)}/raw" alt="${e(clip.filename ?? '')}" loading="lazy">
+            ? `<a class="clip-img" href="/clips/${e(clip.id)}/raw" target="_blank" rel="noopener">
+                 <img src="/clips/${e(clip.id)}/raw" alt="${e(clip.filename ?? '')}" loading="lazy">
                </a>`
-            : `<a class="clip-file" href="/api/clips/${e(clip.id)}/raw?download=1">
+            : `<a class="clip-file" href="/clips/${e(clip.id)}/raw?download=1">
                  <span class="li-ic">${ic('download', 's18')}</span>
                  <span class="tx"><b>${e(clip.filename ?? 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'} · toucher pour télécharger</small></span>
                </a>`;
@@ -452,7 +325,7 @@ webRouter.get('/clips', gateway, (req, res) => {
   );
 });
 
-webRouter.post('/clips/:id/organize', gateway, (req, res) => {
+webRouter.post('/clips/:id/organize', (req, res) => {
   const body = req.body as Record<string, string>;
   organizeClip(req.params.id, {
     folder: body.folder ?? null,
@@ -464,7 +337,7 @@ webRouter.post('/clips/:id/organize', gateway, (req, res) => {
   res.redirect('/clips');
 });
 
-webRouter.get('/clips/deposer', gateway, (_req, res) => {
+webRouter.get('/clips/deposer', (_req, res) => {
   res.send(
     layout(
       'Déposer',
@@ -491,7 +364,7 @@ webRouter.get('/clips/deposer', gateway, (_req, res) => {
   );
 });
 
-webRouter.post('/clips/deposer', gateway, clipUpload.single('file'), (req, res) => {
+webRouter.post('/clips/deposer', clipUpload.single('file'), (req, res) => {
   if (req.file) {
     if (rejectIfTooLarge(req.file)) {
       res.status(413).send(
@@ -517,7 +390,7 @@ webRouter.post('/clips/deposer', gateway, clipUpload.single('file'), (req, res) 
   res.redirect('/clips');
 });
 
-webRouter.post('/clips/:id/delete', gateway, (req, res) => {
+webRouter.post('/clips/:id/delete', (req, res) => {
   const clip = getDb()
     .prepare('SELECT path FROM clips WHERE id = ?')
     .get(req.params.id) as { path: string | null } | undefined;
@@ -534,9 +407,13 @@ webRouter.post('/clips/:id/delete', gateway, (req, res) => {
   res.redirect('/clips');
 });
 
-// ── Média : JAMAIS accessible sans session ni jeton (docs/00 §7.3) ──────
+// ── Fichiers des captures et des clips pour les pages (docs/00 §7.3) ────
+// Hors de /api, donc derrière Authentik (jamais lisibles sans connexion depuis
+// Internet ; en direct sur le port 3010, c'est le pare-feu qui protège).
 
-webRouter.get('/media/:id', requireSessionOrToken, (req, res) => {
+webRouter.get('/clips/:id/raw', sendClipRaw);
+
+webRouter.get('/media/:id', (req, res) => {
   const row = getDb()
     .prepare('SELECT path, filename FROM captures WHERE id = ?')
     .get(req.params.id) as { path: string; filename: string } | undefined;

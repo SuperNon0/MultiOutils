@@ -15,13 +15,19 @@ export interface UpdateCheck {
   error?: string;
 }
 
-/** Nombre de commits de retard sur la branche suivie (dépôt public). */
+/**
+ * La mise à jour suit la branche main SEULE, du dépôt public : ni jeton GitHub
+ * ni secret. Elle ne touche ni au .env ni à la base (data/).
+ */
+const BRANCHE = 'main';
+
+/** Nombre de commits de retard sur main (dépôt public). */
 export async function checkForUpdate(): Promise<UpdateCheck> {
   try {
-    await run('git', ['-C', repoRoot, 'fetch', '--quiet'], { timeout: 30_000 });
+    await run('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', BRANCHE], { timeout: 30_000 });
     const { stdout } = await run(
       'git',
-      ['-C', repoRoot, 'rev-list', '--count', 'HEAD..@{upstream}'],
+      ['-C', repoRoot, 'rev-list', '--count', 'HEAD..FETCH_HEAD'],
       { timeout: 10_000 }
     );
     return { behind: Number(stdout.trim()) };
@@ -32,8 +38,8 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
 
 // ── Mise à jour en ARRIÈRE-PLAN + état consultable ─────────────────────────
 // La requête POST répond immédiatement et la page /admin/update/status suit
-// la progression : indispensable derrière Cloudflare Tunnel (délai HTTP
-// ~100 s) alors que npm install + build prennent plusieurs minutes.
+// la progression : indispensable derrière la passerelle (délai HTTP limité)
+// alors que npm install + build prennent plusieurs minutes.
 
 export interface UpdateState {
   status: 'idle' | 'running' | 'ok' | 'failed';
@@ -90,7 +96,9 @@ export function startUpdate(): boolean {
 
   void (async () => {
     try {
-      await step('git', ['pull', '--ff-only'], repoRoot);
+      // main seule, avance rapide uniquement : rien n'est écrasé ni demandé.
+      // Le .env et data/ ne sont pas suivis par git : git pull n'y touche pas.
+      await step('git', ['pull', '--ff-only', 'origin', BRANCHE], repoRoot);
       // On installe/compile UNIQUEMENT le serveur, en ignorant le monorepo
       // (--no-workspaces) : inutile — et coûteux — d'installer l'app Electron
       // sur le serveur. --no-package-lock garde l'arbre git propre.

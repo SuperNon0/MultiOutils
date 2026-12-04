@@ -2,7 +2,7 @@
 
 Ce dossier contient tout pour installer le **serveur auto-hébergé** qui permet de
 **consulter tes captures à distance**. Trois méthodes, de la plus simple à la plus
-manuelle. Ensuite, **Cloudflare Tunnel** pour l'accès distant.
+manuelle. Ensuite, la **passerelle Authentik** de super-nono.cc pour l'accès distant.
 
 > Rappel : le serveur est **optionnel**. Le logiciel fonctionne seul. Le serveur sert
 > uniquement à voir tes captures depuis l'extérieur. Voir `../docs/02-demarrage.md`.
@@ -18,14 +18,12 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SuperNon0/MultiOutils/ma
 ```
 
 Le script ([`proxmox-lxc.sh`](proxmox-lxc.sh)) est **interactif** : il pose les
-questions (CTID, RAM, disque, réseau, **port**, branche, **token Cloudflare**) avec
-des valeurs par défaut — Entrée pour accepter. Il :
+questions (CTID, RAM, disque, réseau, **port**, branche) avec des valeurs par défaut —
+Entrée pour accepter. Aucune clé ni mot de passe n'est demandé. Il :
 1. crée un conteneur **LXC Debian 12** (non privilégié) ;
 2. installe **Node.js 20** + le serveur (isolé du monorepo, pas d'Electron) ;
 3. crée un **service systemd** (`multioutils`) qui redémarre tout seul ;
-4. **(optionnel)** installe **Cloudflare Tunnel** avec ton token → accès distant
-   HTTPS **sans ouvrir de port** ;
-5. affiche l'**IP**, le **port** et les étapes suivantes.
+4. affiche l'**IP**, le **port** et les étapes pour la passerelle.
 
 > ℹ️ **Branche** : le code serveur est désormais sur `main` (branche proposée par
 > défaut). En fin d'installation, le script **vérifie que le serveur répond** et
@@ -36,20 +34,19 @@ des valeurs par défaut — Entrée pour accepter. Il :
 ASSUME_YES=1 CTID=150 HOSTNAME=multioutils RAM_MB=1024 DISK_GB=8 CORES=2 \
 BRIDGE=vmbr0 STORAGE=local-lvm APP_PORT=3010 \
 REPO_BRANCH=main \
-CF_TUNNEL_TOKEN=eyJ...ton-token... \
 bash -c "$(curl -fsSL .../install/proxmox-lxc.sh)"
 ```
 
 ### Changer le port du serveur
 
-Le port est **interne au conteneur**. Avec Cloudflare Tunnel, il n'est jamais exposé :
-le tunnel relie un nom de domaine → `localhost:<port>`. Pour le modifier après coup :
+Le port est **interne au conteneur** : seule la passerelle le joint (pare-feu). Pour le
+modifier après coup :
 ```bash
 pct exec <CTID> -- sed -i 's/^PORT=.*/PORT=8080/' /opt/multioutils/server/.env
 pct exec <CTID> -- systemctl restart multioutils
 ```
-Puis, dans le dashboard Cloudflare, mets le **Public Hostname** du tunnel sur
-`localhost:8080`. (En accès local direct, l'URL devient `http://IP:8080`.)
+Puis change la **cible** du site dans le hub de la passerelle (`IP:8080`) et la règle
+du pare-feu Proxmox.
 
 ---
 
@@ -78,100 +75,49 @@ npm start                 # écoute sur le port 3010
 
 ---
 
-## Première configuration (identique aux 3 méthodes)
+## Accès distant — passerelle Authentik (super-nono.cc)
 
-1. Ouvre `http://IP:3010` sur le réseau local.
-2. **Crée le compte admin** (identifiant + mot de passe).
-3. **Administration → Jetons d'API → Générer** — ⚠️ copie le jeton (affiché une seule fois).
-4. Garde ce jeton pour connecter le logiciel (Paramètres → Serveur distant).
+La passerelle se place devant le site : **Authentik** connecte les personnes, puis les
+laisse arriver sur MultiOutils. Le site n'a **ni page de connexion, ni mot de passe, ni
+Cloudflare Access** : toute personne qui a passé la connexion peut tout faire. Qui peut
+se connecter se règle dans le hub et dans Authentik, jamais dans MultiOutils.
 
----
+1. **Pare-feu Proxmox du conteneur (obligatoire)** : *Pare-feu → Options → Pare-feu :
+   Oui*, politique d'entrée **DROP**, puis **ACCEPT** depuis l'IP de la passerelle vers
+   le port `3010` (et SSH depuis ton réseau si besoin). C'est la seule barrière des pages
+   si quelqu'un joint le conteneur en direct.
+2. **Hub → Sites → Ajouter** : nom `MultiOutils`, sous-domaine `multioutils`, cible
+   `IP-du-conteneur:3010`, **chemins ouverts sans connexion : `/api`** (remplace les
+   valeurs par défaut). Le hub ouvre aussi toujours le manifeste et les icônes.
+3. Ouvre `https://multioutils.super-nono.cc` → **Réglages → Jetons d'API → Générer** —
+   ⚠️ copie le jeton (affiché une seule fois).
+4. Dans le logiciel : **Paramètres → Serveur distant** → l'adresse + le jeton.
+   Raccourcis iPhone : voir [`../docs/guide-iphone.md`](../docs/guide-iphone.md).
 
-## Accès distant — Cloudflare Tunnel
+`/api` est ouvert dans le hub parce que le logiciel PC et les Raccourcis iPhone
+l'appellent depuis Internet : chaque route y exige le jeton `mo_…` (sauf `/api/health`).
 
-Permet d'accéder au site depuis l'extérieur en **HTTPS**, **sans ouvrir de port** sur ta
-box (parfait pour un Proxmox à la maison). Le tunnel établit une connexion **sortante**
-vers Cloudflare ; rien à ouvrir sur la box.
-
-### Méthode recommandée — token de connecteur (Zero Trust)
-
-C'est celle qu'utilise le script Proxmox (question « token du tunnel »). Aucune commande
-`login`, aucun fichier de config :
-
-1. Dashboard **Cloudflare Zero Trust → Networks → Tunnels → Create a tunnel**,
-   type **Cloudflared**, donne-lui un nom.
-2. Copie le **token du connecteur** (longue chaîne `eyJ…`).
-3. Colle-le quand le script Proxmox le demande (ou relance le script avec
-   `CF_TUNNEL_TOKEN=…`). En manuel :
-   ```bash
-   cloudflared service install eyJ...ton-token...
-   ```
-4. Toujours dans le tunnel → **Public Hostname → Add** :
-   - *Subdomain / Domain* : ex. `screens.tondomaine.fr`
-   - *Service* : `HTTP` → `localhost:3010` (ou le port choisi)
-5. **(Recommandé)** Zero Trust → **Access → Applications** : protège l'URL par e-mail
-   (2ᵉ barrière avant la page de connexion du site).
-
-L'app utilisera alors l'URL `https://screens.tondomaine.fr` (Paramètres → Serveur
-distant).
-
-### Méthode alternative — CLI (fichier de config)
-
-### A. Dans le conteneur / la VM du serveur
+Vérification, sur la passerelle :
 ```bash
-# Installer cloudflared (Debian/Ubuntu)
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
-  | tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
-  | tee /etc/apt/sources.list.d/cloudflared.list
-apt-get update && apt-get install -y cloudflared
-
-# Authentifier + créer le tunnel
-cloudflared tunnel login
-cloudflared tunnel create multioutils
-cloudflared tunnel route dns multioutils screens.tondomaine.fr
+hub/hub/static/kit/verifier-site.sh multioutils IP-du-conteneur:3010 --chemins "/api" --page-privee /api/clips --sans-mcp
 ```
-
-### B. Config du tunnel
-Crée `/etc/cloudflared/config.yml` :
-```yaml
-tunnel: multioutils
-credentials-file: /root/.cloudflared/<ID-DU-TUNNEL>.json
-ingress:
-  - hostname: screens.tondomaine.fr
-    service: http://localhost:3010
-  - service: http_status:404
-```
-Puis lance en service :
-```bash
-cloudflared service install
-systemctl enable --now cloudflared
-```
-
-### C. (Recommandé) Cloudflare Access
-Dans le dashboard **Cloudflare Zero Trust → Access → Applications**, ajoute une règle sur
-`screens.tondomaine.fr` (ex. autoriser seulement ton email). Ça ajoute une **2ᵉ barrière**
-avant même la page de connexion du site.
-
-> Variante « tout Docker » : décommente le service `cloudflared` dans
-> [`docker-compose.yml`](docker-compose.yml) et colle le **token de tunnel** créé depuis le
-> dashboard (méthode sans fichier de config).
 
 ---
 
 ## Mise à jour du site (bouton)
 
-Dans le site : **Administration → « Mettre à jour le site »** → `git pull` + redémarrage
-du service. Le dépôt étant **public**, aucun accès supplémentaire n'est nécessaire.
-(Si un jour le dépôt passe en privé : ajoute une **deploy key** SSH lecture seule dans le
-conteneur.)
+Dans le site : **Réglages → Mise à jour → « Mettre à jour le site »** → `git pull` de la
+branche **main** + installation + build + redémarrage du service. Le dépôt étant
+**public**, aucun jeton GitHub n'est nécessaire. La mise à jour **ne touche ni au
+`.env` ni à `data/`**, et ne demande rien.
 
 ---
 
 ## Sauvegarde
 
 Tout ce qui compte est dans **`server/data/`** (images + base SQLite). Sauvegarde ce
-dossier (ou snapshot du conteneur via Proxmox Backup).
+dossier (ou snapshot du conteneur via Proxmox Backup). Les copies automatiques de la
+base faites avant une migration sont dans `server/data/sauvegardes/`.
 
 ---
 
@@ -181,5 +127,6 @@ dossier (ou snapshot du conteneur via Proxmox Backup).
 |---|---|
 | Le service ne démarre pas | `systemctl status multioutils` puis `journalctl -u multioutils -e` |
 | Page inaccessible en local | Vérifie l'IP du conteneur (`pct exec <CTID> -- hostname -I`) et le port |
-| Inaccessible à distance | `systemctl status cloudflared`, route DNS, règle Access |
+| Inaccessible à distance | Hub de la passerelle (cible IP:port), pare-feu Proxmox (IP de la passerelle autorisée), `verifier-site.sh` |
+| Le logiciel PC dit « jeton invalide » | Le chemin `/api` doit être dans les chemins ouverts du site dans le hub ; sinon jeton révoqué |
 | `pveam` ne trouve pas Debian 12 | `pveam update` puis relance |

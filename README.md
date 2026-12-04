@@ -46,7 +46,7 @@ npm test            # tests · npm run typecheck · npm run build:app
 - Éditeur : formes, flèches, texte, flou, numérotation d'étapes, undo/redo
 - Bibliothèque : **dossiers, tags, favoris**, recherche, corbeille
 - Lancement au démarrage, system tray, **mise à jour par bouton** depuis GitHub
-- **Accès distant** auto-hébergé (Proxmox + Cloudflare Tunnel), envoi à la demande
+- **Accès distant** auto-hébergé (Proxmox, derrière la passerelle Authentik de super-nono.cc : `https://multioutils.super-nono.cc`), envoi à la demande
 - Bonus : OCR, pipette de couleur
 - **Architecture modulaire** : ajouter un nouvel outil sans toucher aux autres
 
