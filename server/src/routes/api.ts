@@ -1,16 +1,36 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { requireApiToken, requireSessionOrToken } from '../auth';
+import { requireApiToken } from '../auth';
 import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db';
 import { uploadsDir } from '../env';
 import { rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads';
 import { VERSION } from '../version';
 
-/** API pour l'app (docs/04 §2). Auth : jeton Bearer. */
+/**
+ * API pour le logiciel PC et les Raccourcis iPhone (docs/04 §2).
+ *
+ * /api est OUVERT dans le hub de la passerelle (sans connexion Authentik) :
+ * il est joignable depuis Internet. Chaque route exige donc un jeton Bearer
+ * « mo_… » valide, SAUF GET /api/health (lecture seule, sans donnée).
+ * Aucune route ne lit de cookie ni de session.
+ */
 export const apiRouter = Router();
+
+/** Seules routes ouvertes sans jeton (méthode + chemin exacts). */
+const SANS_JETON = new Set(['GET /health', 'HEAD /health']);
+
+// GARDE-FOU : posé AVANT toutes les routes. Une nouvelle route ajoutée plus bas
+// est donc sous jeton par défaut, même si on oublie requireApiToken.
+apiRouter.use((req, res, next) => {
+  if (SANS_JETON.has(`${req.method} ${req.path}`)) {
+    next();
+    return;
+  }
+  requireApiToken(req, res, next);
+});
 
 /** Types connus décodables en miniature côté app (nativeImage) — kind='image'. */
 export const ALLOWED_MIME: Record<string, string> = {
@@ -46,7 +66,7 @@ apiRouter.get('/health', (_req, res) => {
   res.json({ status: 'ok', version: VERSION });
 });
 
-apiRouter.post('/captures', requireApiToken, upload.single('file'), (req, res) => {
+apiRouter.post('/captures', upload.single('file'), (req, res) => {
   const file = req.file;
   if (!file) {
     res.status(400).json({ error: 'fichier manquant' });
@@ -153,7 +173,7 @@ export function queryCaptures(filters: CaptureFilters): {
   return { items, total, page, pages };
 }
 
-apiRouter.get('/captures', requireApiToken, (req, res) => {
+apiRouter.get('/captures', (req, res) => {
   const { items, total, page } = queryCaptures({
     folder: req.query.folder ? String(req.query.folder) : undefined,
     tag: req.query.tag ? String(req.query.tag) : undefined,
@@ -301,7 +321,7 @@ export function organizeClip(id: string, meta: ClipMeta): boolean {
   return true;
 }
 
-apiRouter.post('/clips', requireApiToken, anyUpload.single('file'), (req, res) => {
+apiRouter.post('/clips', anyUpload.single('file'), (req, res) => {
   const source = String(req.body?.source ?? 'iphone');
   const meta: ClipMeta = {
     folder: req.body?.folder ? String(req.body.folder) : null,
@@ -329,7 +349,7 @@ apiRouter.post('/clips', requireApiToken, anyUpload.single('file'), (req, res) =
 });
 
 // Organisation (dossier/tags) d'un clip existant — jeton (l'app).
-apiRouter.patch('/clips/:id', requireApiToken, (req, res) => {
+apiRouter.patch('/clips/:id', (req, res) => {
   const ok = organizeClip(req.params.id, {
     folder: req.body?.folder !== undefined ? (req.body.folder ? String(req.body.folder) : null) : undefined,
     tags: req.body?.tags !== undefined ? normalizeTags(req.body.tags) : undefined
@@ -341,7 +361,7 @@ apiRouter.patch('/clips/:id', requireApiToken, (req, res) => {
   res.json({ updated: true });
 });
 
-apiRouter.get('/clips', requireApiToken, (req, res) => {
+apiRouter.get('/clips', (req, res) => {
   const since = req.query.since ? String(req.query.since) : '';
   const paged = req.query.order === 'asc';
   const afterId = typeof req.query.afterId === 'string' ? req.query.afterId : null;
@@ -370,9 +390,13 @@ apiRouter.get('/clips', requireApiToken, (req, res) => {
   });
 });
 
-// Contenu brut : image, fichier (ou texte) — session OU jeton, jamais public.
-// ?download=1 force le téléchargement avec le nom d'origine (fichiers/images).
-apiRouter.get('/clips/:id/raw', requireSessionOrToken, (req, res) => {
+/**
+ * Contenu brut d'un clip : image, fichier (ou texte). Partagé entre
+ * GET /api/clips/:id/raw (jeton, pour le logiciel PC) et GET /clips/:id/raw
+ * (pages web, derrière Authentik). ?download=1 force le téléchargement avec le
+ * nom d'origine (fichiers/images).
+ */
+export function sendClipRaw(req: Request, res: Response): void {
   const clip = getDb()
     .prepare('SELECT * FROM clips WHERE id = ?')
     .get(req.params.id) as ServerClip | undefined;
@@ -397,9 +421,12 @@ apiRouter.get('/clips/:id/raw', requireSessionOrToken, (req, res) => {
   }
   if (clip.mime) res.type(clip.mime);
   res.sendFile(clip.path);
-});
+}
 
-apiRouter.delete('/clips/:id', requireApiToken, (req, res) => {
+// Jeton seulement (garde-fou ci-dessus) : plus de session sous /api.
+apiRouter.get('/clips/:id/raw', sendClipRaw);
+
+apiRouter.delete('/clips/:id', (req, res) => {
   const clip = getDb()
     .prepare('SELECT path FROM clips WHERE id = ?')
     .get(req.params.id) as { path: string | null } | undefined;
@@ -418,7 +445,7 @@ apiRouter.delete('/clips/:id', requireApiToken, (req, res) => {
   res.json({ deleted: true });
 });
 
-apiRouter.delete('/captures/:id', requireApiToken, (req, res) => {
+apiRouter.delete('/captures/:id', (req, res) => {
   const row = getDb()
     .prepare('SELECT path FROM captures WHERE id = ?')
     .get(req.params.id) as { path: string } | undefined;

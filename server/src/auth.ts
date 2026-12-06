@@ -3,8 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { getDb } from './db';
 
-// L'identité HUMAINE (session, Cloudflare, mot de passe de secours local) est
-// gérée par `security.ts`. Ce module ne garde que les JETONS D'API machine.
+// Le site ne lit AUCUNE identité : les pages sont protégées par la passerelle
+// Authentik (devant le site) et par le pare-feu Proxmox (port 3010 ouvert à la
+// passerelle seule). Ce module ne garde que les JETONS D'API « mo_… » qui
+// protègent /api, ouvert sans connexion dans le hub.
 
 // ── Jetons d'API (docs/04 §1) ────────────────────────────────────────────
 
@@ -55,18 +57,22 @@ async function findValidToken(raw: string): Promise<string | null> {
   return null;
 }
 
-// ── Middlewares ─────────────────────────────────────────────────────────
+// ── Middleware ──────────────────────────────────────────────────────────
 
 // Un jeton invalide peut parcourir tous les hashes. Borne le travail Argon2
-// simultané sans changer les jetons déjà configurés sur les clients.
+// simultané sans changer les jetons déjà configurés sur les clients : /api est
+// joignable depuis Internet.
 const MAX_TOKEN_CHECKS = 2;
 let activeTokenChecks = 0;
 
-/** API : jeton Bearer obligatoire. */
+/** Format strict d'un jeton : « mo_ » + 43 caractères base64url. */
+const TOKEN_FORMAT = /^mo_[A-Za-z0-9_-]{43}$/;
+
+/** API : jeton Bearer « mo_… » obligatoire. Aucun cookie, aucune session. */
 export function requireApiToken(req: Request, res: Response, next: NextFunction): void {
   const header = req.headers.authorization ?? '';
   const raw = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!/^mo_[A-Za-z0-9_-]{43}$/.test(raw)) {
+  if (!TOKEN_FORMAT.test(raw)) {
     res.status(401).json({ error: 'jeton invalide' });
     return;
   }
@@ -83,17 +89,4 @@ export function requireApiToken(req: Request, res: Response, next: NextFunction)
       else res.status(401).json({ error: 'jeton invalide' });
     })
     .catch(next);
-}
-
-/** Média : accessible avec session humaine OU jeton (jamais public). */
-export function requireSessionOrToken(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
-  if (req.session.auth) {
-    next();
-    return;
-  }
-  requireApiToken(req, res, next);
 }

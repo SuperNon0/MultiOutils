@@ -15,9 +15,11 @@
 #    2. Crée un conteneur LXC Debian 12 (non privilégié).
 #    3. Installe Node.js 20 + le serveur MultiOutils (isolé du monorepo).
 #    4. Crée un service systemd (démarrage auto, redémarrage auto).
-#    5. (Optionnel) Installe Cloudflare Tunnel — accès distant HTTPS SANS
-#       ouvrir de port sur ta box (idéal Proxmox à la maison + Zero Trust).
-#    6. Affiche l'adresse d'accès et les étapes suivantes.
+#    5. Affiche l'adresse d'accès et les étapes pour la passerelle.
+#
+#  Accès depuis Internet : par la passerelle Authentik de super-nono.cc (le
+#  tunnel Cloudflare est celui de la passerelle). Rien de Cloudflare ici, aucune
+#  question de clé ou de mot de passe.
 #
 #  Mode non-interactif : passe ASSUME_YES=1 et les variables voulues.
 # =============================================================================
@@ -42,17 +44,6 @@ ask() {
     read -r -p "$(echo -e "  \e[1;36m?\e[0m $__prompt [\e[1m$__default\e[0m] : ")" __input </dev/tty || true
   fi
   printf -v "$__var" '%s' "${__input:-$__default}"
-}
-
-# ask_secret VAR "Question"  (saisie masquée, défaut vide)
-ask_secret() {
-  local __var="$1" __prompt="$2" __input=""
-  if [ -n "${!__var:-}" ]; then return; fi
-  if [ "$ASSUME_YES" != "1" ] && [ -e /dev/tty ]; then
-    read -r -s -p "$(echo -e "  \e[1;36m?\e[0m $__prompt : ")" __input </dev/tty || true
-    echo
-  fi
-  printf -v "$__var" '%s' "${__input:-}"
 }
 
 # ─── Vérifications d'environnement ────────────────────────────────────────────
@@ -81,14 +72,6 @@ ask APP_PORT    "Port du serveur MultiOutils (interne au conteneur)" "3010"
 ask REPO_URL    "Dépôt Git à installer"                  "https://github.com/SuperNon0/MultiOutils.git"
 ask REPO_BRANCH "Branche à installer"                    "main"
 
-# ─── Questions : Cloudflare Tunnel (accès distant sans port ouvert) ───────────
-echo
-msg "Accès distant via Cloudflare Tunnel (Zero Trust) — laisse vide pour configurer plus tard."
-echo -e "  Crée d'abord un tunnel dans \e[1mCloudflare Zero Trust → Networks → Tunnels\e[0m,"
-echo -e "  choisis « Cloudflared », et copie le \e[1mtoken du connecteur\e[0m (longue chaîne)."
-echo
-ask_secret CF_TUNNEL_TOKEN "Colle le token du tunnel Cloudflare (ou Entrée pour passer)"
-
 UNPRIVILEGED="${UNPRIVILEGED:-1}"
 
 # ─── Récapitulatif + confirmation ─────────────────────────────────────────────
@@ -99,7 +82,6 @@ echo "    Conteneur   : CTID=$CTID, hostname=$HOSTNAME"
 echo "    Ressources  : ${CORES} cœurs, ${RAM_MB} Mo RAM, ${DISK_GB} Go disque"
 echo "    Réseau      : bridge=$BRIDGE, ip=$NET"
 echo "    Serveur     : port $APP_PORT, branche $REPO_BRANCH"
-echo "    Cloudflare  : $( [ -n "$CF_TUNNEL_TOKEN" ] && echo 'tunnel configuré' || echo 'à faire plus tard' )"
 echo "──────────────────────────────────────────────────────────────"
 if [ "$ASSUME_YES" != "1" ] && [ -e /dev/tty ]; then
   read -r -p "  Lancer l'installation ? [O/n] : " __go </dev/tty || true
@@ -161,8 +143,10 @@ cd /opt/multioutils/server
 npm install --no-workspaces --no-package-lock --no-audit --no-fund
 npm run build
 
-# Dossier de données + fichier d'environnement
+# Dossier de données + fichier d'environnement (créé seulement s'il n'existe
+# pas : jamais écrasé). Aucun secret dedans.
 mkdir -p /opt/multioutils/server/data
+if [ ! -f /opt/multioutils/server/.env ]; then
 cat > /opt/multioutils/server/.env <<ENV
 PORT=$APP_PORT
 HOST=0.0.0.0
@@ -170,6 +154,7 @@ DATA_DIR=/opt/multioutils/server/data
 NODE_ENV=production
 TRUST_PROXY=1
 ENV
+fi
 
 # Service systemd (démarre le serveur, redémarre en cas de crash)
 cat > /etc/systemd/system/multioutils.service <<UNIT
@@ -199,26 +184,6 @@ systemctl --no-pager --lines=0 status multioutils || true
 EOF
 ok "Serveur installé et démarré."
 
-# ─── Cloudflare Tunnel (optionnel) ────────────────────────────────────────────
-if [ -n "$CF_TUNNEL_TOKEN" ]; then
-  msg "Installation de Cloudflare Tunnel dans le conteneur…"
-  pct exec "$CTID" -- env CF_TUNNEL_TOKEN="$CF_TUNNEL_TOKEN" bash -eux <<'EOF'
-export DEBIAN_FRONTEND=noninteractive
-mkdir -p /usr/share/keyrings
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
-  | tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
-  | tee /etc/apt/sources.list.d/cloudflared.list
-apt-get update && apt-get install -y cloudflared
-# Installe cloudflared en service avec le token du connecteur :
-# connexion SORTANTE vers Cloudflare, donc AUCUN port à ouvrir sur la box.
-cloudflared service install "$CF_TUNNEL_TOKEN"
-systemctl enable cloudflared || true
-systemctl restart cloudflared || true
-EOF
-  ok "Cloudflare Tunnel installé."
-fi
-
 # ─── Récupération de l'IP (avec ré-essais : le DHCP peut tarder) ───────────────
 CT_IP=""
 for _try in 1 2 3 4 5 6 7 8 9 10; do
@@ -231,7 +196,7 @@ done
 msg "Vérification que le serveur répond sur le port ${APP_PORT}…"
 SERVER_OK=0
 for _try in 1 2 3 4 5 6 7 8 9 10; do
-  if pct exec "$CTID" -- bash -c "curl -fsS -o /dev/null http://127.0.0.1:${APP_PORT}/login" >/dev/null 2>&1; then
+  if pct exec "$CTID" -- bash -c "curl -fsS -o /dev/null http://127.0.0.1:${APP_PORT}/api/health" >/dev/null 2>&1; then
     SERVER_OK=1
     break
   fi
@@ -257,25 +222,19 @@ echo
 echo "     IP du conteneur : ${CT_IP:-<inconnue — voir 'pct exec '"$CTID"' -- ip a'>}"
 echo "     Port            : ${APP_PORT}"
 echo
-echo "  1. Ouvre cette URL → crée le compte admin."
-echo "  2. Administration → Jetons d'API → « Générer un jeton » (copie-le)."
-echo "  3. Dans le logiciel : Paramètres → Serveur distant → URL + jeton."
-if [ -n "$CF_TUNNEL_TOKEN" ]; then
-echo
-echo "  Cloudflare Tunnel est actif. Dans le dashboard Zero Trust :"
-echo "     Networks → Tunnels → ton tunnel → Public Hostname → Add :"
-echo "        Subdomain/Domain : ex. screens.tondomaine.fr"
-echo "        Service          : HTTP  →  localhost:${APP_PORT}"
-echo "     (Recommandé : Access → Application pour protéger l'URL par e-mail.)"
-echo "     L'app utilisera alors l'URL https://screens.tondomaine.fr"
-else
-echo
-echo "  Accès distant : relance ce script avec un token Cloudflare, ou"
-echo "     installe cloudflared manuellement (voir install/README.md)."
-fi
+echo "  Brancher le site sur la passerelle (super-nono.cc) :"
+echo "  1. Pare-feu Proxmox du conteneur $CTID : entrée DROP par défaut, puis"
+echo "     ACCEPT depuis l'IP de la passerelle vers le port ${APP_PORT} (OBLIGATOIRE)."
+echo "  2. Hub de la passerelle → Sites → Ajouter :"
+echo "        Nom : MultiOutils · Sous-domaine : multioutils"
+echo "        Cible : ${CT_IP:-<IP-du-conteneur>}:${APP_PORT}"
+echo "        Chemins ouverts sans connexion : /api"
+echo "  3. Ouvre https://multioutils.super-nono.cc → Réglages → Jetons d'API"
+echo "     → « Générer un jeton » (copie-le)."
+echo "  4. Dans le logiciel : Paramètres → Serveur distant → adresse + jeton."
 echo
 echo "  Changer le port plus tard :"
 echo "     pct exec $CTID -- sed -i 's/^PORT=.*/PORT=NOUVEAU/' /opt/multioutils/server/.env"
 echo "     pct exec $CTID -- systemctl restart multioutils"
-echo "     (puis mets à jour le Public Hostname Cloudflare vers localhost:NOUVEAU)"
+echo "     (puis change la cible du site dans le hub de la passerelle et la règle du pare-feu)"
 echo "══════════════════════════════════════════════════════════════"
