@@ -3,26 +3,32 @@ import streamDeck, {
   type KeyUpEvent, type WillAppearEvent, type WillDisappearEvent
 } from '@elgato/streamdeck';
 import type { AudioControl, AudioSnapshot } from '../../../packages/shared/src/audio';
-import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Mode, type Page, type Slot } from './layout';
+import { AUDIO_KEY, AUDIO_PROFILE, audioSlots, type Mode, type Navigation, type Page, type Slot } from './layout';
 import { AUDIO_DARK, designMarkup, renderAudioSlot, type AudioLook } from './render';
 
 const BASE = 'http://127.0.0.1:41320';
 
 type Settings = JsonObject & {
   slot?: number;
-  mode?: Mode;
+  /** Ancienne touche « ouvrir un profil » : mix, soundboards (microphone → mixeur). */
+  mode?: string;
   bank?: string;
   masterColumn?: boolean;
   step?: number;
   backIcon?: string;
   previousIcon?: string;
   nextIcon?: string;
+  /** Icônes de navigation choisies dans l'atelier MultiOutils (prioritaires sur les images). */
+  backDesign?: string;
+  previousDesign?: string;
+  nextDesign?: string;
   /** Action autonome « Volume général » : couper, monter ou baisser. */
   masterMode?: 'mute' | 'up' | 'down';
 };
 
 interface OpenPage extends Page {
-  icons: Partial<Record<'back' | 'previous' | 'next', string>>;
+  /** Par touche de navigation : une icône de l'atelier, sinon une image enregistrée. */
+  icons: Partial<Record<Navigation, { design?: string; image?: string }>>;
 }
 
 type Key = KeyDownEvent<Settings>['action'];
@@ -66,15 +72,18 @@ function designFor(id: string | undefined): string | null {
   return null;
 }
 
-function newPage(settings: Settings = {}): OpenPage {
+const text = (value: unknown): string | undefined => typeof value === 'string' && value ? value : undefined;
+
+function newPage(settings: Settings = {}, forced?: Mode): OpenPage {
   const { mode, bank, step, masterColumn } = settings;
+  const icon = (nav: Navigation) => ({ design: text(settings[nav + 'Design']), image: text(settings[nav + 'Icon']) });
   return {
-    mode: mode === 'microphone' || mode === 'soundboards' ? mode : 'mix',
+    mode: forced ?? (mode === 'soundboards' ? mode : 'mix'),
     bank: typeof bank === 'string' ? bank : undefined,
     step: typeof step === 'number' && [2, 5, 10].includes(step) ? step : 5,
     masterColumn: masterColumn === true,
     number: 0,
-    icons: { back: settings.backIcon, next: settings.nextIcon, previous: settings.previousIcon }
+    icons: { back: icon('back'), next: icon('next'), previous: icon('previous') }
   };
 }
 
@@ -109,7 +118,8 @@ function draw(): void {
     const page = pageFor(key.device);
     if (!available.has(key.device)) available.set(key.device, audioSlots(snapshot, page));
     const slot = available.get(key.device)![key.slot];
-    const image = renderAudioSlot(slot, look, slot.nav ? page.icons[slot.nav] : undefined, designFor(slot.design));
+    const custom = slot.nav ? page.icons[slot.nav] : undefined;
+    const image = renderAudioSlot(slot, look, custom?.image, designFor(custom?.design ?? slot.design));
     if (image === key.last) continue;
     key.last = image;
     void key.draw(image).catch((error) => {
@@ -189,11 +199,17 @@ function send(command: AudioControl, key: Key): Promise<boolean> {
   return result;
 }
 
+/** Touche qui ouvre le profil Son : « Son : mixeur », « Son : soundboards » (ou l'ancienne touche à choix). */
 class AudioProfileOpener extends SingletonAction<Settings> {
-  override readonly manifestId = 'com.supernon0.multioutils.audio-profile';
+  override readonly manifestId: string;
+  constructor(id: string, private readonly mode?: Mode) {
+    super();
+    this.manifestId = 'com.supernon0.multioutils.' + id;
+  }
+
   override async onKeyDown(event: KeyDownEvent<Settings>): Promise<void> {
     const device = event.action.device.id;
-    pages.set(device, newPage(event.payload.settings));
+    pages.set(device, newPage(event.payload.settings, this.mode));
     try {
       await streamDeck.profiles.switchToProfile(device, AUDIO_PROFILE);
     } catch (error) {
@@ -320,7 +336,9 @@ class AudioPanelKey extends SingletonAction<Settings> {
 }
 
 export function registerAudioActions(): void {
-  streamDeck.actions.registerAction(new AudioProfileOpener());
+  streamDeck.actions.registerAction(new AudioProfileOpener('audio-mixer', 'mix'));
+  streamDeck.actions.registerAction(new AudioProfileOpener('audio-soundboards', 'soundboards'));
+  streamDeck.actions.registerAction(new AudioProfileOpener('audio-profile'));
   streamDeck.actions.registerAction(new AudioMasterKey());
   streamDeck.actions.registerAction(new AudioPanelKey());
   setInterval(() => void refreshTheme(), 5000);

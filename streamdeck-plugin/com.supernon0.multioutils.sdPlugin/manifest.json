@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "MultiOutils",
-  "Version": "0.13.0.0",
+  "Version": "0.13.2.0",
   "Author": "SuperNon0",
   "UUID": "com.supernon0.multioutils",
   "Description": "Pilote MultiOutils (captures, presse-papiers, bureau, autoclic) et Home Assistant : entités, services, états en direct, touches PC. Nécessite l'application MultiOutils lancée (Home Assistant peut aussi se connecter directement).",
@@ -473,7 +473,7 @@
     },
     {
       "UUID": "com.supernon0.multioutils.audio-profile",
-      "Name": "Son : ouvrir un profil",
+      "Name": "Son : ouvrir un profil (ancienne touche)",
       "Tooltip": "Ouvre le mixeur, le micro ou une banque de sons sur le Stream Deck 15 touches",
       "Icon": "imgs/ha-media",
       "PropertyInspectorPath": "ui/audio.html",
@@ -482,17 +482,44 @@
         {
           "Image": "imgs/key-ha-media"
         }
+      ],
+      "VisibleInActionsList": false
+    },
+    {
+      "UUID": "com.supernon0.multioutils.audio-mixer",
+      "Name": "Son : mixeur",
+      "Tooltip": "Ouvre le mixeur des applications ouvertes sur le Stream Deck 15 touches",
+      "Icon": "imgs/audio-mixer",
+      "PropertyInspectorPath": "ui/audio.html",
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key-audio-mixer"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.audio-soundboards",
+      "Name": "Son : soundboards",
+      "Tooltip": "Ouvre tes banques de sons (ou une banque précise) sur le Stream Deck 15 touches",
+      "Icon": "imgs/audio-soundboard",
+      "PropertyInspectorPath": "ui/audio.html",
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key-audio-soundboard"
+        }
       ]
     },
     {
       "UUID": "com.supernon0.multioutils.audio-master",
       "Name": "Son : volume général",
       "Tooltip": "Coupe, monte ou baisse le volume de la sortie Windows par défaut, avec le pourcentage en direct",
-      "Icon": "imgs/ha-media",
+      "Icon": "imgs/audio-master",
       "PropertyInspectorPath": "ui/audio-master.html",
       "States": [
         {
-          "Image": "imgs/key-ha-media"
+          "Image": "imgs/key-audio-master"
         }
       ]
     },
@@ -500,12 +527,12 @@
       "UUID": "com.supernon0.multioutils.audio-panel",
       "Name": "Son MultiOutils",
       "Tooltip": "Touche du profil Son MultiOutils",
-      "Icon": "imgs/ha-media",
+      "Icon": "imgs/audio-mixer",
       "VisibleInActionsList": false,
       "SupportedInMultiActions": false,
       "States": [
         {
-          "Image": "imgs/key-ha-media"
+          "Image": "imgs/key-audio-mixer"
         }
       ]
     }
