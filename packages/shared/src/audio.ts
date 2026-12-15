@@ -69,6 +69,8 @@ export interface AudioCall {
   /** null : désactivé ; false : la voix n'arrive pas dans le micro virtuel. */
   working: boolean | null;
   installing: boolean;
+  /** Pourquoi la dernière installation n'a pas abouti (null : pas d'échec). */
+  error: 'download' | 'signature' | 'refused' | 'failed' | 'restart' | null;
 }
 
 export interface AudioSnapshot {
@@ -112,7 +114,7 @@ export type AudioCommand = AudioControl
   | { action: 'silence'; value: number }
   | { action: 'bank-output'; target: string; output: string | null }
   | { action: 'overlap' | 'call'; value: boolean }
-  | { action: 'cable-install' | 'sound-settings' }
+  | { action: 'cable-install' | 'cable-page' | 'sound-settings' }
   | { action: 'pin' | 'lock'; target: string; value: boolean }
   | { action: 'track-group'; target: string; group: string | null }
   | { action: 'group-add' | 'bank-add'; name: string }

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.21.3",
+    "date": "2026-12-15",
+    "titre": "Soundboards et micro virtuel : corrections",
+    "nouveautes": [
+      "Soundboards : la première banque s’ouvre toute seule, ce qui montre directement les boutons « Chercher en ligne » (Myinstants) et « Depuis une vidéo » (YouTube). Avant, ils restaient cachés tant qu’aucune banque n’était choisie.",
+      "Sans banque, « Chercher en ligne » et « Depuis une vidéo » sont aussi proposés : MultiOutils crée la banque « Mes sons » et ouvre l’outil.",
+      "Une nouvelle banque s’ouvre dès sa création.",
+      "Micro virtuel : l’installation de VB-Cable est plus fiable (téléchargement par MultiOutils, installeur retrouvé même dans un sous-dossier). Windows demande ton accord, puis la fenêtre de VB-Cable s’ouvre : clique sur « Install Driver ».",
+      "Si l’installation échoue, la carte dit pourquoi (téléchargement, demande refusée, redémarrage nécessaire…) et propose d’ouvrir le site de VB-Cable."
+    ]
+  },
+  {
     "version": "0.21.2",
     "date": "2026-12-04",
     "titre": "Stream Deck : actions Son séparées et mixeur des applis",
