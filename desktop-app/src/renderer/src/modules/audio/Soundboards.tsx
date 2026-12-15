@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AudioSnapshot } from '@multioutils/shared';
 import { ClipIcon, ClipIconPicker, useIconLibrary } from './ClipIcons';
 import { Feuille } from '../../host/Feuille';
@@ -50,6 +50,13 @@ function CallCard({ state, send }: { state: AudioSnapshot; send: SendAudio }): R
           </button>
           <small className="muted">{t('audio.cableNote')}</small>
         </div>
+        {call.error && !call.installing && <div className="ligne audio-buttons" role="alert">
+          <small className="muted">{t('audio.cableError.' + call.error)}</small>
+          {call.error !== 'restart' && call.error !== 'refused' &&
+            <button type="button" className="btn sm gh" onClick={() => void send({ action: 'cable-page' })}>
+              <Icon name="external" size={15} />{t('audio.cablePage')}
+            </button>}
+        </div>}
       </section>
     );
   }
@@ -98,8 +105,41 @@ export function Soundboards({ state, send, importClips, addWeb }: {
   const [iconFor, setIconFor] = useState<string | null>(null);
   const [web, setWeb] = useState(false);
   const [video, setVideo] = useState(false);
+  /** Outil à ouvrir dès que la banque demandée existe (« Chercher en ligne » sans banque). */
+  const [pending, setPending] = useState<'web' | 'video' | null>(null);
+  const created = useRef<number | null>(null);
   const library = useIconLibrary();
   const bank = state.banks.find((item) => item.id === bankId);
+
+  // Une banque est toujours ouverte quand il y en a une : sinon les boutons
+  // « Chercher en ligne » et « Depuis une vidéo » restent cachés.
+  useEffect(() => {
+    const banks = state.banks;
+    if (created.current !== null && banks.length > created.current) {
+      created.current = null;
+      setBank(banks[banks.length - 1].id);
+      setClip(null);
+      return;
+    }
+    if (!bank && banks.length) { setBank(banks[0].id); setClip(null); }
+  }, [state.banks, bank]);
+
+  useEffect(() => {
+    if (!bank || !pending) return;
+    if (pending === 'web') setWeb(true); else setVideo(true);
+    setPending(null);
+  }, [bank, pending]);
+
+  function addBank(value: string): void {
+    created.current = state.banks.length;
+    void send({ action: 'bank-add', name: value });
+  }
+
+  function openTool(tool: 'web' | 'video'): void {
+    if (bank) { if (tool === 'web') setWeb(true); else setVideo(true); return; }
+    setPending(tool);
+    addBank(t('audio.defaultBank'));
+  }
   const clip = bank?.clips.find((item) => item.id === clipId);
   function move(source: string, before: string | null): void {
     if (source !== before) void send({ action: 'clip-move', target: source, before });
@@ -124,7 +164,7 @@ export function Soundboards({ state, send, importClips, addWeb }: {
           {newBank ? <form className="sb-new" onSubmit={(event) => {
             event.preventDefault();
             if (!name.trim()) return;
-            void send({ action: 'bank-add', name });
+            addBank(name);
             setName(''); setNewBank(false);
           }}>
             <input className="input sm" maxLength={60} value={name} onChange={(event) => setName(event.target.value)}
@@ -138,7 +178,16 @@ export function Soundboards({ state, send, importClips, addWeb }: {
           )}
         </nav>
         <div className="sb-main">
-          {!bank && <div className="vide"><Icon name="layers" /><p>{t(state.banks.length ? 'audio.chooseBank' : 'audio.noBanks')}</p></div>}
+          {!bank && <div className="vide"><Icon name="layers" /><p>{t(state.banks.length ? 'audio.chooseBank' : 'audio.noBanks')}</p>
+            <div className="ligne audio-buttons">
+              <button type="button" className="btn sm" onClick={() => openTool('web')}>
+                <Icon name="search" size={15} />{t('audio.webOpen')}
+              </button>
+              <button type="button" className="btn sm" onClick={() => openTool('video')}>
+                <Icon name="film" size={15} />{t('audio.videoOpen')}
+              </button>
+            </div>
+          </div>}
           {bank && <>
             <div className="sb-head">
               <NameField key={bank.id} value={bank.name} label={t('audio.bankName')}

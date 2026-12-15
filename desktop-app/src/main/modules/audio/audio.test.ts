@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applicationId, guid, policyDeviceId } from './core-audio';
 import { readAudioCommand, readAudioControl } from './control';
 import { moveClip } from './library';
-import { cableDownloadUrl, findCable } from './cable';
+import { cableDownloadUrl, cableFailure, cableScript, findCable } from './cable';
 import { audioSignature, collectTracks } from './tracks';
 import { AudioWatch } from './watch';
 
@@ -39,7 +39,7 @@ describe('Commandes audio', () => {
       status: 'ready' as const, tracks: [track], inputs: [], outputs: [], microphone: null,
       preferredMicrophone: null, master: null, groups: [], banks: [], playing: null, playbackError: false,
       routes: [], canRoute: true, silence: 8, overlap: false, icons: 0,
-      call: { installed: false, microphone: null, enabled: false, working: null, installing: false }
+      call: { installed: false, microphone: null, enabled: false, working: null, installing: false, error: null }
     };
     expect(audioSignature({ ...state, tracks: [{ ...track, peak: 0.9 }] })).toBe(audioSignature(state));
     expect(audioSignature({ ...state, tracks: [{ ...track, active: false }] })).not.toBe(audioSignature(state));
@@ -92,6 +92,20 @@ describe('Commandes audio', () => {
     expect(cableDownloadUrl('<a href="/Download_CABLE/VBCABLE_Driver_Pack45.zip">'))
       .toBe('https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip');
     expect(cableDownloadUrl('rien')).toBeNull();
+  });
+
+  it('opens the signed VB-Cable installer as administrator and reports why it failed', () => {
+    const script = cableScript("C:\\Temp\\l'a", 'C:\\Temp\\cable.zip');
+    expect(script).toContain("'C:\\Temp\\l''a'");
+    expect(script).toContain('-Recurse -Filter $name');
+    expect(script).toContain('Get-AuthenticodeSignature');
+    expect(script).toContain('-Verb RunAs -Wait');
+    expect(script).not.toContain('"-h"');
+    expect(script).toContain('1223');
+    expect(cableFailure(2)).toBe('signature');
+    expect(cableFailure(3)).toBe('refused');
+    expect(cableFailure(1)).toBe('failed');
+    expect(readAudioCommand({ action: 'cable-page' })).toEqual({ action: 'cable-page' });
   });
 
   it('passes Microsoft GUIDs in the ABI byte order', () => {

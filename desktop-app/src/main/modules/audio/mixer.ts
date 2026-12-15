@@ -1,6 +1,6 @@
 import { app, net, shell } from 'electron';
 import { audioVolume, deckTracks, type AudioCommand, type AudioSnapshot, type AudioTrack } from '@multioutils/shared';
-import { CABLE_NAME, findCable, installCable } from './cable';
+import { CABLE_NAME, CABLE_PAGE, CableError, findCable, installCable, type CableFailure } from './cable';
 import { CoreAudio, type NativeAudioState, type NativeTrack } from './core-audio';
 import type { AudioLibrary } from './library';
 import type { SoundPlayer } from './sound-player';
@@ -45,6 +45,8 @@ export class Mixer {
   private readonly watch = new AudioWatch<AudioSnapshot>(() => this.read(), audioSignature);
 
   private installing = false;
+  /** Dernier échec de l'installation du micro virtuel (affiché dans la carte). */
+  private cableError: CableFailure | 'restart' | null = null;
   private readonly background: ReturnType<typeof setInterval>;
 
   constructor(private readonly library: AudioLibrary, private readonly player: SoundPlayer) {
@@ -184,14 +186,22 @@ export class Mixer {
       case 'cable-install':
         if (!this.installing) {
           this.installing = true;
-          void installCable((url) => net.fetch(url).then((response) => response.text()))
-            .catch((error) => console.warn('[audio] VB-Cable', error))
+          this.cableError = null;
+          void installCable((url) => net.fetch(url))
+            .then(() => this.waitForCable())
+            .catch((error) => {
+              console.warn('[audio] VB-Cable', error);
+              this.cableError = error instanceof CableError ? error.reason : 'failed';
+            })
             .finally(() => {
               this.installing = false;
               this.cache = null;
               void this.refresh();
             });
         }
+        break;
+      case 'cable-page':
+        await shell.openExternal(CABLE_PAGE);
         break;
       case 'sound-settings':
         if (process.platform === 'win32') await shell.openExternal('ms-settings:sound');
@@ -230,6 +240,19 @@ export class Mixer {
   }
 
   /**
+   * Windows met quelques secondes à montrer le nouveau périphérique ; s'il
+   * n'apparaît pas, il faut en général redémarrer l'ordinateur.
+   */
+  private async waitForCable(): Promise<void> {
+    for (const delay of [1000, 2000, 4000, 8000]) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      this.cache = null;
+      if ((await this.refresh()).call.installed) return;
+    }
+    this.cableError = 'restart';
+  }
+
+  /**
    * Le micro virtuel s'appelle « Micro MultiOutils » dès son installation
    * (une seule fois : si on le renomme ensuite dans Windows, on n'y touche plus).
    */
@@ -263,6 +286,7 @@ export class Mixer {
     if (native) this.player.setCall(usable ? mic!.name : null, usable ? cable.input!.name : null);
     return {
       installed, enabled, installing: this.installing,
+      error: installed ? null : this.cableError,
       microphone: cable.output?.name ?? null,
       working: !enabled ? null : usable ? this.player.callOk : false
     };
