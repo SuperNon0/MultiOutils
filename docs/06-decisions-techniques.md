@@ -160,7 +160,7 @@ Dépôt public → aucun jeton côté utilisateur ; le workflow utilise le
 
 ### Côté serveur (`server/`)
 - **Autonome** (aucune dépendance workspace) pour que le Dockerfile fonctionne avec le
-  contexte `server/` seul (install/docker-compose.yml). Node 20 + Express 4 + SQLite.
+  contexte `server/` seul (install/docker-compose.yml). Node 22.18+ (ESM, TypeScript lancé directement) + Express 4 + SQLite, kit et interface commune de la Passerelle (0.7.0).
 - **Sécurité** (docs/00 §7.3) : mots de passe **et** jetons hachés **argon2id** (la
   vérification du jeton itère sur les jetons actifs — adapté au petit nombre de
   jetons) ; le jeton n'est affiché **qu'une fois** ; helmet + CSP ; `/media/:id`

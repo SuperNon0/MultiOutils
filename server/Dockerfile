@@ -1,10 +1,10 @@
 # Serveur MultiOutils — utilisé par install/docker-compose.yml
 # (contexte de build : le dossier server/)
-FROM node:20-bookworm
+FROM node:22-bookworm
 
 WORKDIR /app
 
-COPY package.json tsconfig.json ./
+COPY package.json tsconfig.json nouveautes.json passerelle.json IDEES.md ./
 COPY src ./src
 COPY public ./public
 

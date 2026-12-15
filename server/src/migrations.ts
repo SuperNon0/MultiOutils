@@ -9,8 +9,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDb, getSetting, setSetting } from './db';
-import { env } from './env';
+import { getDb, getSetting, setSetting } from './db.ts';
+import { env } from './env.ts';
 
 /** Réglages retirés par la migration (rien d'autre n'est touché). */
 export const REGLAGES_OBSOLETES = ['cf_team', 'cf_aud', 'cf_verify', 'local_pw_hash', 'allow_local_login'];

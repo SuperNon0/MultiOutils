@@ -26,7 +26,7 @@ site ; ensuite tu regardes le site depuis n'importe où. Détail en §4.
 ## 1. Prérequis
 
 **Pour développer / lancer depuis les sources :**
-- Node.js 20+ et npm (ou pnpm), Git.
+- Node.js 22.18+ et npm (ou pnpm), Git (le site lance le TypeScript directement).
 - Windows 10/11 pour l'app.
 
 **Pour le site :**
@@ -99,17 +99,19 @@ Résumé (détails dans `../install/README.md`) :
 1. **Pare-feu Proxmox** du conteneur : port `3010` ouvert **seulement** à l'IP de la
    passerelle (obligatoire : c'est la seule barrière des pages en accès direct).
 2. **Hub → Sites → Ajouter** : `MultiOutils`, sous-domaine `multioutils`, cible
-   `IP:3010`, chemins ouverts sans connexion : **`/api`**.
+   `IP:3010`, chemins ouverts sans connexion : **`/api/health`**, **`/api/captures`**,
+   **`/api/clips`** (une ligne chacun). Puis **Brancher l'agent** (dossier
+   `/opt/multioutils/server`).
 3. Ouvre `https://multioutils.super-nono.cc` : la connexion Authentik apparaît, puis
    la **galerie**. Le site n'a ni page de connexion ni mot de passe : c'est Authentik
    qui décide qui entre.
-4. Va dans **Réglages → Jetons d'API** et clique **« Générer un jeton »**.
+4. Va dans **Paramètres → Jetons d'API** et clique **« Créer »**.
    ⚠️ **Copie le jeton maintenant**, il ne sera **plus jamais réaffiché** (seul son
    empreinte est stockée). Garde-le pour l'étape 4.
 
 ### 3.5 Envoyer depuis l'iPhone/iPad
 Les Raccourcis appellent `https://multioutils.super-nono.cc/api/clips` avec le jeton
-`mo_…` (voir `guide-iphone.md`). `/api` est ouvert dans le hub, sans connexion
+`mo_…` (voir `guide-iphone.md`). Ces adresses sont ouvertes dans le hub, sans connexion
 Authentik : c'est le jeton qui protège chaque route. Un ancien en-tête
 `CF-Access-Client-Id` / `CF-Access-Client-Secret` resté dans un Raccourci est
 simplement ignoré.
@@ -154,11 +156,9 @@ Le dépôt étant **public**, aucune authentification supplémentaire n'est néc
 - Techniquement : `electron-updater` lit les **GitHub Releases**.
 
 ### 5.2 Mettre à jour le SITE
-- Dans le site : **Réglages → Mise à jour → « Mettre à jour le site »** — la page de suivi montre la progression, puis le service redémarre tout seul.
-- Le serveur exécute `git pull` de la branche **main** du dépôt public + `npm install` + build + redémarrage. Le `.env` et `data/` ne sont jamais touchés, rien n'est demandé.
-- Affiche la version installée et la version disponible.
-- ⚙️ Automatisable en option (GitHub Actions/webhook), mais le mode par défaut est
-  **manuel (bouton)**.
+- Par le **panel de la Passerelle** (hub, ou **Paramètres → Mise à jour** dans le site) :
+  l'agent fait `git pull` de **main** + `npm install` + build + redémarrage, et revient
+  en arrière si le site ne répond plus. Le `.env` et `data/` ne sont jamais touchés.
 
 > **Cas « dépôt privé »** : si un jour tu passes le dépôt en privé, il faut ajouter une
 > **deploy key** (clé SSH lecture seule) dans le conteneur pour que `git pull` fonctionne.
@@ -173,7 +173,7 @@ Le dépôt étant **public**, aucune authentification supplémentaire n'est néc
 | Le raccourci ne capture pas | Conflit avec une autre app | Change le raccourci dans Paramètres → Raccourcis |
 | « Tester la connexion » échoue | Mauvaise URL / jeton / site éteint | Vérifie l'URL, régénère un jeton, vérifie que le site tourne |
 | Le site ne s'ouvre pas à distance | Site absent du hub, ou pare-feu | Vérifie la fiche du site dans le hub et le pare-feu Proxmox (`verifier-site.sh`) |
-| Le Raccourci iPhone reçoit la page de connexion | `/api` pas ouvert dans le hub | Hub → Sites → MultiOutils → chemins ouverts sans connexion : `/api` |
+| Le Raccourci iPhone reçoit la page de connexion | Adresse pas ouverte dans le hub | Hub → Sites → MultiOutils → chemins ouverts sans connexion : `/api/health`, `/api/captures`, `/api/clips` |
 | Capture 🔴 erreur | Jeton révoqué ou quota atteint | Régénère un jeton / libère de l'espace |
 | L'app ne démarre pas avec Windows | Option désactivée | Paramètres → Général → Lancement au démarrage |
 | Mise à jour du site échoue | Dépôt passé en privé sans deploy key | Ajoute une deploy key (§5.2) |
@@ -185,6 +185,6 @@ Le dépôt étant **public**, aucune authentification supplémentaire n'est néc
 1. **Logiciel** : installer → assistant (dossier, raccourcis, démarrage auto) → capturer.
    *Fonctionne seul.*
 2. **Site** (optionnel) : script Proxmox → pare-feu + fiche dans le hub de la passerelle
-   → générer un jeton dans Réglages.
+   → créer un jeton dans Paramètres.
 3. **Connexion** (optionnelle) : Paramètres → Serveur distant → URL + jeton → tester.
-4. **Mises à jour** : bouton dans le logiciel, bouton dans le site.
+4. **Mises à jour** : bouton dans le logiciel, panel de la Passerelle pour le site.

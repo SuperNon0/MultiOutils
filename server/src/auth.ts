@@ -1,12 +1,12 @@
 import argon2 from 'argon2';
 import type { NextFunction, Request, Response } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { getDb } from './db';
+import { getDb } from './db.ts';
 
-// Le site ne lit AUCUNE identité : les pages sont protégées par la passerelle
-// Authentik (devant le site) et par le pare-feu Proxmox (port 3010 ouvert à la
-// passerelle seule). Ce module ne garde que les JETONS D'API « mo_… » qui
-// protègent /api, ouvert sans connexion dans le hub.
+// L'identité des personnes est lue par le kit de la Passerelle seul
+// (passerelle-kit/) : ce module ne garde que les JETONS D'API « mo_… » qui
+// protègent les adresses ouvertes sans connexion dans le hub (/api/captures,
+// /api/clips), appelées par le logiciel PC et les Raccourcis iPhone.
 
 // ── Jetons d'API (docs/04 §1) ────────────────────────────────────────────
 
@@ -37,8 +37,13 @@ export function listTokens(): TokenInfo[] {
     .all() as TokenInfo[];
 }
 
-export function revokeToken(id: string): void {
-  getDb().prepare('UPDATE api_tokens SET revoked = 1 WHERE id = ?').run(id);
+export function revokeToken(id: string): boolean {
+  return getDb().prepare('UPDATE api_tokens SET revoked = 1 WHERE id = ?').run(id).changes > 0;
+}
+
+/** Supprime un jeton pour de bon (bouton « Supprimer », après confirmation). */
+export function deleteToken(id: string): boolean {
+  return getDb().prepare('DELETE FROM api_tokens WHERE id = ?').run(id).changes > 0;
 }
 
 async function findValidToken(raw: string): Promise<string | null> {

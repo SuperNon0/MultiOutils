@@ -16,16 +16,17 @@ La **passerelle Authentik** de super-nono.cc est devant le site. Deux chemins :
 
 | Public | Par où | Qui vérifie |
 |---|---|---|
-| **Humain (navigateur)** | toutes les pages (galerie, Clips, Déposer, Réglages…) | **Authentik** (connexion de la passerelle). Le site ne lit aucune identité, n'a ni page de connexion ni mot de passe. |
-| **Logiciel PC, Raccourcis iPhone** | `/api/…`, **ouvert** dans le hub (sans connexion) | le site : **jeton d'API** `Authorization: Bearer mo_…` sur **chaque** route, sauf `GET /api/health`. |
+| **Humain (navigateur)** | toutes les pages (galerie, Clips, Déposer, Paramètres…) | **Authentik**, puis le **kit de la Passerelle** dans le site (mode « Moi seul ») : il ne croit les en-têtes `X-Authentik-*` que si `X-Passerelle-Cle` est une clé acceptée (`site.json` écrit par l'agent, sinon `PASSERELLE_CLE`). Sans personne reconnue : 401. Pas de page de connexion ni de mot de passe dans le site. |
+| **Logiciel PC, Raccourcis iPhone** | `/api/health`, `/api/captures`, `/api/clips` (et ce qui est dessous), **ouverts** dans le hub (sans connexion) | le site : **jeton d'API** `Authorization: Bearer mo_…` sur **chaque** route, sauf `GET /api/health`. |
 
-- Le jeton est généré dans **Réglages → Jetons d'API** ; seul son **hash** (argon2id)
+- Le jeton est créé dans **Paramètres → Jetons d'API** ; seul son **hash** (argon2id)
   est stocké (il n'est affiché qu'une fois à la création). Format strict : `mo_` + 43
   caractères base64url. Vérifications simultanées limitées (429 + `Retry-After: 1`).
 - Sous `/api`, **aucun cookie ni session** n'est lu. Une nouvelle route ajoutée sous
   `/api` est sous jeton par défaut (garde-fou posé avant toutes les routes).
-- Sans jeton ou avec un faux jeton : **401** `{ "error": "jeton invalide" }` partout,
-  sauf `/api/health`.
+- Sans jeton ou avec un faux jeton : **401** `{ "error": "jeton invalide" }` sur ces
+  trois adresses, sauf `/api/health`. Toute autre adresse sous `/api` (par exemple
+  `/api/commun/…`, servie par le kit) demande la connexion : 401 sans personne reconnue.
 
 ---
 
@@ -120,19 +121,19 @@ site sont refusés (403).
 | `GET /clips/deposer` · `POST /clips/deposer` | Page « Déposer » (texte, photo ou fichier quelconque) |
 | `POST /clips/:id/organize` | Modifier dossier & tags d'un clip |
 | `POST /clips/:id/delete` | Supprimer un clip |
-| `GET /admin` (`/reglages` y mène) | Réglages |
-| `POST /admin/tokens` · `POST /admin/tokens/:id/revoke` · `DELETE /admin/tokens/:id` | Gérer les jetons d'API |
-| `POST /admin/settings/max-upload` | Taille maximale d'envoi (Mo, sans redémarrage) |
-| `POST /admin/site` | Adresse du site, anciennes adresses, « derrière la passerelle » |
-| `POST /admin/update/check` · `POST /admin/update` · `GET /admin/update/status` | « Mettre à jour le site » (main seule, `git pull` + build + redémarrage) |
+| `GET /parametres` (`/admin` et `/reglages` y mènent) | Paramètres communs du panel (Apparence, Mise à jour, Mes données…) + sections du site |
+| `GET /admin/tokens` · `POST /admin/tokens` · `POST /admin/tokens/:id/revoke` · `POST /admin/tokens/:id/supprimer` · `DELETE /admin/tokens/:id` | Gérer les jetons d'API (en-tête `X-Site: 1` exigé pour les envois) |
+| `GET/PUT /api/commun/reglages` (kit) | Envois (taille max) et Adresse (adresse du site, anciennes adresses, derrière la passerelle) |
+| `GET /api/commun/donnees/export` · `POST /api/commun/donnees/import` (kit) | Mes données, format `multioutils-export/1` : dossiers, étiquettes, captures et clips (textes et réglages, sans les fichiers, jamais les jetons). L'import montre d'abord ce qu'il remplace et ne supprime rien. |
+| `GET /sante` · `GET /statut` (kit) | État du site pour l'agent et le hub |
 
-**Toujours ouverts sans connexion** (le hub les laisse passer, un téléphone les lit
-sans cookie) : `/manifest.webmanifest`, `/apple-touch-icon.png`, `/favicon.ico`,
-`/favicon.svg`, `/favicon-32.png`, `/icones/…png`. `/sw.js` (service worker) est lu
-avec le cookie de connexion : pas besoin de l'ouvrir.
+Les mises à jour passent par le panel de la Passerelle (agent) : le site n'a plus de
+route de mise à jour à lui.
 
-Se déconnecter : `/outpost.goauthentik.io/sign_out`. Mon compte :
-`https://auth.super-nono.cc/if/user/`.
+**Toujours ouverts sans connexion** (servis par le kit, le hub les laisse passer) :
+`/manifest.webmanifest`, `/icones/…png`, `/sw.js` et l'interface commune `/commun/`.
+
+Se déconnecter : dans Paramètres (lien commun du kit).
 
 ---
 

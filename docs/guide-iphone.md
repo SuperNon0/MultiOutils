@@ -13,10 +13,10 @@ Aucune app à installer : on utilise l'app **Raccourcis** d'Apple (déjà sur l'
 ## Avant de commencer : 2 informations à récupérer
 
 1. **L'URL de ton serveur** — `https://multioutils.super-nono.cc` (par la
-   passerelle ; elle doit être en **https**). `/api` y est ouvert sans connexion :
+   passerelle ; elle doit être en **https**). `/api/clips` y est ouvert sans connexion :
    c'est le jeton qui protège.
-2. **Un jeton API** — sur le site : **Administration → Jetons d'API →
-   « Générer un jeton »** (nom : `iPhone` par exemple). Copie-le : il ressemble à
+2. **Un jeton API** — sur le site : **Paramètres → Jetons d'API →
+   « Créer »** (nom : `iPhone` par exemple). Copie-le : il ressemble à
    `mo_XXXXXXXX…` et n'est affiché qu'une seule fois.
 
 > 💡 Tu peux réutiliser le jeton déjà configuré dans le logiciel PC, mais un jeton

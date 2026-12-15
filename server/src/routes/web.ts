@@ -2,18 +2,10 @@ import { Router } from 'express';
 import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db';
-import { uploadsDir } from '../env';
-import {
-  dateFr,
-  e,
-  errorBlock,
-  filtersBlock,
-  ic,
-  layout,
-  selectField
-} from '../html';
-import { getMaxUploadMb, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads';
+import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db.ts';
+import { uploadsDir } from '../env.ts';
+import { aide, dateFr, e, filtersBlock, ic, layout, messagePage, selectField } from '../html.ts';
+import { getMaxUploadMb, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
 import {
   ALLOWED_MIME,
   insertFileClip,
@@ -22,14 +14,14 @@ import {
   organizeClip,
   queryCaptures,
   sendClipRaw
-} from './api';
+} from './api.ts';
 
 /**
  * Interface web de consultation (docs/00 §7.1).
  *
- * Aucune vérification ici : la passerelle Authentik est devant TOUTES ces
- * pages (galerie, captures, Clips, Déposer, Réglages) et le pare-feu Proxmox
- * n'ouvre le port 3010 qu'à la passerelle. Le site ne lit aucune identité.
+ * Aucune vérification ici : la garde du kit de la Passerelle (posée avant ces
+ * routes, dans index.ts) refuse toute requête sans personne vérifiée. Le site
+ * est en « Moi seul » : qui entre peut tout faire, sans comptes ni rôles.
  */
 export const webRouter = Router();
 
@@ -78,12 +70,12 @@ webRouter.get('/', (req, res) => {
   const cards = items
     .map((c) => {
       const tags = parseTags(c.tags);
-      return `<a class="shot" href="/captures/${e(c.id)}">
-        <span class="shot-img"><img src="/media/${e(c.id)}" alt="${e(c.filename)}" loading="lazy"></span>
-        <span class="shot-meta">
-          <b class="shot-nom">${e(c.filename)}</b>
-          <span class="shot-sous">${dateFr(c.created_at)}${c.folder ? ` · ${e(c.folder)}` : ''}</span>
-          ${tags.length > 0 ? `<span class="shot-tags">${tags.map((t) => `<span class="etq">${e(t)}</span>`).join('')}</span>` : ''}
+      return `<a class="mo-shot" href="/captures/${e(c.id)}">
+        <span class="mo-shot-img"><img src="/media/${e(c.id)}" alt="${e(c.filename)}" loading="lazy"></span>
+        <span class="mo-shot-meta">
+          <b class="mo-shot-nom">${e(c.filename)}</b>
+          <span class="mo-shot-sous">${dateFr(c.created_at)}${c.folder ? ` · ${e(c.folder)}` : ''}</span>
+          ${tags.length > 0 ? `<span class="mo-shot-tags">${tags.map((t) => `<span class="mo-etq">${e(t)}</span>`).join('')}</span>` : ''}
         </span>
       </a>`;
     })
@@ -91,8 +83,8 @@ webRouter.get('/', (req, res) => {
 
   const champs = `${selectField('Dossier', 'folder', folderSet, filters.folder, 'Tous les dossiers')}
     ${selectField('Étiquette', 'tag', tagSet, filters.tag, 'Toutes les étiquettes')}
-    <label class="filtre-champ"><span class="lbl">Depuis le</span><input class="input" type="date" name="from" value="${e(filters.from ?? '')}"></label>
-    <label class="filtre-champ"><span class="lbl">Jusqu'au</span><input class="input" type="date" name="to" value="${e(filters.to ?? '')}"></label>`;
+    <label class="mo-filtre-champ"><span class="lbl">Depuis le</span><input class="input" type="date" name="from" value="${e(filters.from ?? '')}"></label>
+    <label class="mo-filtre-champ"><span class="lbl">Jusqu'au</span><input class="input" type="date" name="to" value="${e(filters.to ?? '')}"></label>`;
 
   const empty = actifs.length
     ? `<div class="carte vide">${ic('filter')}<b>Aucune capture avec ces filtres</b><span>Essaie d'en retirer un, ou réinitialise.</span><a class="btn sm" href="/">Réinitialiser</a></div>`
@@ -103,17 +95,17 @@ webRouter.get('/', (req, res) => {
       'Galerie',
       `<div class="page-h"><h1 class="page-t">Galerie<span class="n">${total}</span></h1></div>
       ${filtersBlock({ id: 'filtres-galerie', action: '/', champs, resetHref: '/', actifs })}
-      ${items.length === 0 ? empty : `<div class="grille-captures">${cards}</div>`}
+      ${items.length === 0 ? empty : `<div class="mo-grille-captures">${cards}</div>`}
       ${
         pages > 1
-          ? `<nav class="pager" aria-label="Pages">
+          ? `<nav class="mo-pager" aria-label="Pages">
               ${page > 1 ? `<a class="btn sm" href="${qs(page - 1)}">${ic('chevl', 's16')}Précédent</a>` : '<span></span>'}
-              <span class="pager-n">Page ${page} / ${pages}</span>
+              <span class="mo-pager-n">Page ${page} / ${pages}</span>
               ${page < pages ? `<a class="btn sm" href="${qs(page + 1)}">Suivant${ic('chev', 's16')}</a>` : '<span></span>'}
             </nav>`
           : ''
       }`,
-      { nav: true, active: 'gallery' }
+      { active: 'gallery' }
     )
   );
 });
@@ -126,15 +118,12 @@ webRouter.get('/captures/:id', (req, res) => {
     .get(req.params.id) as ServerCapture | undefined;
   if (!c) {
     res.status(404).send(
-      layout(
-        'Introuvable',
-        errorBlock({
-          titre: 'Capture introuvable',
-          texte: "Elle a peut-être été supprimée, ou le lien n'est plus valable.",
-          retour: { href: '/', label: 'Retour à la galerie' }
-        }),
-        { nav: true, active: 'gallery' }
-      )
+      messagePage({
+        titre: 'Capture introuvable',
+        texte: "Elle a peut-être été supprimée, ou le lien n'est plus valable.",
+        icone: 'compass',
+        active: 'gallery'
+      })
     );
     return;
   }
@@ -142,24 +131,26 @@ webRouter.get('/captures/:id', (req, res) => {
   res.send(
     layout(
       c.filename,
-      `<a class="btn sm gh retour" href="/">${ic('chevl', 's18')}Galerie</a>
-      <div class="page-h"><h1 class="page-t titre-long">${e(c.filename)}</h1></div>
-      <div class="chips infos">
+      `<a class="btn sm gh mo-retour" href="/">${ic('chevl', 's18')}Galerie</a>
+      <div class="page-h"><h1 class="page-t mo-titre-long">${e(c.filename)}</h1>
+        <a class="btn pri sm" href="/media/${e(c.id)}?download=1" download>${ic('download', 's16')}Télécharger</a>
+        <button class="btn sm ico" type="button" data-mo-menu="menu-${e(c.id)}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
+      </div>
+      <template id="menu-${e(c.id)}">
+        <button data-icone="external" data-href="/media/${e(c.id)}">Ouvrir l'image seule</button>
+        <button data-icone="trash" data-danger data-form="suppr-${e(c.id)}">Supprimer</button>
+      </template>
+      <form id="suppr-${e(c.id)}" method="post" action="/captures/${e(c.id)}/delete" hidden
+            data-confirmer="Cette capture sera supprimée du serveur. Le logiciel garde sa copie locale."
+            data-titre="Supprimer la capture ?" data-ok="Supprimer" data-danger></form>
+      <div class="chips mo-infos">
         <span class="chip">${ic('cal', 's16')}${dateFr(c.created_at)}</span>
         ${c.width && c.height ? `<span class="chip">${ic('layers', 's16')}${c.width} × ${c.height}</span>` : ''}
         ${c.folder ? `<a class="chip" href="/?folder=${encodeURIComponent(c.folder)}">${ic('lib', 's16')}${e(c.folder)}</a>` : ''}
         ${tags.map((t) => `<a class="chip" href="/?tag=${encodeURIComponent(t)}">${ic('hash', 's16')}${e(t)}</a>`).join('')}
       </div>
-      <div class="ligne actions">
-        <a class="btn pri" href="/media/${e(c.id)}?download=1" download>${ic('download', 's18')}Télécharger</a>
-        <form method="post" action="/captures/${e(c.id)}/delete"
-              data-confirmer="Cette capture sera supprimée du serveur. Le logiciel garde sa copie locale."
-              data-titre="Supprimer la capture ?" data-ok="Supprimer" data-danger>
-          <button class="btn dn" type="submit">${ic('trash', 's18')}Supprimer</button>
-        </form>
-      </div>
-      <div class="carte capture-view"><img src="/media/${e(c.id)}" alt="${e(c.filename)}"></div>`,
-      { nav: true, active: 'gallery' }
+      <div class="carte mo-capture-view"><img src="/media/${e(c.id)}" alt="${e(c.filename)}"></div>`,
+      { active: 'gallery' }
     )
   );
 });
@@ -258,45 +249,41 @@ webRouter.get('/clips', (req, res) => {
     .map((clip) => {
       const src = sourceOf(clip.source);
       const tags = parseTags(clip.tags);
+      const id = e(clip.id);
+      // Un bouton principal au plus ; le reste dans le menu « ⋯ ».
+      const principal =
+        clip.kind === 'text'
+          ? `<button class="btn sm" type="button" data-copy>${ic('copy', 's16')}Copier</button>`
+          : `<a class="btn sm" href="/clips/${id}/raw?download=1" download>${ic('download', 's16')}Télécharger</a>`;
       const body =
         clip.kind === 'text'
-          ? `<pre class="clip-text" data-clip>${e(clip.content ?? '')}</pre>
-             <div class="ligne">
-               <button class="btn sm" type="button" data-copy>${ic('copy', 's16')}Copier</button>
-               <button class="btn sm gh" type="button" data-expand>${ic('external', 's16')}Agrandir</button>
-             </div>`
+          ? `<pre class="mo-clip-text" data-clip>${e(clip.content ?? '')}</pre>`
           : clip.kind === 'image'
-            ? `<a class="clip-img" href="/clips/${e(clip.id)}/raw" target="_blank" rel="noopener">
-                 <img src="/clips/${e(clip.id)}/raw" alt="${e(clip.filename ?? '')}" loading="lazy">
+            ? `<a class="mo-clip-img" href="/clips/${id}/raw" target="_blank" rel="noopener">
+                 <img src="/clips/${id}/raw" alt="${e(clip.filename ?? '')}" loading="lazy">
                </a>`
-            : `<a class="clip-file" href="/clips/${e(clip.id)}/raw?download=1">
+            : `<a class="mo-clip-file" href="/clips/${id}/raw?download=1">
                  <span class="li-ic">${ic('download', 's18')}</span>
-                 <span class="tx"><b>${e(clip.filename ?? 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'} · toucher pour télécharger</small></span>
+                 <span class="tx"><b>${e(clip.filename ?? 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'}</small></span>
                </a>`;
-      return `<article class="carte clip">
-        <div class="clip-h">
+      const org = `${clip.folder ? `<a class="mo-etq" href="${e(href(clip.folder, ''))}">${ic('lib', 's16')}${e(clip.folder)}</a>` : ''}${tags
+        .map((tg) => `<a class="mo-etq" href="${e(href('', tg))}">#${e(tg)}</a>`)
+        .join('')}`;
+      return `<article class="carte mo-clip" data-clip-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
+        <div class="mo-clip-h">
           <span class="li-ic">${ic(src.icone, 's18')}</span>
           <span class="tx"><b>${src.label}</b><small>${dateFr(clip.created_at)}${clip.filename && clip.kind !== 'file' ? ` · ${e(clip.filename)}` : ''}</small></span>
-          <form method="post" action="/clips/${e(clip.id)}/delete" data-confirmer="Ce clip sera supprimé du serveur." data-titre="Supprimer le clip ?" data-ok="Supprimer" data-danger>
-            <button class="btn sm ico dn gh" type="submit" aria-label="Supprimer ce clip" title="Supprimer">${ic('trash', 's16')}</button>
-          </form>
+          ${principal}
+          <button class="btn sm ico gh" type="button" data-mo-menu="menu-${id}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
         </div>
         ${body}
-        ${
-          clip.folder || tags.length > 0
-            ? `<div class="clip-org-l">${clip.folder ? `<a class="etq" href="${e(href(clip.folder, ''))}">${ic('lib', 's16')}${e(clip.folder)}</a>` : ''}${tags
-                .map((tg) => `<a class="etq" href="${e(href('', tg))}">#${e(tg)}</a>`)
-                .join('')}</div>`
-            : ''
-        }
-        <details class="clip-org">
-          <summary>${ic('edit', 's16')}Dossier et étiquettes${ic('chevd', 's16 chev')}</summary>
-          <form method="post" action="/clips/${e(clip.id)}/organize" class="form" data-occupe>
-            <label><span class="lbl">Dossier</span><input class="input" type="text" name="folder" placeholder="Ex. : Travail / Projet A" value="${e(clip.folder ?? '')}"></label>
-            <label><span class="lbl">Étiquettes</span><input class="input" type="text" name="tags" placeholder="Séparées par des virgules" value="${e(tags.join(', '))}"></label>
-            <button class="btn sm pri" type="submit">${ic('check', 's16')}Enregistrer</button>
-          </form>
-        </details>
+        <div class="mo-clip-org-l"${org ? '' : ' hidden'}>${org}</div>
+        <template id="menu-${id}">
+          ${clip.kind === 'text' ? `<button data-icone="external" data-action="agrandir">Agrandir</button>` : `<button data-icone="external" data-href="/clips/${id}/raw">Ouvrir</button>`}
+          <button data-icone="edit" data-action="organiser">Dossier et étiquettes</button>
+          <button data-icone="trash" data-danger data-form="suppr-${id}">Supprimer</button>
+        </template>
+        <form id="suppr-${id}" method="post" action="/clips/${id}/delete" hidden data-confirmer="Ce clip sera supprimé du serveur." data-titre="Supprimer le clip ?" data-ok="Supprimer" data-danger></form>
       </article>`;
     })
     .join('');
@@ -313,27 +300,46 @@ webRouter.get('/clips', (req, res) => {
       'Clips',
       `<div class="page-h">
         <h1 class="page-t">Clips<span class="n">${clips.length}${more ? '+' : ''}</span></h1>
+        ${aide('Clips', "Les textes, photos et fichiers partagés depuis ton iPhone (menu Partager), la page Déposer ou le logiciel. Le logiciel PC les récupère tout seul toutes les 30 secondes.")}
         <a class="btn sm pri" href="/clips/deposer">${ic('plus', 's16')}Déposer</a>
       </div>
-      <p class="intro-p">Textes et photos partagés depuis ton iPhone (menu Partager),
-      la page Déposer ou le logiciel. Le logiciel PC les récupère automatiquement.</p>
       ${filtersBlock({ id: 'filtres-clips', action: '/clips', champs, resetHref: '/clips', actifs })}
-      ${clips.length === 0 ? empty : `<div class="grille-clips">${rows}</div>`}
+      ${clips.length === 0 ? empty : `<div class="mo-grille-clips">${rows}</div>`}
       ${more ? `<div class="ligne"><a class="btn sm" href="${e(href(filterFolder, filterTag, limit + CLIPS_PAGE))}">${ic('chevd', 's16')}Afficher plus de clips</a></div>` : ''}`,
-      { nav: true, active: 'clips' }
+      { active: 'clips' }
     )
   );
 });
 
 webRouter.post('/clips/:id/organize', (req, res) => {
-  const body = req.body as Record<string, string>;
-  organizeClip(req.params.id, {
-    folder: body.folder ?? null,
-    tags: (body.tags ?? '')
-      .split(',')
-      .map((tg) => tg.trim())
-      .filter((tg) => tg.length > 0)
-  });
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const avant = getDb().prepare('SELECT folder, tags FROM clips WHERE id = ?').get(req.params.id) as
+    | Pick<ServerClip, 'folder' | 'tags'>
+    | undefined;
+  const tags = Array.isArray(body.tags)
+    ? body.tags.map((tg) => String(tg).trim()).filter((tg) => tg.length > 0)
+    : String(body.tags ?? '')
+        .split(',')
+        .map((tg) => tg.trim())
+        .filter((tg) => tg.length > 0);
+  const ok = organizeClip(req.params.id, { folder: body.folder ? String(body.folder) : null, tags });
+  // Appel de site.js (X-Site: 1) : réponse JSON, avec l'état d'avant pour « Annuler ».
+  if (req.headers['x-site'] === '1') {
+    if (!ok || !avant) {
+      res.status(404).json({ ok: false, erreur: "Ce clip n'existe plus." });
+      return;
+    }
+    const apres = getDb().prepare('SELECT folder, tags FROM clips WHERE id = ?').get(req.params.id) as Pick<
+      ServerClip,
+      'folder' | 'tags'
+    >;
+    res.json({
+      ok: true,
+      avant: { folder: avant.folder, tags: parseTags(avant.tags) },
+      apres: { folder: apres.folder, tags: parseTags(apres.tags) }
+    });
+    return;
+  }
   res.redirect('/clips');
 });
 
@@ -341,25 +347,23 @@ webRouter.get('/clips/deposer', (_req, res) => {
   res.send(
     layout(
       'Déposer',
-      `<a class="btn sm gh retour" href="/clips">${ic('chevl', 's18')}Clips</a>
-      <div class="page-h"><h1 class="page-t">Déposer un clip</h1></div>
-      <div class="grille-depot">
-        <form method="post" action="/clips/deposer" class="carte depot form" data-occupe>
+      `<a class="btn sm gh mo-retour" href="/clips">${ic('chevl', 's18')}Clips</a>
+      <div class="page-h"><h1 class="page-t">Déposer un clip</h1>
+        ${aide('Déposer un clip', `Un texte, une photo ou n'importe quel fichier (PDF, documents, zip…), jusqu'à ${getMaxUploadMb()} Mo. Le logiciel PC le récupère tout seul. Depuis l'iPhone, le Raccourci « Envoyer à MultiOutils » fait la même chose depuis le menu Partager.`)}
+      </div>
+      <div class="mo-grille-depot">
+        <form method="post" action="/clips/deposer" class="carte mo-depot form" data-occupe>
           <h2 class="sec-t">${ic('type', 's18 acc')}Texte</h2>
           <textarea class="input" name="text" rows="6" placeholder="Colle ton texte ici…" aria-label="Texte" required></textarea>
           <button class="btn pri" type="submit">${ic('upload', 's18')}Envoyer</button>
         </form>
-        <form method="post" action="/clips/deposer" enctype="multipart/form-data" class="carte depot form" data-occupe>
+        <form method="post" action="/clips/deposer" enctype="multipart/form-data" class="carte mo-depot form" data-occupe>
           <h2 class="sec-t">${ic('download', 's18 acc')}Photo ou fichier</h2>
-          <p class="muted petit">Images, PDF, documents… n'importe quel type.</p>
-          <input class="input fichier" type="file" name="file" aria-label="Fichier" required>
+          <input class="input mo-fichier" type="file" name="file" aria-label="Fichier" required>
           <button class="btn pri" type="submit">${ic('upload', 's18')}Envoyer</button>
-          <p class="muted petit">Taille maximale : ${getMaxUploadMb()} Mo.</p>
         </form>
-      </div>
-      <p class="intro-p astuce">${ic('info', 's16')}<span>Astuce : depuis l'iPhone, le Raccourci « Envoyer à MultiOutils »
-      fait la même chose directement depuis le menu Partager (voir le guide dans la doc).</span></p>`,
-      { nav: true, active: 'deposer' }
+      </div>`,
+      { active: 'deposer' }
     )
   );
 });
@@ -368,15 +372,13 @@ webRouter.post('/clips/deposer', clipUpload.single('file'), (req, res) => {
   if (req.file) {
     if (rejectIfTooLarge(req.file)) {
       res.status(413).send(
-        layout(
-          'Fichier trop volumineux',
-          errorBlock({
-            titre: 'Fichier trop volumineux',
-            texte: `La limite est de ${getMaxUploadMb()} Mo. Elle se règle dans Réglages → Taille maximale d'envoi.`,
-            retour: { href: '/clips/deposer', label: 'Réessayer' }
-          }),
-          { nav: true, active: 'deposer' }
-        )
+        messagePage({
+          titre: 'Fichier trop volumineux',
+          texte: `La limite est de ${getMaxUploadMb()} Mo. Elle se règle dans Paramètres → Envois.`,
+          icone: 'alert',
+          retour: { href: '/clips/deposer', label: 'Réessayer' },
+          active: 'deposer'
+        })
       );
       return;
     }
