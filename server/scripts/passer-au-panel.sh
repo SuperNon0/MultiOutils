@@ -77,7 +77,7 @@ retour_arriere() {
   g reset -q --hard "$ANCIEN_COMMIT"
   if [ -n "$ANCIENNE_UNITE" ]; then printf '%s\n' "$ANCIENNE_UNITE" > "$UNITE"; fi
   ( cd "$SITE" && env -u NODE_ENV npm install --no-workspaces --include=dev --no-package-lock --no-audit --no-fund \
-      && env -u NODE_ENV npm run build ) > /root/multioutils-retour-$DATE.log 2>&1
+      && npm rebuild && env -u NODE_ENV npm run build ) > /root/multioutils-retour-$DATE.log 2>&1
   systemctl daemon-reload
   systemctl start "$SERVICE"
   sleep 3
@@ -168,9 +168,10 @@ else
 fi
 
 # ─── 8. Installation et compilation, sous le compte du site ──────────────────
-msg "8/10 Installation et compilation (Node 22 recompile argon2 et better-sqlite3)…"
+msg "8/10 Installation et compilation (npm rebuild refait argon2 et better-sqlite3 pour Node 22)…"
 runuser -u "$COMPTE" -- env -u NODE_ENV HOME="$MAISON" sh -c "cd '$SITE' \
   && npm install --no-workspaces --include=dev --no-package-lock --no-audit --no-fund \
+  && npm rebuild \
   && npm run build"
 [ -f "$SITE/dist/index.js" ] || die "Compilation incomplète : dist/index.js manque."
 ok "Site compilé."
@@ -204,7 +205,7 @@ msg "10/10 Redémarrage et vérification…"
 systemctl restart "$SERVICE"
 REPOND=0
 for _ in $(seq 1 30); do
-  if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/sante" && curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/health"; then
+  if curl -fs -o /dev/null "http://127.0.0.1:$PORT/sante" && curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/health"; then
     REPOND=1; break
   fi
   sleep 1
