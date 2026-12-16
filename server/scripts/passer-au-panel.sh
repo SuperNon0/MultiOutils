@@ -155,6 +155,15 @@ msg "6/10 /opt/multioutils au compte $COMPTE…"
 chown -R "$COMPTE:$COMPTE" "$DEPOT"
 chown root:root "$SITE/.env"
 chmod 600 "$SITE/.env"
+# Un agent déjà installé garde son site.json en root seul : le site, qui tourne
+# maintenant sous $COMPTE, ne pourrait plus le lire et refuserait tout le monde.
+# On fait comme l'agent : root:<groupe du site>, 0750 pour le dossier, 0640 pour le fichier.
+ETAT_AGENT="/var/lib/passerelle-agent"
+if [ -d "$ETAT_AGENT" ]; then
+  chgrp "$COMPTE" "$ETAT_AGENT" && chmod 750 "$ETAT_AGENT"
+  if [ -f "$ETAT_AGENT/site.json" ]; then chgrp "$COMPTE" "$ETAT_AGENT/site.json" && chmod 640 "$ETAT_AGENT/site.json"; fi
+  ok "site.json de l'agent lisible par $COMPTE."
+fi
 ok "Fait (le .env reste à root : systemd le lit)."
 
 # ─── 7. PASSERELLE_URL_SITE ──────────────────────────────────────────────────

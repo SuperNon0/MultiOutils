@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.8.1",
+    "date": "2026-12-16",
+    "titre": "Passage au panel : le site lit la clé de l'agent",
+    "points": [
+      "Si un agent était déjà installé, le script de passage rend sa clé lisible par le compte du site, pour que le site ne refuse plus tout le monde."
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-16",
     "titre": "La barre vient de la Passerelle",
