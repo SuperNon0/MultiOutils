@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
-import { env } from './env';
+import { env } from './env.ts';
 
 /** Schéma — copie conforme de docs/01-architecture.md §4.2. */
 const SCHEMA = `

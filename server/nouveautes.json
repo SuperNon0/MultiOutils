@@ -1,0 +1,67 @@
+[
+  {
+    "version": "0.8.1",
+    "date": "2026-12-16",
+    "titre": "Passage au panel : le site lit la clé de l'agent",
+    "points": [
+      "Si un agent était déjà installé, le script de passage rend sa clé lisible par le compte du site, pour que le site ne refuse plus tout le monde."
+    ]
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-12-16",
+    "titre": "La barre vient de la Passerelle",
+    "points": [
+      "Le menu de gauche, la barre du haut et les onglets du téléphone sont dessinés par la Passerelle, comme sur tous les sites.",
+      "Paramètres, Aide et Se déconnecter sont en bas de la barre ; le nombre de captures reste à côté de Galerie.",
+      "La recherche Ctrl K du site est retirée : les recherches dans la galerie et les clips restent."
+    ]
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-12-15",
+    "titre": "MultiOutils rejoint le panel de la Passerelle",
+    "points": [
+      "Le site a la même interface que tous les sites de la Passerelle : couleurs, menus, page Paramètres.",
+      "Mise à jour, sauvegardes et retour en arrière se font depuis le panel, ou depuis Paramètres → Mise à jour.",
+      "Paramètres : Jetons d'API, Envois et Adresse, avec les valeurs déjà enregistrées.",
+      "Mes données : exporter et importer les dossiers, les étiquettes, les captures et les clips.",
+      "Le logiciel PC et les Raccourcis iPhone marchent comme avant, avec le même jeton."
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-04",
+    "titre": "Connexion par la passerelle",
+    "points": [
+      "La connexion se fait par la passerelle super-nono.cc, avant d'arriver sur le site.",
+      "Plus de mot de passe ni de Cloudflare Access dans le site.",
+      "Tout /api reste sous jeton, sauf « Tester la connexion »."
+    ]
+  },
+  {
+    "version": "0.4.2",
+    "date": "2026-11-24",
+    "titre": "Clips plus fiables",
+    "points": [
+      "Les filtres des clips s'appliquent sur tous les clips, pas seulement les derniers.",
+      "Bouton « Afficher plus de clips »."
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-11-04",
+    "titre": "Mot de passe oublié réparé",
+    "points": [
+      "Le script de remise à zéro du mot de passe donne la bonne commande et s'arrête avec un message clair."
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-11-04",
+    "titre": "Nouveau design",
+    "points": [
+      "Le site prend le design Encre, sur ordinateur et sur téléphone."
+    ]
+  }
+]

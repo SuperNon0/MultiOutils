@@ -3,19 +3,22 @@ import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { requireApiToken } from '../auth';
-import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db';
-import { uploadsDir } from '../env';
-import { rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads';
-import { VERSION } from '../version';
+import { requireApiToken } from '../auth.ts';
+import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db.ts';
+import { uploadsDir } from '../env.ts';
+import { rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
+import { VERSION } from '../version.ts';
 
 /**
  * API pour le logiciel PC et les Raccourcis iPhone (docs/04 §2).
  *
- * /api est OUVERT dans le hub de la passerelle (sans connexion Authentik) :
- * il est joignable depuis Internet. Chaque route exige donc un jeton Bearer
- * « mo_… » valide, SAUF GET /api/health (lecture seule, sans donnée).
- * Aucune route ne lit de cookie ni de session.
+ * /api/health, /api/captures et /api/clips sont OUVERTS dans le hub de la
+ * passerelle (sans connexion Authentik) et laissés passer par le kit
+ * (`publics`, passerelle.ts) : ils sont joignables depuis Internet. Chaque
+ * route exige donc un jeton Bearer « mo_… » valide, SAUF GET /api/health
+ * (lecture seule, sans donnée). Aucune route ne lit de cookie ni de session.
+ * Les autres adresses sous /api passent d'abord par la garde du kit (personne
+ * vérifiée), puis par ce garde-fou : elles sont aussi sous jeton.
  */
 export const apiRouter = Router();
 

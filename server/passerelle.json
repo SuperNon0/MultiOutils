@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "nom": "MultiOutils",
+  "langage": "node",
+  "utilisateur": "multioutils",
+  "service": {"type": "systemd", "nom": "multioutils"},
+  "installer": ["npm install --no-workspaces --include=dev --no-package-lock --no-audit --no-fund", "npm run build"],
+  "sante": "http://127.0.0.1:3010/sante",
+  "sauvegarde": {"chemins": ["data/"], "exclure": ["data/sauvegardes/"]},
+  "modules": ["parametres", "apparence", "identite", "ecran_accueil", "donnees", "maj", "version", "journal", "statut", "aide", "maintenance"],
+  "nouveautes": "nouveautes.json",
+  "idees": "IDEES.md"
+}

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Response } from 'express';
 
-export const publicDir = path.resolve(__dirname, '..', 'public');
+export const publicDir = path.resolve(import.meta.dirname, '..', 'public');
 
 const empreintes = new Map<string, string>();
 

@@ -6,6 +6,10 @@
 # Une mise à jour (git pull + docker compose up -d --build) ne touche ni au .env
 # ni au dossier de données.
 #
+# L'image est construite sur Node 22 (server/Dockerfile). Sans agent de la
+# Passerelle dans le conteneur, mets PASSERELLE_CLE dans le .env (clé du hub)
+# pour que le kit croie les en-têtes de la passerelle.
+#
 # À faire tourner dans une VM/LXC Debian sur Proxmox, ou n'importe quel hôte Docker.
 
 services:

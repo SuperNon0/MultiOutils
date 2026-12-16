@@ -37,7 +37,7 @@ npm test            # tests · npm run typecheck · npm run build:app
 ## 🧩 Contenu prévu (monorepo)
 
 - `desktop-app/` — application Electron (capture, éditeur, bibliothèque, modules)
-- `server/` — serveur auto-hébergé + interface web (consultation à distance)
+- `server/` — serveur auto-hébergé + interface web (consultation à distance), branché au panel de la Passerelle (kit, agent, interface commune)
 - `streamdeck-plugin/` — plugin Stream Deck
 
 ## ✨ Grandes lignes

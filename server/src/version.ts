@@ -4,7 +4,7 @@ import path from 'node:path';
 function readVersion(): string {
   try {
     const pkg = JSON.parse(
-      fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')
+      fs.readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8')
     ) as { version?: string };
     return pkg.version ?? '0.0.0';
   } catch {
@@ -12,5 +12,5 @@ function readVersion(): string {
   }
 }
 
-/** Version installée du serveur (affichée par /api/health et l'admin). */
+/** Version installée du site (affichée par /api/health ; suit la 1re entrée de nouveautes.json). */
 export const VERSION = readVersion();

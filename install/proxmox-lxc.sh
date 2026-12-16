@@ -13,13 +13,16 @@
 #  Ce qu'il fait :
 #    1. Vérifie qu'on est bien sur un hôte Proxmox.
 #    2. Crée un conteneur LXC Debian 12 (non privilégié).
-#    3. Installe Node.js 20 + le serveur MultiOutils (isolé du monorepo).
+#    3. Installe Node.js 22 + le site MultiOutils (isolé du monorepo), sous
+#       un compte système « multioutils » (clone complet du dépôt).
 #    4. Crée un service systemd (démarrage auto, redémarrage auto).
 #    5. Affiche l'adresse d'accès et les étapes pour la passerelle.
 #
 #  Accès depuis Internet : par la passerelle Authentik de super-nono.cc (le
 #  tunnel Cloudflare est celui de la passerelle). Rien de Cloudflare ici, aucune
-#  question de clé ou de mot de passe.
+#  question de clé ou de mot de passe. Ensuite, le site se branche au panel de
+#  la Passerelle (« Brancher l'agent ») : mises à jour, sauvegardes, retour en
+#  arrière.
 #
 #  Mode non-interactif : passe ASSUME_YES=1 et les variables voulues.
 # =============================================================================
@@ -118,7 +121,7 @@ pct start "$CTID"
 sleep 5
 
 # ─── Installation du serveur dans le conteneur ────────────────────────────────
-msg "Installation de Node.js + serveur MultiOutils (peut prendre quelques minutes)…"
+msg "Installation de Node.js 22 + site MultiOutils (peut prendre quelques minutes)…"
 pct exec "$CTID" -- env \
   APP_PORT="$APP_PORT" REPO_URL="$REPO_URL" REPO_BRANCH="$REPO_BRANCH" \
   bash -eux <<'EOF'
@@ -127,21 +130,19 @@ apt-get update
 # build-essential + python3 : nécessaires aux modules natifs (argon2, better-sqlite3)
 apt-get install -y curl git ca-certificates build-essential python3
 
-# Node.js 20 (NodeSource)
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+# Node.js 22 (NodeSource) : le kit de la Passerelle demande 22.18 ou plus
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)'
 
-# Récupération du code
+# Compte système du site : le code, l'installation et le service tournent sous lui.
+id -u multioutils >/dev/null 2>&1 || useradd --system --home-dir /var/lib/multioutils --create-home --shell /usr/sbin/nologin multioutils
+
+# Récupération du code : clone COMPLET (l'agent du panel fait les mises à jour
+# et les retours en arrière avec git).
 mkdir -p /opt
 rm -rf /opt/multioutils
-git clone --branch "$REPO_BRANCH" --depth 1 "$REPO_URL" /opt/multioutils
-git config --global --add safe.directory /opt/multioutils
-
-# Installation + build du SERVEUR UNIQUEMENT (--no-workspaces ignore le monorepo,
-# donc pas d'Electron ni d'app desktop installés sur le serveur).
-cd /opt/multioutils/server
-npm install --no-workspaces --no-package-lock --no-audit --no-fund
-npm run build
+git clone --branch "$REPO_BRANCH" "$REPO_URL" /opt/multioutils
 
 # Dossier de données + fichier d'environnement (créé seulement s'il n'existe
 # pas : jamais écrasé). Aucun secret dedans.
@@ -153,22 +154,33 @@ HOST=0.0.0.0
 DATA_DIR=/opt/multioutils/server/data
 NODE_ENV=production
 TRUST_PROXY=1
+PASSERELLE_URL_SITE=https://multioutils.super-nono.cc
 ENV
 fi
+chown -R multioutils:multioutils /opt/multioutils
+chown root:root /opt/multioutils/server/.env
+chmod 600 /opt/multioutils/server/.env
 
-# Service systemd (démarre le serveur, redémarre en cas de crash)
+# Installation + build du SITE UNIQUEMENT (--no-workspaces ignore le monorepo,
+# donc pas d'Electron ni d'app desktop installés sur le serveur). Mêmes
+# commandes que « installer » dans server/passerelle.json.
+runuser -u multioutils -- env -u NODE_ENV HOME=/var/lib/multioutils sh -c 'cd /opt/multioutils/server \
+  && npm install --no-workspaces --include=dev --no-package-lock --no-audit --no-fund \
+  && npm run build'
+
+# Service systemd (même unité que server/scripts/passer-au-panel.sh)
 cat > /etc/systemd/system/multioutils.service <<UNIT
 [Unit]
-Description=MultiOutils server
+Description=MultiOutils (site, branché au panel de la Passerelle)
 After=network.target
 
 [Service]
 Type=simple
+User=multioutils
+Group=multioutils
 WorkingDirectory=/opt/multioutils/server
 EnvironmentFile=/opt/multioutils/server/.env
 ExecStart=/usr/bin/node dist/index.js
-# always (pas on-failure) : le bouton « Mettre à jour le site » arrête le
-# process proprement après la mise à jour — il doit être relancé quand même.
 Restart=always
 RestartSec=5
 
@@ -228,10 +240,13 @@ echo "     ACCEPT depuis l'IP de la passerelle vers le port ${APP_PORT} (OBLIGAT
 echo "  2. Hub de la passerelle → Sites → Ajouter :"
 echo "        Nom : MultiOutils · Sous-domaine : multioutils"
 echo "        Cible : ${CT_IP:-<IP-du-conteneur>}:${APP_PORT}"
-echo "        Chemins ouverts sans connexion : /api"
-echo "  3. Ouvre https://multioutils.super-nono.cc → Réglages → Jetons d'API"
-echo "     → « Générer un jeton » (copie-le)."
-echo "  4. Dans le logiciel : Paramètres → Serveur distant → adresse + jeton."
+echo "        Chemins ouverts sans connexion (une par ligne) :"
+echo "        /api/health  /api/captures  /api/clips"
+echo "  3. Passerelle → Sites → MultiOutils → « Brancher l'agent » :"
+echo "        dossier /opt/multioutils/server, puis colle la commande dans le conteneur."
+echo "  4. Ouvre https://multioutils.super-nono.cc → Paramètres → Jetons d'API"
+echo "     → « Créer un jeton » (copie-le)."
+echo "  5. Dans le logiciel : Paramètres → Serveur distant → adresse + jeton."
 echo
 echo "  Changer le port plus tard :"
 echo "     pct exec $CTID -- sed -i 's/^PORT=.*/PORT=NOUVEAU/' /opt/multioutils/server/.env"
