@@ -52,7 +52,8 @@ const PROVIDERS: Array<[ProviderKey, string]> = [
   ['aliases', 'arrow'],
   ['steam', 'play'],
   ['homeassistant', 'home'],
-  ['spotify', 'play']
+  ['spotify', 'play'],
+  ['sites', 'compass']
 ];
 
 /**

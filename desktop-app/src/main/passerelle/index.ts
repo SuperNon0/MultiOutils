@@ -17,6 +17,7 @@ import { getMainWindow, inkBackground, preloadPath } from '../windows';
 import { AgentLogiciel, lireSiteJson, noterErreur, noterMajDispo } from './agent';
 import { dossierLogiciel, dossierPasserelle, fichier } from './chemins';
 import { sourceCommun } from './commun';
+import { definirSourceSites } from './registre';
 import { MesSites } from './sites';
 
 /** La recherche GitHub est relancée en fond quand l'agent est là (pastille du hub). */
@@ -40,6 +41,7 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
     path.join(app.getPath('userData'), 'mes-sites.json'),
     sitesPreload
   );
+  definirSourceSites(sites);
 
   // ── Apparence : celle de Noë sur le hub, dans les deux sens ───────────
   let apparenceHub: ApparenceHub | null = null;

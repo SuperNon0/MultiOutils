@@ -20,6 +20,7 @@ import type {
   LauncherStats
 } from '../../../common/launcher';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
+import { sourceSites } from '../../passerelle/registre';
 import { LauncherEngine, type Provider } from './core/engine';
 import { pushHistory, UsageRecord } from './core/ranking';
 import {
@@ -31,6 +32,7 @@ import {
 import { createAliasesProvider } from './providers/aliases';
 import { createHomeAssistantProvider, HomeAssistantClient } from './providers/homeassistant';
 import { createSpotifyProvider, SpotifyClient, type SpotifyTokens } from './providers/spotify';
+import { createSitesProvider } from './providers/sites';
 import { createSteamProvider, SteamLibrary } from './providers/steam';
 import { BookmarkIndex, createBookmarksProvider } from './providers/bookmarks';
 import type { LauncherEnv } from './providers/env';
@@ -347,6 +349,7 @@ export function createLauncherMainModule(): MainToolModule {
           history: () => ha?.history() ?? []
         }),
         spotify: createSpotifyProvider(env, spotifyClient),
+        sites: createSitesProvider(env, () => sourceSites()?.etat() ?? null),
         history: createHistoryProvider(env, (q) => {
           history = history.filter((h) => h !== q);
           scheduleSave();

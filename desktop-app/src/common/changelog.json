@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-16",
+    "titre": "Tous tes sites dans MultiOutils",
+    "nouveautes": [
+      "Mes sites : la barre de gauche montre tes outils, puis tes sites de la Passerelle (Ciné, BotPanel, le hub…). Un clic ouvre le site dans la fenêtre de MultiOutils, et ses menus se déplient sous son nom.",
+      "Un point rouge signale un site en panne, une pastille rose une nouvelle version.",
+      "Connexion à tes sites dans l’appli (clé d’accès ou e-mail), gardée un mois. « Se déconnecter » en bas de la barre.",
+      "Si un site ne répond pas, un écran le dit avec un bouton « Réessayer ».",
+      "« Réglages » s’appelle maintenant « Paramètres », rangés comme sur tes sites : Apparence, Identification, MultiOutils, Mes données, Mise à jour, Quoi de neuf, Journal d’erreurs, Aide.",
+      "Paramètres → Mes sites : choisis les sites affichés et leur ordre (glisser pour ranger).",
+      "L’apparence (couleur, thème, taille du texte, contraste, animations) est la même que sur le hub, dans les deux sens. La couleur menthe devient rose.",
+      "Alt+Espace : tape « ciné » pour ouvrir Ciné, ou « ciné listes » pour ouvrir cette page.",
+      "Ctrl+K cherche aussi dans tes sites et leurs pages. Ctrl+, ouvre les Paramètres.",
+      "Le logiciel se branche à l’agent du panel : ses erreurs arrivent dans le Journal d’erreurs du hub, et « Mettre à jour » sur le hub lance la mise à jour de l’appli."
+    ]
+  },
+  {
     "version": "0.21.3",
     "date": "2026-12-15",
     "titre": "Soundboards et micro virtuel : corrections",

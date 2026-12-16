@@ -113,6 +113,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   steam: 'launcher.provider.steam',
   homeassistant: 'launcher.provider.homeassistant',
   spotify: 'launcher.provider.spotify',
+  sites: 'launcher.provider.sites',
   history: 'launcher.provider.history'
 };
 
