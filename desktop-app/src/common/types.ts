@@ -17,20 +17,41 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   delayed: 'CommandOrControl+Shift+D'
 };
 
-/** Couleurs d'accent du design « encre » (design-encre/LISEZMOI.md §3). */
-export type AppearanceAccent = 'lavande' | 'or' | 'ambre' | 'corail' | 'menthe';
+/**
+ * Couleurs d'accent d'Encre (interface commune du hub). Depuis Encre 1.4 la
+ * menthe (un vert) est remplacée par le rose : une ancienne « menthe » devient
+ * « rose ».
+ */
+export type AppearanceAccent = 'or' | 'ambre' | 'corail' | 'rose' | 'lavande';
 /** Thème : automatique (suit le système), sombre ou clair forcé. */
 export type AppearanceTheme = 'auto' | 'sombre' | 'clair';
+export type AppearanceTaille = 'normale' | 'grande' | 'plus-grande' | 'tres-grande';
 
-/** Apparence partagée par toutes les fenêtres (et lue par le module Lanceur). */
+/**
+ * Apparence de Noë, la même que sur tous les sites : elle vient du hub
+ * (site.json de l'agent) et y retourne quand elle change ici.
+ */
 export interface AppearanceSettings {
   accent: AppearanceAccent;
   theme: AppearanceTheme;
+  taille: AppearanceTaille;
+  contraste: 'normal' | 'renforce';
+  mouvement: 'normal' | 'reduit';
+  /** Moment du choix (ms) : le plus récent gagne entre le hub et le logiciel. */
+  t: number;
 }
 
-export const APPEARANCE_ACCENTS: AppearanceAccent[] = ['lavande', 'or', 'ambre', 'corail', 'menthe'];
-export const APPEARANCE_THEMES: AppearanceTheme[] = ['auto', 'sombre', 'clair'];
-export const DEFAULT_APPEARANCE: AppearanceSettings = { accent: 'lavande', theme: 'auto' };
+export const APPEARANCE_ACCENTS: AppearanceAccent[] = ['or', 'ambre', 'corail', 'rose', 'lavande'];
+export const APPEARANCE_THEMES: AppearanceTheme[] = ['auto', 'clair', 'sombre'];
+export const APPEARANCE_TAILLES: AppearanceTaille[] = ['normale', 'grande', 'plus-grande', 'tres-grande'];
+export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  accent: 'lavande',
+  theme: 'auto',
+  taille: 'normale',
+  contraste: 'normal',
+  mouvement: 'normal',
+  t: 0
+};
 
 export interface AppSettings {
   language: Language;
@@ -75,6 +96,8 @@ export interface AppSettings {
   aiGeminiFreeTier: boolean;
   /** Notifications (pop-ups) : emplacement, son, familles activées. */
   notifications: NotifSettings;
+  /** Mes sites : sites cachés de la barre et ordre choisi. */
+  mesSites: { masques: number[]; ordre: number[] };
 }
 
 // ── Extraire le texte / Traduction IA ─────────────────────────────────────

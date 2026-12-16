@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "nom": "MultiOutils (logiciel)",
+  "genre": "logiciel",
+  "langage": "node",
+  "nouveautes": "src/common/changelog.json",
+  "modules": ["erreurs", "nouveautes"]
+}

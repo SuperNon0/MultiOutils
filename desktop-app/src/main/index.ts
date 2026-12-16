@@ -28,6 +28,9 @@ import { TrayController } from './tray';
 import { streamDeckTheme } from '../common/streamdeck';
 import { setupStreamDeckPlugin } from './streamdeck-plugin';
 import { setupUpdater } from './updater';
+import { noterMajDispo, surveillerErreursPrincipal } from './passerelle/agent';
+import { SCHEMA_COMMUN_PRIVILEGES, servirCommun } from './passerelle/commun';
+import { setupPasserelle } from './passerelle';
 import {
   applyAppearance,
   broadcast,
@@ -40,12 +43,18 @@ import {
 
 // Protocole interne servant les images à la galerie sans désactiver la
 // sécurité web : mo-media://capture/<id> et mo-media://thumb/<id>.
+// mo-commun://v1/… : l'interface commune du hub (style Encre), copie de l'agent
+// ou copie de secours livrée dans l'installeur (passerelle/commun.ts).
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'mo-media',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
-  }
+  },
+  SCHEMA_COMMUN_PRIVILEGES
 ]);
+
+// Erreurs du processus principal : notées pour le journal d'erreurs du hub.
+surveillerErreursPrincipal();
 
 // Une seule instance : relancer l'app remet la fenêtre au premier plan.
 if (!app.requestSingleInstanceLock()) {
@@ -105,6 +114,8 @@ async function bootstrap(): Promise<void> {
     runLocalCommand: (id) => localService.run(id)
   };
 
+  servirCommun();
+
   // Résolution des images (l'accès fichier reste confiné au process main).
   const repo = new CaptureRepo(db);
   let audioMedia: ((id: string, request: Request) => Promise<Response>) | undefined;
@@ -153,7 +164,9 @@ async function bootstrap(): Promise<void> {
   const launchedFor = handleArgv(process.argv);
 
   registerHostIpc(ctx);
-  setupUpdater(ctx);
+  const updater = setupUpdater(ctx, { onDisponible: noterMajDispo });
+  // Le panel de la Passerelle : agent, apparence du hub, « Mes sites ».
+  const passerelle = setupPasserelle(ctx, () => updater);
   setupStreamDeckPlugin();
   // Couleurs des touches Stream Deck : le plugin suit l'accent et le thème de l'app.
   localService.registerRoute('GET', /^\/theme$/, () => streamDeckTheme(settings.get().appearance, nativeTheme.shouldUseDarkColors));
@@ -182,6 +195,7 @@ async function bootstrap(): Promise<void> {
   }
 
   app.on('will-quit', () => {
+    passerelle.arreter();
     shortcuts.dispose();
     registry.deactivateAll();
     localService.stop();

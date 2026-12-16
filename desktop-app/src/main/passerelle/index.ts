@@ -1,0 +1,159 @@
+/**
+ * Le logiciel dans la Passerelle (cahier « Lanceur MultiOutils, partie 2 ») :
+ * agent du panel (M1), apparence venue du hub (M2), « Mes sites » (M3 à M9).
+ * Le lien actuel logiciel → site MultiOutils (captures, clips, jetons mo_)
+ * n'est pas touché : il vit à côté, dans ses modules.
+ */
+import { app, ipcMain, type Rectangle } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ApparenceHub, EtatPanel, MessageHote } from '../../common/passerelle';
+import type { AppSettings } from '../../common/types';
+import { applySettings } from '../ipc';
+import type { MainHostContext } from '../module-registry';
+import { normalizeAppearance } from '../settings';
+import type { UpdaterControl } from '../updater';
+import { getMainWindow, inkBackground, preloadPath } from '../windows';
+import { AgentLogiciel, lireSiteJson, noterErreur, noterMajDispo } from './agent';
+import { dossierLogiciel, dossierPasserelle, fichier } from './chemins';
+import { sourceCommun } from './commun';
+import { MesSites } from './sites';
+
+/** La recherche GitHub est relancée en fond quand l'agent est là (pastille du hub). */
+const VERIFIER_MAJ_MS = 6 * 3600_000;
+
+export interface Passerelle {
+  sites: MesSites;
+  arreter(): void;
+}
+
+export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterControl | null): Passerelle {
+  const sitesPreload = path.join(path.dirname(preloadPath()), 'sites.js');
+  const sites = new MesSites(
+    {
+      fenetre: getMainWindow,
+      choix: () => ctx.settings.get().mesSites ?? { masques: [], ordre: [] },
+      fond: inkBackground,
+      envoyer: (canal, donnees) => getMainWindow()?.webContents.send(canal, donnees),
+      onConnecte: () => void synchroniserApparence()
+    },
+    path.join(app.getPath('userData'), 'mes-sites.json'),
+    sitesPreload
+  );
+
+  // ── Apparence : celle de Noë sur le hub, dans les deux sens ───────────
+  let apparenceHub: ApparenceHub | null = null;
+  let dernierEnvoi = 0;
+  const recevoirApparence = (a: ApparenceHub | null): void => {
+    if (!a || typeof a.t !== 'number') return;
+    apparenceHub = a;
+    const ici = ctx.settings.get().appearance;
+    if (a.t > (ici.t ?? 0)) {
+      dernierEnvoi = a.t; // venue du hub : rien à renvoyer
+      applySettings(ctx, { appearance: normalizeAppearance(a) });
+    }
+  };
+  const envoyerApparence = async (a: AppSettings['appearance']): Promise<void> => {
+    if (!a.t || a.t <= dernierEnvoi || a.t <= (apparenceHub?.t ?? 0)) return;
+    dernierEnvoi = a.t;
+    try {
+      const corps = { accent: a.accent, theme: a.theme, taille: a.taille, contraste: a.contraste, mouvement: a.mouvement, t: a.t };
+      const r = await sites.appelHub('/api/apparence', { method: 'PUT', body: JSON.stringify(corps) });
+      if (r.ok) apparenceHub = corps;
+    } catch {
+      // hors ligne ou pas connecté : le hub la reprendra au prochain choix
+    }
+  };
+  /** Après une connexion : l'apparence du compte (plus récente que site.json ?). */
+  const synchroniserApparence = async (): Promise<void> => {
+    try {
+      const r = await sites.appelHub('/api/apparence');
+      if (!r.ok) return;
+      const a = ((await r.json()) as { apparence?: ApparenceHub | null }).apparence ?? null;
+      if (a) recevoirApparence(a);
+      void envoyerApparence(ctx.settings.get().appearance);
+    } catch {
+      // rien
+    }
+  };
+  ctx.events.on('settings-changed', (s: AppSettings) => void envoyerApparence(s.appearance));
+
+  // ── Agent ──────────────────────────────────────────────────────────────
+  const agent = new AgentLogiciel({
+    onSiteJson: (s) => {
+      sites.regler(s.hub);
+      recevoirApparence(s.apparence);
+      getMainWindow()?.webContents.send('panel:change');
+    },
+    onDemandeMaj: () => {
+      void updater()?.mettreAJour();
+    }
+  });
+  const premier = lireSiteJson();
+  if (premier) sites.regler(premier.hub);
+  agent.demarrer();
+  sites.demarrer();
+
+  // Recherche GitHub en fond quand l'agent est là : le hub montre « nouvelle version ».
+  const verifierMaj = (): void => {
+    if (agent.installe && app.isPackaged) void updater()?.verifier();
+  };
+  const verifMaj = setInterval(verifierMaj, VERIFIER_MAJ_MS);
+  setTimeout(verifierMaj, 60_000);
+
+  // ── IPC ────────────────────────────────────────────────────────────────
+  ipcMain.handle('sites:etat', () => ({ etat: sites.etat(), logos: sites.logos() }));
+  ipcMain.on('sites:ouvrir', (_e, id: unknown, chemin: unknown) => {
+    if (typeof id === 'number') sites.ouvrir(id, typeof chemin === 'string' ? chemin : undefined);
+  });
+  ipcMain.on('sites:quitter', () => sites.quitter());
+  ipcMain.on('sites:zone', (_e, zone: Rectangle | null) => sites.reglerZone(zone));
+  ipcMain.handle('sites:couvrir', (_e, oui: boolean) => sites.couvrir(Boolean(oui)));
+  ipcMain.on('sites:recharger', (_e, id: unknown) => sites.recharger(typeof id === 'number' ? id : undefined));
+  ipcMain.on('sites:retour', () => sites.retour());
+  ipcMain.on('sites:chercher', (_e, texte: unknown) => {
+    const m: MessageHote = { passerelle: 'chercher', texte: String(texte ?? '').slice(0, 200), v: 1 };
+    sites.versSite(m);
+  });
+  ipcMain.handle('sites:rafraichir', () => sites.rafraichir());
+  ipcMain.handle('sites:deconnecter', () => sites.deconnecter());
+  ipcMain.handle('panel:etat', (): EtatPanel => {
+    const s = lireSiteJson();
+    return {
+      agentInstalle: agent.installe,
+      agentLance: agent.lance,
+      siteJson: s?.recu ?? '',
+      commun: sourceCommun(),
+      hub: sites.etat().hub,
+      dossier: dossierPasserelle(),
+      dossierLogiciel: dossierLogiciel()
+    };
+  });
+  ipcMain.on('panel:erreur', (e, err: { message?: unknown; detail?: unknown; chemin?: unknown }) => {
+    let fenetre = '';
+    try {
+      fenetre = new URL(e.sender.getURL()).hash.replace(/^#\/?/, '').split('/')[0] || 'fenêtre principale';
+    } catch {
+      fenetre = 'fenêtre';
+    }
+    noterErreur({
+      message: String(err?.message ?? ''),
+      detail: String(err?.detail ?? ''),
+      chemin: String(err?.chemin ?? '') || fenetre
+    });
+  });
+
+  // L'agent relève les erreurs dans ce dossier : il doit exister dès qu'il est installé.
+  if (fs.existsSync(fichier('agent.json'))) fs.mkdirSync(dossierPasserelle(), { recursive: true });
+
+  return {
+    sites,
+    arreter() {
+      clearInterval(verifMaj);
+      sites.arreter();
+      agent.arreter();
+    }
+  };
+}
+
+export { noterMajDispo };

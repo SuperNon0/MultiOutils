@@ -11,7 +11,16 @@ export default defineConfig({
     plugins: [external]
   },
   preload: {
-    plugins: [external]
+    plugins: [external],
+    build: {
+      rollupOptions: {
+        // index : fenêtres du logiciel ; sites : vues « Mes sites » (contrat « hôte »)
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          sites: resolve(__dirname, 'src/preload/sites.ts')
+        }
+      }
+    }
   },
   renderer: {
     plugins: [react()],
