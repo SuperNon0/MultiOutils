@@ -9,7 +9,7 @@
    - Clips : Copier, Agrandir, Dossier et étiquettes (avec « Annuler »).
    - Filtres : dans une feuille du bas sur téléphone.
    - Paramètres → Jetons d'API : section dessinée ici (Commun.section).
-   - Recherche rapide (Ctrl K) : pages, réglages, dossiers et étiquettes.
+   La barre (menu, onglets, « Plus ») est dessinée par le hub : rien ici.
    Le service worker, le manifeste et le bouton « Installer » viennent du kit. */
 (function () {
   "use strict";
@@ -279,51 +279,6 @@
         E.feuille({ titre: "Filtres", html: "" }).corps.append(clone);
       }
     });
-
-    /* ------------------------------------------- recherche rapide (Ctrl K) */
-    E.recherche.placeholder = "Une page, un réglage, un dossier…";
-    /* Les raccourcis gardent toujours au moins une ligne : la recherche
-       n'affiche ainsi jamais son message « Rien trouvé », qui porte un style
-       en ligne que la CSP du site refuse (style-src 'self'). */
-    var repli = { titre: "Galerie", sous: "Revenir à toutes les captures", icone: "grid", href: "/" };
-    class Raccourcis extends Array {
-      static get [Symbol.species]() { return Array; }
-      filter(fn) { var r = Array.prototype.filter.call(this, fn); return r.length ? r : [repli]; }
-    }
-    E.recherche.raccourcis = Raccourcis.from([
-      { titre: "Galerie", sous: "Toutes les captures", icone: "grid", mots: "captures images photos", href: "/" },
-      { titre: "Clips", sous: "Textes, photos et fichiers partagés", icone: "layers", mots: "presse-papiers textes", href: "/clips" },
-      { titre: "Déposer un clip", sous: "Texte, photo ou fichier", icone: "upload", mots: "envoyer ajouter", href: "/clips/deposer" },
-      { titre: "Paramètres", icone: "gear", mots: "reglages options", href: "/parametres" },
-      { titre: "Apparence", sous: "Couleur, thème, taille du texte", icone: "palette", mots: "couleur theme sombre clair", href: "/parametres#apparence" },
-      { titre: "Sur l'écran d'accueil", sous: "Installer comme une appli", icone: "download", mots: "installer appli iphone android raccourci", href: "/parametres#ecran-accueil" },
-      { titre: "Jetons d'API", sous: "Relier le logiciel au site", icone: "key", mots: "token jeton api", href: "/parametres#jetons" },
-      { titre: "Envois", sous: "Taille maximale d'un envoi", icone: "upload", mots: "limite mo taille", href: "/parametres#envois" },
-      { titre: "Adresse du site", sous: "Adresse, anciennes adresses", icone: "cloud", mots: "adresse url domaine", href: "/parametres#adresse" },
-      { titre: "Mes données", sous: "Exporter, importer", icone: "layers", mots: "export import sauvegarde", href: "/parametres#donnees" },
-      { titre: "Mettre à jour le site", sous: "Mise à jour", icone: "refresh", mots: "mise à jour version", href: "/parametres#maj" },
-    ]);
-    var donnees = $("#mo-donnees");
-    var lire = function (cle) {
-      try { return JSON.parse((donnees && donnees.dataset[cle]) || "[]"); } catch (_) { return []; }
-    };
-    var sans = function (s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); };
-    var sources = [
-      { cle: "capDossiers", groupe: "Dossiers des captures", icone: "lib", href: function (v) { return "/?folder=" + encodeURIComponent(v); } },
-      { cle: "capTags", groupe: "Étiquettes des captures", icone: "hash", href: function (v) { return "/?tag=" + encodeURIComponent(v); } },
-      { cle: "clipDossiers", groupe: "Dossiers des clips", icone: "lib", href: function (v) { return "/clips?folder=" + encodeURIComponent(v); } },
-      { cle: "clipTags", groupe: "Étiquettes des clips", icone: "hash", href: function (v) { return "/clips?tag=" + encodeURIComponent(v); } },
-    ].map(function (s) { s.valeurs = lire(s.cle); return s; });
-    E.recherche.chercher = function (texte) {
-      var q = sans(texte);
-      var res = [];
-      sources.forEach(function (s) {
-        s.valeurs.filter(function (v) { return sans(v).indexOf(q) >= 0; }).slice(0, 6).forEach(function (v) {
-          res.push({ groupe: s.groupe, iconeGroupe: s.icone, titre: v, icone: s.icone, href: s.href(v) });
-        });
-      });
-      return Promise.resolve(res);
-    };
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);

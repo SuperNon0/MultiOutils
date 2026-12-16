@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-16",
+    "titre": "La barre vient de la Passerelle",
+    "points": [
+      "Le menu de gauche, la barre du haut et les onglets du téléphone sont dessinés par la Passerelle, comme sur tous les sites.",
+      "Paramètres, Aide et Se déconnecter sont en bas de la barre ; le nombre de captures reste à côté de Galerie.",
+      "La recherche Ctrl K du site est retirée : les recherches dans la galerie et les clips restent."
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-15",
     "titre": "MultiOutils rejoint le panel de la Passerelle",

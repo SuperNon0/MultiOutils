@@ -2,9 +2,8 @@
  * Rendu HTML des pages du site, avec l'interface commune de la Passerelle
  * (charte Encre, servie par le kit sous /commun/v1/).
  *
- * - `layout()` : pages de l'application (galerie, clips, déposer, Paramètres)
- *   avec le menu de gauche (ordinateur), la barre du haut, la barre d'onglets
- *   flottante (téléphone) et la recherche rapide (Ctrl K).
+ * - `layout()` : pages de l'application (galerie, clips, déposer, Paramètres),
+ *   sans barre : le hub la dessine (voir passerelle/docs/barre-commune.md).
  * - `messagePage()` : une page avec un seul message (introuvable, envoi refusé).
  *
  * Chaque page a deux lignes communes dans son <head> (commun.css et commun.js),
@@ -15,8 +14,7 @@
  * propres composants (classes « mo-… ») par-dessus, avec les jetons d'Encre.
  */
 import { asset } from './assets.ts';
-import { getDb, parseTags } from './db.ts';
-import { VERSION } from './version.ts';
+import { getDb } from './db.ts';
 
 export function e(value: unknown): string {
   return String(value ?? '')
@@ -61,32 +59,8 @@ const PAGE_OF: Record<Active, string> = {
   parametres: 'parametres'
 };
 
-/** Dossiers et étiquettes connus, pour la recherche rapide (petite échelle). */
-function searchData(): { capDossiers: string[]; capTags: string[]; clipDossiers: string[]; clipTags: string[] } {
-  const collect = (table: 'captures' | 'clips'): { dossiers: string[]; tags: string[] } => {
-    const rows = getDb().prepare(`SELECT folder, tags FROM ${table}`).all() as Array<{
-      folder: string | null;
-      tags: string | null;
-    }>;
-    const dossiers = new Set<string>();
-    const tags = new Set<string>();
-    for (const row of rows) {
-      if (row.folder) dossiers.add(row.folder);
-      for (const t of parseTags(row.tags)) tags.add(t);
-    }
-    const sort = (s: Set<string>): string[] => [...s].sort((a, b) => a.localeCompare(b));
-    return { dossiers: sort(dossiers), tags: sort(tags) };
-  };
-  try {
-    const cap = collect('captures');
-    const clip = collect('clips');
-    return { capDossiers: cap.dossiers, capTags: cap.tags, clipDossiers: clip.dossiers, clipTags: clip.tags };
-  } catch {
-    return { capDossiers: [], capTags: [], clipDossiers: [], clipTags: [] };
-  }
-}
-
-function captureCount(): number {
+/** Nombre de captures, montré en pastille à côté de « Galerie » (barre du hub). */
+export function captureCount(): number {
   try {
     return (getDb().prepare('SELECT COUNT(*) AS n FROM captures').get() as { n: number }).n;
   } catch {
@@ -94,41 +68,20 @@ function captureCount(): number {
   }
 }
 
+/**
+ * Squelette d'une page : la barre (menu de gauche, barre du haut, onglets du
+ * téléphone, « Plus », bas de barre) est dessinée par le hub à partir des pages
+ * déclarées avec `kit.menu` (passerelle.ts). Le site ne dessine jamais de barre.
+ */
 export function layout(title: string, content: string, opts: { active?: Active } = {}): string {
   const page = opts.active ? PAGE_OF[opts.active] : '';
-
-  const sideIt = (href: string, key: string, icone: string, nom: string, n?: number): string =>
-    `<a class="side-it" href="${href}" data-page="${key}">${ic(icone)}<span class="nom">${nom}</span>${
-      n !== undefined ? `<span class="n">${n}</span>` : ''
-    }</a>`;
-  const tab = (href: string, key: string, icone: string, nom: string): string =>
-    `<a class="tab" href="${href}" data-page="${key}"><span class="ti">${ic(icone, 's22')}</span>${nom}</a>`;
-
-  const data = searchData();
-
   return `${HTML_OPEN}
 <head>
 ${head(title)}
 </head>
 <body data-page="${page}">
 <div class="app">
-  <aside class="side" aria-label="Menu principal">
-    <div class="ligne"><a class="brand" href="/" data-commun-marque></a><span class="ver" title="Version du site">${e(VERSION)}</span></div>
-    <button class="side-search" type="button" data-encre-recherche>${ic('search', 's18')}Rechercher…<span class="kbd">Ctrl K</span></button>
-    <div class="side-lbl">MultiOutils</div>
-    <nav aria-label="Pages">
-      ${sideIt('/', 'galerie', 'grid', 'Galerie', captureCount())}
-      ${sideIt('/clips', 'clips', 'layers', 'Clips')}
-      ${sideIt('/clips/deposer', 'deposer', 'upload', 'Déposer')}
-      ${sideIt('/parametres', 'parametres', 'gear', 'Paramètres')}
-    </nav>
-  </aside>
   <div class="main">
-    <header class="top">
-      <a class="brand" href="/" data-commun-marque></a>
-      <span class="esp"></span>
-      <button class="ib" type="button" data-encre-recherche aria-label="Rechercher">${ic('search')}</button>
-    </header>
     <main class="pages">
       <section class="page on">
 ${content}
@@ -136,27 +89,6 @@ ${content}
     </main>
   </div>
 </div>
-<nav class="tabbar" aria-label="Navigation">
-  ${tab('/', 'galerie', 'grid', 'Galerie')}
-  ${tab('/clips', 'clips', 'layers', 'Clips')}
-  ${tab('/clips/deposer', 'deposer', 'upload', 'Déposer')}
-  ${tab('/parametres', 'parametres', 'gear', 'Paramètres')}
-  <button class="tab" type="button" data-encre-plus="encre-plus" aria-haspopup="dialog"><span class="ti">${ic('dots', 's22')}</span>Plus</button>
-</nav>
-<template id="encre-plus">
-  <div class="q-tuiles">
-    <button type="button" class="qt" data-encre-recherche>${ic('search', 's22')}Rechercher</button>
-    <a class="qt" href="/parametres#jetons">${ic('key', 's22')}Jetons</a>
-    <a class="qt" href="/parametres#maj">${ic('refresh', 's22')}Mise à jour</a>
-  </div>
-  <a class="q-ext" href="/parametres#apparence">${ic('palette')}Apparence</a>
-  <a class="q-ext" href="/parametres#ecran-accueil">${ic('download')}Sur l'écran d'accueil</a>
-</template>
-<div id="mo-donnees" hidden
-  data-cap-dossiers="${e(JSON.stringify(data.capDossiers))}"
-  data-cap-tags="${e(JSON.stringify(data.capTags))}"
-  data-clip-dossiers="${e(JSON.stringify(data.clipDossiers))}"
-  data-clip-tags="${e(JSON.stringify(data.clipTags))}"></div>
 </body>
 </html>`;
 }

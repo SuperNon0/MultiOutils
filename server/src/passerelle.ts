@@ -17,6 +17,7 @@
 import path from 'node:path';
 import { exporterDonnees, importerDonnees } from './donnees.ts';
 import { env } from './env.ts';
+import { captureCount } from './html.ts';
 import { creerKit, type Kit } from './passerelle-kit/passerelle-kit.ts';
 import { lierKit, REGLAGES_ADRESSE, REGLAGES_ENVOIS, reprendreAnciensReglages } from './reglages.ts';
 
@@ -38,6 +39,13 @@ export function brancherKit(app: Parameters<typeof creerKit>[0]): Kit {
     publics: PUBLICS,
     modules: { mcp: false, botpanel: false }
   });
+
+  // La barre (menu, onglets, « Plus », bas de barre) est dessinée par le hub :
+  // le site donne seulement ses pages. Paramètres, Aide et Se déconnecter sont
+  // déjà en bas de la barre commune. `page` = le data-page de <body> (html.ts).
+  kit.menu({ nom: 'Galerie', adresse: '/', icone: 'grid', page: 'galerie', pastille: () => captureCount() });
+  kit.menu({ nom: 'Clips', adresse: '/clips', icone: 'layers' });
+  kit.menu({ nom: 'Déposer', adresse: '/clips/deposer', icone: 'upload', page: 'deposer' });
 
   kit.section({
     id: 'jetons',

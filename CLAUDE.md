@@ -65,6 +65,13 @@ Le site est publié derrière la passerelle de Noë, à `https://multioutils.sup
 
 ### Style : charte commune
 
+- **La barre est dessinée par le hub** (menu de gauche, barre du haut, onglets du
+  téléphone, « Plus », bas de barre avec Paramètres, Aide, Se déconnecter). Le site
+  déclare seulement ses pages avec `kit.menu` dans `server/src/passerelle.ts` (voir
+  `passerelle/docs/barre-commune.md` du dépôt SuperNon0/site). `layout()` de
+  `html.ts` ne garde que `.app > .main > main.pages`, avec `data-page` sur `<body>`.
+  **Ne jamais redessiner de barre**, ni redéfinir `.side`, `.top`, `.tabbar`… Pas de
+  recherche Ctrl K dans le site (les recherches dans les pages restent).
 - Le `<head>` charge `/commun/v1/commun.css` et `/commun/v1/commun.js` (servis par la
   Passerelle). `server/public/site.css` ne contient que des composants propres à
   MultiOutils, en classes **`mo-…`**, avec les jetons Encre. **Jamais** redéfinir une
