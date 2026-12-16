@@ -1,0 +1,102 @@
+/**
+ * « Mes sites » dans la barre de gauche (M3 du cahier) : logo et couleur de
+ * chaque site, ses menus dépliés sous son nom quand il est ouvert, et les
+ * pastilles (point rouge : le site ne répond plus ; chiffre rose : nouvelle
+ * version). La liste vient du hub, rien ne s'ajoute à la main.
+ */
+import type { ReactNode } from 'react';
+import type { EtatSites, SiteLanceur } from '../../../../common/passerelle';
+import { useI18n } from '../../i18n';
+import { Icon } from '../Icon';
+import { hubDe, nomSite } from './useSites';
+
+export function LogoSite({ site, logo }: { site: SiteLanceur; logo?: string }): ReactNode {
+  return (
+    <span className="mo-site-logo" data-couleur={site.couleur} aria-hidden="true">
+      {logo ? <img src={logo} alt="" /> : (site.nom.trim().charAt(0) || '?').toUpperCase()}
+    </span>
+  );
+}
+
+interface Props {
+  etat: EtatSites;
+  logos: Record<number, string>;
+  /** Site affiché (null : un outil ou les Paramètres). */
+  ouvert: number | null;
+  onOuvrir(id: number, chemin?: string): void;
+}
+
+export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
+  const { t } = useI18n();
+  const hub = hubDe(etat);
+  const liste = etat.sites;
+  return (
+    <>
+      <div className="side-lbl">
+        {t('sites.title')}
+        {etat.horsLigne && <span className="mo-hors-ligne">{t('sites.horsLigne')}</span>}
+      </div>
+      <nav className="side-listes mo-sites" aria-label={t('sites.title')}>
+        {etat.connexion && (
+          <button type="button" className="side-it mo-connexion" onClick={() => onOuvrir(hub.id)}>
+            <Icon name="lock" size={20} />
+            <span className="nom">{liste.length ? t('sites.seReconnecter') : t('sites.seConnecter')}</span>
+          </button>
+        )}
+        {!liste.length && !etat.connexion && (
+          <div className="vide-l">{etat.horsLigne ? t('sites.horsLigne') : t('sites.aucun')}</div>
+        )}
+        {liste.map((s) => {
+          const pages = etat.pages[s.id];
+          const estOuvert = ouvert === s.id;
+          const menus = estOuvert ? (pages?.menus ?? []) : [];
+          const actif = pages?.actif ?? '';
+          const vue = etat.vues.find((v) => v.siteId === s.id);
+          const panne = s.etat === 'panne' || vue?.etat === 'erreur';
+          return (
+            <div key={s.id} className={`mo-site${estOuvert ? ' ouvert' : ''}`}>
+              <button
+                type="button"
+                className={`side-it${estOuvert && !menus.length ? ' on' : ''}`}
+                aria-current={estOuvert ? 'page' : undefined}
+                aria-expanded={menus.length ? estOuvert : undefined}
+                onClick={() => onOuvrir(s.id)}
+              >
+                <LogoSite site={s} logo={logos[s.id]} />
+                <span className="nom">{nomSite(s, t('sites.hub'))}</span>
+                {s.nouvelle_version && (
+                  <span className="mo-pastille-maj" title={t('sites.majDispo', { v: s.nouvelle_version })}>
+                    1
+                  </span>
+                )}
+                {panne && <span className="mo-point-panne" title={t('sites.panne')} aria-label={t('sites.panne')} />}
+              </button>
+              {menus.length > 0 && (
+                <div className="mo-site-menus">
+                  {menus.map((m, i) => {
+                    const groupe = m.groupe && m.groupe !== menus[i - 1]?.groupe ? m.groupe : '';
+                    const on = m.adresse === actif;
+                    return (
+                      <div key={`${m.adresse}|${i}`}>
+                        {groupe && <div className="mo-site-groupe">{groupe}</div>}
+                        <button
+                          type="button"
+                          className={`side-it${on ? ' on' : ''}`}
+                          aria-current={on ? 'page' : undefined}
+                          onClick={() => onOuvrir(s.id, m.adresse)}
+                        >
+                          <Icon name={m.icone || 'dot'} size={18} />
+                          <span className="nom">{m.nom}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    </>
+  );
+}

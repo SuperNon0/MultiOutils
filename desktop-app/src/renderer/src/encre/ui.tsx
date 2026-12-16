@@ -140,6 +140,14 @@ function dismiss(layer: Layer): void {
   else closeLayer(layer.id);
 }
 
+/**
+ * Vrai quand une feuille, un menu ou Ctrl K est ouvert : la vue d'un site
+ * (posée au-dessus de la fenêtre) se cache le temps qu'ils sont ouverts.
+ */
+export function useCouvert(): boolean {
+  return useSyncExternalStore(subscribe, () => state.layers.some((l) => !l.sortie));
+}
+
 /** Inscrit une feuille rendue par React dans la pile (Échap, barre cachée). */
 export function registerLayer(onClose: () => void): { remove(): void } {
   const id = ++seq;

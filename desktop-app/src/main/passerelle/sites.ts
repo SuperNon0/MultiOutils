@@ -38,6 +38,7 @@ import {
   HUB_PAR_DEFAUT,
   lireListeSites,
   lireMessageSite,
+  lireMoi,
   memeSite,
   PRET_DELAI_MS,
   rangerSites,
@@ -101,6 +102,7 @@ export class MesSites {
   private brutsSignales = new Set<number>();
   private sessionPrete = false;
   private enCours: Promise<void> | null = null;
+  private moi: { nom: string; email: string } | null = null;
 
   constructor(
     private readonly deps: SitesDeps,
@@ -226,7 +228,9 @@ export class MesSites {
         return;
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const sites = lireListeSites(await r.json(), this.domaine);
+      const corps: unknown = await r.json();
+      const sites = lireListeSites(corps, this.domaine);
+      this.moi = lireMoi(corps);
       const etaitDeconnecte = this.connexion;
       this.connexion = false;
       this.depuisCache = false;
@@ -287,7 +291,8 @@ export class MesSites {
       horsLigne: this.horsLigne,
       pages: this.cache.pages,
       vues: [...this.vues.values()].map((v) => v.etat),
-      actif: this.actif
+      actif: this.actif,
+      moi: this.moi
     };
   }
 
@@ -428,8 +433,10 @@ export class MesSites {
 
   private placer(): void {
     for (const [id, v] of this.vues) {
+      // site que le hub voit en panne : l'écran « ne répond pas » tant qu'il ne s'est pas chargé
+      const attente = v.site.etat === 'panne' && v.etat.etat === 'chargement';
       const visible =
-        id === this.actif && !this.couvert && !!this.zone && v.etat.etat !== 'erreur' && this.zone.width > 0;
+        id === this.actif && !this.couvert && !!this.zone && v.etat.etat !== 'erreur' && !attente && this.zone.width > 0;
       if (visible && this.zone) v.view.setBounds(this.zone);
       v.view.setVisible(visible);
     }
@@ -645,6 +652,7 @@ export class MesSites {
     await this.ses.clearStorageData({ storages: ['cookies'] }).catch(() => undefined);
     this.fermerTout();
     this.connexion = true;
+    this.moi = null;
     this.diffuser();
   }
 

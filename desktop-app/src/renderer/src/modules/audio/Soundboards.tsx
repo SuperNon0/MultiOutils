@@ -18,7 +18,7 @@ function NameField({ label, value, max = 60, allowEmpty = false, change }: {
   return (
     <label className="audio-field">
       <span className="lbl-mono">{label}</span>
-      <input className="input sm" type="text" maxLength={max} value={draft} onChange={(event) => setDraft(event.target.value)}
+      <input className="input mo-compact" type="text" maxLength={max} value={draft} onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           const next = draft.trim() || (allowEmpty ? '' : value);
           setDraft(next);
@@ -167,7 +167,7 @@ export function Soundboards({ state, send, importClips, addWeb }: {
             addBank(name);
             setName(''); setNewBank(false);
           }}>
-            <input className="input sm" maxLength={60} value={name} onChange={(event) => setName(event.target.value)}
+            <input className="input mo-compact" maxLength={60} value={name} onChange={(event) => setName(event.target.value)}
               aria-label={t('audio.bankName')} placeholder={t('audio.bankName')} autoFocus required
               onKeyDown={(event) => { if (event.key === 'Escape') setNewBank(false); }} />
             <button type="submit" className="btn sm pri">{t('audio.create')}</button>
@@ -194,7 +194,7 @@ export function Soundboards({ state, send, importClips, addWeb }: {
                 change={(value) => { if (value) void send({ action: 'bank-rename', target: bank.id, name: value }); }} />
               <label className="audio-field">
                 <span className="lbl-mono">{t('audio.bankOutput')}</span>
-                <select className="select sm" value={bank.output ?? ''}
+                <select className="select mo-compact" value={bank.output ?? ''}
                   onChange={(event) => void send({ action: 'bank-output', target: bank.id, output: event.target.value || null })}>
                   <option value="">{t('audio.windowsDefault')}</option>
                   {bank.output && !state.outputs.some((item) => item.id === bank.output) &&

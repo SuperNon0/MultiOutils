@@ -30,7 +30,7 @@ function TimeField({ label, value, min, max, change }: {
         <button type="button" className="btn xs gh ico" aria-label="−0,1 s" onClick={() => change(Math.max(min, value - 0.1))}>
           <Icon name="minus" size={14} />
         </button>
-        <input className="input sm mono" value={draft} inputMode="decimal" onChange={(event) => setDraft(event.target.value)}
+        <input className="input mo-compact mono" value={draft} inputMode="decimal" onChange={(event) => setDraft(event.target.value)}
           onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
         <button type="button" className="btn xs gh ico" aria-label="+0,1 s" onClick={() => change(Math.min(max, value + 0.1))}>
           <Icon name="plus" size={14} />
@@ -331,7 +331,7 @@ export function VideoSounds({ bank, onAdded, onClose }: {
         <div className="vs-save">
           <label className="audio-field vs-clipname">
             <span className="lbl-mono">{t('audio.clipName')}</span>
-            <input className="input sm" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+            <input className="input mo-compact" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="ligne audio-silent">
             <input type="checkbox" className="sw" checked={fade} onChange={(event) => setFade(event.target.checked)} />

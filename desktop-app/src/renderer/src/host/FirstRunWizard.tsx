@@ -128,7 +128,7 @@ export function FirstRunWizard({ settings, onDone }: Props): ReactNode {
                   onChange={setStartMinimized}
                 />
               </RegSec>
-              <p className="statut ok">
+              <p className="statut mo-statut ok">
                 <Icon name="check" size={16} /> {t('wizard.trayNote')}
               </p>
             </>

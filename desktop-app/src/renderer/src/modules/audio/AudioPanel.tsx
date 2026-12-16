@@ -151,7 +151,7 @@ function TrackDetails({ track, state, send, close, previous, next }: {
         <span>{names.join(' · ') || t('audio.deviceMissing')}</span>
         {track.pending && <small className="muted">{t('audio.outputPending')}</small>}
         {state.canRoute ? (
-          <select className="select sm" value={track.assigned ?? ''} disabled={track.locked} aria-label={t('audio.changeOutput')}
+          <select className="select mo-compact" value={track.assigned ?? ''} disabled={track.locked} aria-label={t('audio.changeOutput')}
             onChange={(event) => void send({ action: 'track-output', target: track.id, output: event.target.value || null })}>
             <option value="">{t('audio.followWindows')}</option>
             {track.assigned && !state.outputs.some((item) => item.id === track.assigned) &&
@@ -167,7 +167,7 @@ function TrackDetails({ track, state, send, close, previous, next }: {
       </div>
       <label className="audio-field">
         <span className="lbl-mono">{t('audio.group')}</span>
-        <select className="select sm" value={track.group ?? ''}
+        <select className="select mo-compact" value={track.group ?? ''}
           onChange={(event) => void send({ action: 'track-group', target: track.id, group: event.target.value || null })}>
           <option value="">{t('audio.ungrouped')}</option>
           {state.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
@@ -298,7 +298,7 @@ function MixerView({ state, send }: { state: AudioSnapshot; send: SendAudio }): 
         void send({ action: 'group-add', name: groupName });
         setGroupName(''); setCreatingGroup(false);
       }}>
-        <input className="input sm" maxLength={60} value={groupName} onChange={(event) => setGroupName(event.target.value)}
+        <input className="input mo-compact" maxLength={60} value={groupName} onChange={(event) => setGroupName(event.target.value)}
           aria-label={t('audio.groupName')} placeholder={t('audio.groupName')} autoFocus required />
         <button type="submit" className="btn sm pri">{t('audio.create')}</button>
       </form>}
@@ -343,7 +343,7 @@ function MixerView({ state, send }: { state: AudioSnapshot; send: SendAudio }): 
         </label>
         <label className="ligne audio-silent">
           {t('audio.silenceDelay')}
-          <select className="select sm" value={state.silence}
+          <select className="select mo-compact" value={state.silence}
             onChange={(event) => void send({ action: 'silence', value: Number(event.target.value) })}>
             {[3, 5, 8, 15, 30, 60].map((value) => <option key={value} value={value}>{value} s</option>)}
           </select>
@@ -361,7 +361,7 @@ function MicrophoneView({ state, send }: { state: AudioSnapshot; send: SendAudio
     <div className="audio-stack">
       <label className="audio-field">
         <span className="lbl-mono">{t('audio.input')}</span>
-        <select className="select sm" value={state.preferredMicrophone ?? ''}
+        <select className="select mo-compact" value={state.preferredMicrophone ?? ''}
           onChange={(event) => void send({ action: 'microphone', target: event.target.value || null })}>
           <option value="">{t('audio.windowsDefault')}</option>
           {state.preferredMicrophone && !input && <option value={state.preferredMicrophone}>{t('audio.deviceMissing')}</option>}
@@ -386,14 +386,14 @@ function RouteSlots({ state, send }: { state: AudioSnapshot; send: SendAudio }):
       </div>
       {state.routes.map((route, index) => (
         <div className="audio-route" key={index}>
-          <input className="input sm" maxLength={30} defaultValue={route.name} key={route.name}
+          <input className="input mo-compact" maxLength={30} defaultValue={route.name} key={route.name}
             aria-label={t('audio.routeName', { n: index + 1 })}
             onBlur={(event) => {
               if (event.target.value.trim() && event.target.value !== route.name) {
                 void send({ action: 'route-set', route: index, name: event.target.value });
               }
             }} />
-          <select className="select sm" value={route.device ?? ''} aria-label={t('audio.routeDevice', { n: index + 1 })}
+          <select className="select mo-compact" value={route.device ?? ''} aria-label={t('audio.routeDevice', { n: index + 1 })}
             onChange={(event) => void send({ action: 'route-set', route: index, device: event.target.value || null })}>
             <option value="">{t('audio.routeNone')}</option>
             {route.device && !route.connected && <option value={route.device}>{t('audio.unplugged')}</option>}

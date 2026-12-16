@@ -58,7 +58,7 @@ const MDI_CATS: Record<string, string> = {
   'Home Automation': 'Domotique', 'Files / Folders': 'Fichiers', 'Alpha / Numeric': 'Lettres et chiffres',
   'Date / Time': 'Date et heure', 'Brand / Logo': 'Marques', Arrow: 'Flèches', 'Food / Drink': 'Nourriture',
   Banking: 'Banque', 'Text / Content / Format': 'Texte', 'Gaming / RPG': 'Jeux', 'Account / User': 'Personnes',
-  'Alert / Error': 'Alertes', Automotive: 'Voiture', Weather: 'Météo', Settings: 'Réglages', Lock: 'Verrous',
+  'Alert / Error': 'Alertes', Automotive: 'Voiture', Weather: 'Météo', Settings: 'Paramètres', Lock: 'Verrous',
   'Cellphone / Phone': 'Téléphone', Sport: 'Sport', Math: 'Maths', Navigation: 'Navigation',
   Agriculture: 'Agriculture', Shopping: 'Achats', 'Geographic Information System': 'Cartes',
   'Developer / Languages': 'Développement', 'Video / Movie': 'Vidéo', 'Transportation + Road': 'Route',

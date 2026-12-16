@@ -229,7 +229,7 @@ export function TraductionSection({
             onBlur={() => keyInput && void saveKey()}
           />
           {hasKey && (
-            <p className="statut ok reg-note">
+            <p className="statut mo-statut ok reg-note">
               <Icon name="lock" size={16} /> {t('ai.key.stored')}
             </p>
           )}
@@ -255,7 +255,7 @@ export function TraductionSection({
             </a>
           </div>
           {result && (
-            <p className={`statut ${result.ok ? 'ok' : 'err'}`} role="status">
+            <p className={`statut mo-statut ${result.ok ? 'ok' : 'err'}`} role="status">
               <Icon name={result.ok ? 'check' : 'alert'} size={16} />{' '}
               {result.ok ? t('ai.key.ok') : t(`ai.error.${result.error}`)}
             </p>

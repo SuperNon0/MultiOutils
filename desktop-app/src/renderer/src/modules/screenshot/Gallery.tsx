@@ -505,7 +505,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             />
           </label>
           <select
-            className="select sm"
+            className="select mo-compact"
             value={effectivePeriod}
             aria-label={t('library.dateFilter')}
             onChange={(e) => {
@@ -525,7 +525,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             <option value="month">{t('library.month')}</option>
           </select>
           <select
-            className="select sm"
+            className="select mo-compact"
             value={sort}
             aria-label={t('gallery.sort.date')}
             onChange={(e) => setSort(e.target.value as SortKey)}
@@ -569,7 +569,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             </div>
             {viewMode === 'grid' && (
               <select
-                className="select sm"
+                className="select mo-compact"
                 value={String(perRow)}
                 aria-label={t('library.perRow')}
                 title={t('library.perRow')}
@@ -607,7 +607,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             {view === 'library' ? (
               <>
                 <select
-                  className="select sm"
+                  className="select mo-compact"
                   value=""
                   aria-label={t('library.moveTo')}
                   onChange={(e) => {
@@ -934,7 +934,7 @@ function GridCard({
       <div className="shot-meta">
         {renaming ? (
           <input
-            className="input sm shot-rename"
+            className="input mo-compact shot-rename"
             value={renameValue}
             autoFocus
             onChange={(e) => onRenameChange(e.target.value)}

@@ -337,6 +337,8 @@ export type NavAction = 'select' | 'edit' | 'ocr' | 'translate';
 
 export type NavigateMsg =
   | { view: 'settings'; section?: string }
+  /** Un site de « Mes sites » (et une de ses pages : chemin du site). */
+  | { view: 'site'; siteId: number; chemin?: string }
   | {
       view: 'tool';
       toolId: string;

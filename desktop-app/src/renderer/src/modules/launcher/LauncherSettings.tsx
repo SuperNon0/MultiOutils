@@ -300,7 +300,7 @@ function AliasFeuille({
           placeholder="yt"
           onChange={(e) => setA({ ...a, keyword: e.target.value })}
         />
-        {conflict && <p className="statut err petit">{t('launcher.alias.taken')}</p>}
+        {conflict && <p className="statut mo-statut err petit">{t('launcher.alias.taken')}</p>}
         <label className="lbl" htmlFor="alias-target">
           {t('launcher.alias.target')}
         </label>

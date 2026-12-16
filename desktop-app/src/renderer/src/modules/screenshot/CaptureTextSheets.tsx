@@ -222,7 +222,7 @@ function OcrSheet({ captureId }: { captureId: string }): ReactNode {
             </label>
             <select
               id="ocr-lang"
-              className="select sm"
+              className="select mo-compact"
               value={lang ?? 'fra'}
               disabled={working}
               onChange={(e) => changeLang(e.target.value as OcrLang)}
@@ -237,13 +237,13 @@ function OcrSheet({ captureId }: { captureId: string }): ReactNode {
           {working ? (
             <Attente texte={t('ocr.working')} />
           ) : error ? (
-            <p className="statut err">
+            <p className="statut mo-statut err">
               <Icon name="alert" size={16} /> {error}
             </p>
           ) : (
             <>
               {empty && (
-                <p className="statut">
+                <p className="statut mo-statut">
                   <Icon name="info" size={16} /> {t('ocr.empty')}
                 </p>
               )}
@@ -385,7 +385,7 @@ function TranslateSheet({ captureId }: { captureId: string }): ReactNode {
             </label>
             <select
               id="ai-cible"
-              className="select sm"
+              className="select mo-compact"
               value={target ?? ''}
               disabled={Boolean(waiting)}
               onChange={(e) => changeTarget(e.target.value)}
@@ -408,7 +408,7 @@ function TranslateSheet({ captureId }: { captureId: string }): ReactNode {
             <Attente texte={t('ai.working')} />
           ) : error ? (
             <div className="texte-erreur">
-              <p className="statut err">
+              <p className="statut mo-statut err">
                 <Icon name="alert" size={16} /> {t(`ai.error.${error.error}`)}
               </p>
               {'message' in error && error.message && (
@@ -431,7 +431,7 @@ function TranslateSheet({ captureId }: { captureId: string }): ReactNode {
           ) : shown ? (
             <>
               {!shown.original && (
-                <p className="statut">
+                <p className="statut mo-statut">
                   <Icon name="info" size={16} /> {t('ai.noText')}
                 </p>
               )}

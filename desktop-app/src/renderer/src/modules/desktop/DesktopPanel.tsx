@@ -173,7 +173,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
       <ZoneGeometry zone={zone} state={state} />
       <RegLigne titre={t('desktop.menu.badge')} aide={<Aide titre={t('desktop.menu.badge')} texte={t('desktop.badge.help')} />} htmlFor="bz-badge">
         <div className="ligne">
-          <select id="bz-badge" className="select sm" style={{ width: 150 }} value={zone.badge} onChange={(e) => up({ badge: e.target.value })}>
+          <select id="bz-badge" className="select mo-compact" style={{ width: 150 }} value={zone.badge} onChange={(e) => up({ badge: e.target.value })}>
             {['auto', 'dot', 'none', ...ZONE_BADGE_ICONS].map((b) => (
               <option key={b} value={b}>{t(b === 'auto' || b === 'dot' || b === 'none' ? `desktop.badge.${b}` : `desktop.badge.icon.${b}`)}</option>
             ))}
@@ -188,7 +188,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
           <WidgetDetail zone={zone} full={effectiveStyle(zone, state.settings)} />
           {zone.widget === 'ha-chart' && (
             <RegLigne titre={t('desktop.widget.period')} aide={<Aide titre={t('desktop.widget.period')} texte={t('desktop.widget.period.help')} />}>
-              <select className="select sm" value={zone.chartHours} onChange={(e) => up({ chartHours: Number(e.target.value) as Zone['chartHours'] })}>
+              <select className="select mo-compact" value={zone.chartHours} onChange={(e) => up({ chartHours: Number(e.target.value) as Zone['chartHours'] })}>
                 <option value={24}>24 heures</option><option value={168}>7 jours</option>
               </select>
             </RegLigne>
@@ -197,7 +197,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
             <EncreColorPicker value={zone.color} label="Couleur d'accent du widget" onChange={(color) => up({ color })} onPick={() => void window.api.desktop.pickColor(zone.id, 'color')} onReset={() => up({ color: null })} />
           </RegLigne>
           <RegLigne titre={t('desktop.widget.layout')} aide={<Aide titre={t('desktop.widget.layout')} texte={t('desktop.widget.layout.help')} />}>
-            <select className="select sm" value={zone.widgetLayout} onChange={(e) => up({ widgetLayout: e.target.value as Zone['widgetLayout'] })}>
+            <select className="select mo-compact" value={zone.widgetLayout} onChange={(e) => up({ widgetLayout: e.target.value as Zone['widgetLayout'] })}>
               <option value="cards">Cartes</option>
               <option value="compact">Compact</option>
             </select>
@@ -216,7 +216,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
             </div>
           </RegLigne>
           <RegLigne titre={t('desktop.menu.sort')} aide={<Aide titre={t('desktop.menu.sort')} texte={t('desktop.menu.sort.help')} />} htmlFor="bz-sort">
-            <select id="bz-sort" className="select sm" style={{ width: 150 }} value={zone.sort} onChange={(e) => up({ sort: e.target.value as ZoneSort })}>
+            <select id="bz-sort" className="select mo-compact" style={{ width: 150 }} value={zone.sort} onChange={(e) => up({ sort: e.target.value as ZoneSort })}>
               {sorts.map((s) => (
                 <option key={s} value={s}>
                   {t(`desktop.menu.sort.${s}`)}
@@ -234,7 +234,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
             </div>
           </RegLigne>
           <RegLigne titre={t('desktop.detail.maxItems')} aide={<Aide titre={t('desktop.detail.maxItems')} texte={t('desktop.detail.maxItems.help')} />} htmlFor="bz-max">
-            <select id="bz-max" className="select sm" style={{ width: 150 }} value={zone.maxItems} onChange={(e) => up({ maxItems: Number(e.target.value) })}>
+            <select id="bz-max" className="select mo-compact" style={{ width: 150 }} value={zone.maxItems} onChange={(e) => up({ maxItems: Number(e.target.value) })}>
               {[0, 6, 12, 24, 48].map((n) => (
                 <option key={n} value={n}>
                   {n === 0 ? t('desktop.detail.maxAll') : String(n)}
@@ -259,7 +259,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
               <RegLigne titre={t('desktop.page.of')} aide={<Aide titre={t('desktop.page.of')} texte={t('desktop.page.of.help')} />} htmlFor="bz-page">
                 <select
                   id="bz-page"
-                  className="select sm"
+                  className="select mo-compact"
                   style={{ width: 150 }}
                   disabled={zone.allPages}
                   value={zone.pageId || state.settings.pages[0].id}
@@ -299,7 +299,7 @@ function ZoneDetail({ zone, state }: { zone: Zone; state: DesktopState }): React
           <RegLigne titre={t('desktop.detail.shelf')} aide={<Aide titre={t('desktop.detail.shelf')} texte={t('desktop.detail.shelf.help')} />} sous={t('desktop.detail.shelfSub')} htmlFor="bz-shelf">
             <select
               id="bz-shelf"
-              className="select sm"
+              className="select mo-compact"
               style={{ width: 150 }}
               value={zone.shelfDays}
               onChange={(e) => up({ shelfDays: Number(e.target.value) })}
@@ -605,7 +605,7 @@ function PageAutoEditor({ state }: { state: DesktopState }): ReactNode {
       </div>
       {s.pageAuto.map((r) => (
         <div key={r.id} className="bz-auto-r">
-          <select className="select sm" value={r.pageId} aria-label={t('desktop.page.label')} onChange={(e) => up(r.id, { pageId: e.target.value })}>
+          <select className="select mo-compact" value={r.pageId} aria-label={t('desktop.page.label')} onChange={(e) => up(r.id, { pageId: e.target.value })}>
             {s.pages.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -731,7 +731,7 @@ export function DesktopSettingsPanel(): ReactNode {
         onChange={(v) => set({ dblClickHide: v })}
       />
       <RegLigne titre={t('desktop.set.autoHide')} aide={<Aide titre={t('desktop.set.autoHide')} texte={t('desktop.set.autoHide.help')} />} sous={t('desktop.set.autoHideSub')} htmlFor="bz-ah">
-        <select id="bz-ah" className="select sm" style={{ width: 150 }} value={s.autoHideSec} onChange={(e) => set({ autoHideSec: Number(e.target.value) })}>
+        <select id="bz-ah" className="select mo-compact" style={{ width: 150 }} value={s.autoHideSec} onChange={(e) => set({ autoHideSec: Number(e.target.value) })}>
           {[0, 30, 60, 120, 300, 600].map((v) => (
             <option key={v} value={v}>
               {v === 0 ? t('desktop.set.never') : v < 60 ? `${v} s` : `${v / 60} min`}
@@ -764,7 +764,7 @@ export function DesktopSettingsPanel(): ReactNode {
       <RegLigne titre={t('desktop.set.hotCorner')} aide={<Aide titre={t('desktop.set.hotCorner')} texte={t('desktop.set.hotCorner.help')} />} sous={t('desktop.set.hotCornerSub')} htmlFor="bz-hc">
         <select
           id="bz-hc"
-          className="select sm"
+          className="select mo-compact"
           style={{ width: 150 }}
           value={s.hotCorner}
           onChange={(e) => set({ hotCorner: e.target.value as typeof s.hotCorner })}

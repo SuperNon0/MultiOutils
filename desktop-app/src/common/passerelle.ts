@@ -88,6 +88,11 @@ export interface EtatSites {
   pages: Record<number, PagesSite>;
   vues: EtatVue[];
   actif: number | null;
+  /**
+   * La personne connectée, si le hub la donne avec la liste (« moi ») :
+   * le bas de barre la montre comme sur les sites.
+   */
+  moi?: { nom: string; email: string } | null;
 }
 
 export interface ChoixSites {
@@ -243,6 +248,16 @@ export function lireListeSites(corps: unknown, domaine: string): SiteLanceur[] {
     });
   }
   return out.sort((a, b) => a.ordre - b.ordre || a.id - b.id);
+}
+
+/** « moi » de la réponse du hub (absent des anciens hubs). */
+export function lireMoi(corps: unknown): { nom: string; email: string } | null {
+  const m = corps && typeof corps === 'object' ? (corps as Record<string, unknown>).moi : null;
+  if (!m || typeof m !== 'object') return null;
+  const o = m as Record<string, unknown>;
+  const nom = texte(o.nom, 80).trim();
+  const email = texte(o.email, 120).trim();
+  return nom || email ? { nom, email } : null;
 }
 
 /** Range les sites selon le choix de Noë (Paramètres → MultiOutils → Mes sites). */

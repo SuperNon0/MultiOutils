@@ -148,7 +148,7 @@ export function LibrarySidebar({
         ))}
         <button
           type="button"
-          className="btn gh xs ico"
+          className="btn gh xs ico mo-ico-xs"
           aria-label={t('common.save')}
           onClick={() => void submitEditing()}
         >
@@ -156,7 +156,7 @@ export function LibrarySidebar({
         </button>
         <button
           type="button"
-          className="btn gh xs ico"
+          className="btn gh xs ico mo-ico-xs"
           aria-label={t('common.cancel')}
           onClick={() => setEditing(null)}
         >

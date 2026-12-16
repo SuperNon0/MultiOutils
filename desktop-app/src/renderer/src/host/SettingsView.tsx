@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   APPEARANCE_ACCENTS,
+  APPEARANCE_TAILLES,
   APPEARANCE_THEMES,
   DEFAULT_SHORTCUTS,
   type AppSettings,
@@ -25,16 +26,21 @@ import { displayAccelerator } from '../lib/format';
 import { eventToAccelerator } from '../lib/shortcuts';
 import { Brand } from './Sidebar';
 import { Icon } from './Icon';
-import { HistoriqueVersions } from './Nouveautes';
 import { RegLigne, RegSec, RegSwitch } from './reglages';
 import { TraductionSection } from './TraductionReglages';
 import { NotificationsSection } from './NotificationsReglages';
 import { HaSettingsPage } from '../modules/launcher/ha/HaSettingsPage';
 import type { ToolModule } from './types';
+import type { EtatPanel } from '../../../common/passerelle';
+import { IdentificationSection, MesSitesSection } from './ParametresPanel';
 
 interface Props {
   settings: AppSettings;
   version: string;
+  /** Ouvre une page du hub dans la fenêtre (pages regroupées). */
+  onOuvrirHub(chemin: string): void;
+  /** « Se déconnecter » en bas de la liste, comme sur les sites. */
+  onSortie(): void;
   /** Section à ouvrir (n change à chaque demande, même section comprise). */
   section?: { id: string; n: number };
   modules: ToolModule[];
@@ -49,14 +55,49 @@ export interface SectionDef {
   icon: string;
   /** Clés i18n des réglages de la section (pour la recherche). */
   keywords: string[];
+  /** Page regroupée du hub (Mise à jour, Quoi de neuf, Journal d'erreurs) : ouverte dans la fenêtre. */
+  lien?: string;
+  /** Explication de la section : dans la bulle « ? » du titre. */
+  aide?: string;
 }
 
-/** Les sections des Réglages : hôte + une par module qui a un settingsPanel(). */
-export function settingsSections(modules: ToolModule[]): SectionDef[] {
+/**
+ * Groupes des Paramètres, dans l'ordre de la page Paramètres des sites
+ * (interface commune du hub) : Mon compte, la section au nom du logiciel
+ * (toujours au 2e rang, comme celle de chaque site), Administration, puis
+ * Quoi de neuf et Aide.
+ */
+export const GROUPES: Array<[string, string]> = [
+  ['compte', 'reglages.group.compte'],
+  ['multioutils', ''],
+  ['administration', 'reglages.group.administration'],
+  ['version', ''],
+  ['aide', '']
+];
+
+/** Les sections des Paramètres : communes, puis celles du logiciel (MultiOutils). */
+export function settingsSections(modules: ToolModule[], agent = false): SectionDef[] {
   return [
     {
+      id: 'appearance',
+      group: 'compte',
+      title: 'appearance.title',
+      sub: 'params.apparence.sub',
+      icon: 'palette',
+      keywords: ['appearance.accent', 'appearance.theme', 'appearance.keywords', 'params.apparence.taille'],
+      aide: 'params.apparence.aide'
+    },
+    {
+      id: 'identification',
+      group: 'compte',
+      title: 'params.identification',
+      sub: 'params.identification.sub',
+      icon: 'user',
+      keywords: ['params.connexion', 'params.agent', 'params.style']
+    },
+    {
       id: 'general',
-      group: 'reglages.group.app',
+      group: 'multioutils',
       title: 'settings.section.general',
       sub: 'reglages.sub.general',
       icon: 'gear',
@@ -68,16 +109,17 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
       ]
     },
     {
-      id: 'appearance',
-      group: 'reglages.group.app',
-      title: 'appearance.title',
-      sub: 'appearance.sub',
-      icon: 'palette',
-      keywords: ['appearance.accent', 'appearance.theme', 'appearance.keywords']
+      id: 'mesSites',
+      group: 'multioutils',
+      title: 'params.mesSites',
+      sub: 'params.mesSites.sub',
+      icon: 'layers',
+      keywords: ['sites.title'],
+      aide: 'params.mesSites.aide'
     },
     {
       id: 'notifications',
-      group: 'reglages.group.app',
+      group: 'multioutils',
       title: 'notif.set.title',
       sub: 'reglages.sub.notifications',
       icon: 'bell',
@@ -85,7 +127,7 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
     },
     {
       id: 'shortcuts',
-      group: 'reglages.group.app',
+      group: 'multioutils',
       title: 'settings.section.shortcuts',
       sub: 'reglages.sub.shortcuts',
       icon: 'keyboard',
@@ -97,16 +139,8 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
       ]
     },
     {
-      id: 'backups',
-      group: 'reglages.group.system',
-      title: 'Sauvegardes',
-      sub: 'Copie de secours et restauration des paramètres',
-      icon: 'save',
-      keywords: ['sauvegarde', 'restauration', 'sécurité', 'backup']
-    },
-    {
       id: 'storage',
-      group: 'reglages.group.app',
+      group: 'multioutils',
       title: 'settings.section.storage',
       sub: 'reglages.sub.storage',
       icon: 'folder',
@@ -121,7 +155,7 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
       .filter((m) => m.settingsPanel)
       .map((m) => ({
         id: m.id,
-        group: 'reglages.group.tools',
+        group: 'multioutils',
         title: `settings.section.${m.id}`,
         sub: `reglages.sub.${m.id}`,
         icon: m.icon,
@@ -129,7 +163,7 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
       })),
     {
       id: 'homeassistant',
-      group: 'reglages.group.tools',
+      group: 'multioutils',
       title: 'ha.section',
       sub: 'reglages.sub.homeassistant',
       icon: 'home',
@@ -137,34 +171,70 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
     },
     {
       id: 'ai',
-      group: 'reglages.group.tools',
+      group: 'multioutils',
       title: 'ai.section',
       sub: 'reglages.sub.ai',
       icon: 'sparkle',
       keywords: ['ai.provider', 'ai.model', 'ai.target', 'ai.keywords']
     },
     {
+      id: 'streamdeck',
+      group: 'multioutils',
+      title: 'settings.sd.title',
+      sub: 'reglages.sub.streamdeck',
+      icon: 'grid',
+      keywords: ['settings.sd.title', 'settings.sd.update']
+    },
+    {
       id: 'server',
-      group: 'reglages.group.advanced',
+      group: 'multioutils',
       title: 'settings.section.server',
       sub: 'reglages.sub.server',
       icon: 'cloud',
       keywords: ['settings.server.url', 'settings.server.token', 'settings.server.test']
     },
     {
+      id: 'backups',
+      group: 'administration',
+      title: 'params.donnees',
+      sub: 'params.donnees.sub',
+      icon: 'layers',
+      keywords: ['sauvegarde', 'restauration', 'export', 'backup']
+    },
+    {
       id: 'updates',
-      group: 'reglages.group.system',
-      title: 'settings.section.updates',
-      sub: 'reglages.sub.updates',
-      icon: 'refresh',
-      keywords: ['settings.updates.check', 'changelog.history', 'settings.sd.title', 'settings.sd.update']
+      group: 'administration',
+      title: 'params.maj',
+      sub: 'params.maj.sub',
+      icon: 'download',
+      keywords: ['settings.updates.check'],
+      // sans agent du panel, la mise à jour du logiciel reste ici en attendant
+      lien: agent ? '/panel/mises-a-jour' : undefined
+    },
+    {
+      id: 'erreurs',
+      group: 'administration',
+      title: 'params.erreurs',
+      sub: 'params.erreurs.sub',
+      icon: 'clock',
+      keywords: ['params.erreurs'],
+      lien: '/panel/erreurs'
+    },
+    {
+      id: 'nouveautes',
+      group: 'version',
+      title: 'params.nouveautes',
+      sub: 'params.nouveautes.sub',
+      icon: 'sparkle',
+      keywords: ['changelog.history'],
+      lien: '/panel/nouveautes'
     },
     {
       id: 'about',
-      group: 'reglages.group.system',
-      title: 'settings.section.about',
-      sub: 'reglages.sub.about',
-      icon: 'info',
+      group: 'aide',
+      title: 'params.aide',
+      sub: 'settings.section.about',
+      icon: 'help',
       keywords: ['settings.about.blurb']
     }
   ];
@@ -178,10 +248,16 @@ const norm = (s: string): string =>
  * droite ; recherche dans les réglages ; « Avancé » à part ; zone sensible en
  * rouge ; tout s'enregistre tout seul, avec un petit « Enregistré ».
  */
-export function SettingsView({ settings, version, section, modules, update }: Props): ReactNode {
+export function SettingsView({ settings, version, section, modules, update, onOuvrirHub, onSortie }: Props): ReactNode {
   const { t, lang } = useI18n();
-  const sections = useMemo(() => settingsSections(modules), [modules]);
-  const [active, setActive] = useState(section?.id ?? 'general');
+  const [panel, setPanel] = useState<EtatPanel | null>(null);
+  useEffect(() => {
+    const lire = (): void => void window.api.panel.etat().then(setPanel);
+    lire();
+    return window.api.panel.onChange(lire);
+  }, []);
+  const sections = useMemo(() => settingsSections(modules, !!panel?.agentInstalle), [modules, panel?.agentInstalle]);
+  const [active, setActive] = useState(section?.id ?? 'appearance');
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(0);
   const savedTimer = useRef<number | null>(null);
@@ -205,7 +281,7 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
   );
 
   const sub = (s: SectionDef): string => {
-    const text = t(s.sub);
+    const text = t(s.sub, { v: version });
     return text === s.sub ? '' : text;
   };
 
@@ -215,9 +291,12 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
       !q ||
       norm([t(s.title), sub(s), ...s.keywords.map((k) => translate(lang, k))].join(' ')).includes(q)
   );
-  const groups = ['reglages.group.app', 'reglages.group.tools', 'reglages.group.advanced', 'reglages.group.system']
-    .map((g) => ({ g, items: visible.filter((s) => s.group === g) }))
-    .filter((g) => g.items.length > 0);
+  const groups = GROUPES.map(([g, titre]) => ({
+    g,
+    // la section du logiciel porte son nom, comme celle de chaque site
+    titre: g === 'multioutils' ? 'MultiOutils' : titre ? t(titre) : '',
+    items: visible.filter((s) => s.group === g)
+  })).filter((g) => g.items.length > 0);
 
   const current = sections.find((s) => s.id === active) ?? sections[0];
   const activeModule = modules.find((m) => m.id === current.id && m.settingsPanel);
@@ -240,34 +319,53 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          {groups.map(({ g, items }) => (
-            <div key={g}>
-              <div className="reg-g">{t(g)}</div>
+          {groups.map(({ g, titre, items }) => (
+            <div key={g} data-groupe-reg={g}>
+              {titre && <div className="reg-g">{titre}</div>}
               <div className="liste-r">
-                {items.map((s) => (
+                {items.map((s, i) => (
                   <button
                     key={s.id}
                     type="button"
                     className={`li${current.id === s.id ? ' on' : ''}`}
                     aria-current={current.id === s.id ? 'true' : undefined}
                     onClick={() => {
+                      if (s.lien) {
+                        onOuvrirHub(s.lien);
+                        return;
+                      }
                       setActive(s.id);
                       setDetail(true);
                     }}
                   >
-                    <span className={`li-ic${current.id === s.id ? ' acc' : ''}`}>
+                    <span className={`li-ic${current.id === s.id || (i === 0 && (g === 'compte' || g === 'multioutils')) ? ' acc' : ''}`}>
                       <Icon name={s.icon} />
                     </span>
                     <span className="tx">
                       {t(s.title)}
                       {sub(s) && <small>{sub(s)}</small>}
                     </span>
-                    <Icon name="chev" className="muted" />
+                    <Icon name={s.lien ? 'external' : 'chev'} className="muted" />
                   </button>
                 ))}
               </div>
             </div>
           ))}
+          {!q && (
+            <div>
+              <div className="liste-r">
+                <button type="button" className="li dn" onClick={onSortie}>
+                  <span className="li-ic">
+                    <Icon name="logout" />
+                  </span>
+                  <span className="tx">
+                    {t('params.seDeconnecter')}
+                    <small>{t('params.seDeconnecter.sub')}</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
           {groups.length === 0 && (
             <div className="vide">
               <Icon name="search" />
@@ -290,8 +388,9 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
               <h2>
                 <Icon name={current.icon} size={22} className="acc" />
                 {t(current.title)}
+                {current.aide && <Aide titre={t(current.title)} texte={t(current.aide)} />}
               </h2>
-              <span className={`statut ok enregistre${saved ? ' vu' : ''}`} aria-live="polite">
+              <span className={`statut mo-statut ok enregistre${saved ? ' vu' : ''}`} aria-live="polite">
                 {saved ? (
                   <>
                     <Icon name="check" size={16} />
@@ -304,6 +403,9 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
 
             {current.id === 'general' && <GeneralSection settings={settings} update={update} />}
             {current.id === 'appearance' && <AppearanceSection settings={settings} update={update} />}
+            {current.id === 'identification' && <IdentificationSection panel={panel} onOuvrirHub={onOuvrirHub} />}
+            {current.id === 'mesSites' && <MesSitesSection settings={settings} update={update} />}
+            {current.id === 'streamdeck' && <StreamDeckPluginBlock />}
             {activeModule?.settingsPanel?.()}
             {current.id === 'notifications' && <NotificationsSection settings={settings} update={update} />}
             {current.id === 'shortcuts' && <ShortcutsSection onSaved={flash} />}
@@ -351,6 +453,10 @@ export function SettingsView({ settings, version, section, modules, update }: Pr
   );
 }
 
+/**
+ * Apparence : la section commune des sites (même dessin, mêmes mots). Le choix
+ * est celui de Noë sur tous ses sites : il part au hub et revient par l'agent.
+ */
 export function AppearanceSection({
   settings,
   update
@@ -361,7 +467,8 @@ export function AppearanceSection({
   const { t } = useI18n();
   const appearance = settings.appearance;
   const choose = (patch: Partial<AppSettings['appearance']>): void => {
-    const next = { ...appearance, ...patch };
+    // le plus récent gagne entre le hub et le logiciel
+    const next = { ...appearance, ...patch, t: Date.now() };
     applyAppearance(next); // tout de suite, sans attendre l'aller-retour
     void update({ appearance: next });
   };
@@ -397,12 +504,42 @@ export function AppearanceSection({
               aria-pressed={appearance.theme === theme}
               onClick={() => choose({ theme })}
             >
-              <Icon name={theme === 'auto' ? 'sparkle' : theme === 'clair' ? 'sun' : 'moon'} size={16} />
               {t(`appearance.theme.${theme}`)}
             </button>
           ))}
         </div>
-        <p className="muted petit reg-note">{t('appearance.themeNote')}</p>
+      </div>
+      <div className="reg-sec">
+        <div className="lbl-mono">{t('params.apparence.taille')}</div>
+        <div className="seg seg-tailles" role="group" aria-label={t('params.apparence.taille')}>
+          {APPEARANCE_TAILLES.map((taille, i) => (
+            <button
+              key={taille}
+              type="button"
+              className={appearance.taille === taille ? 'on' : ''}
+              aria-pressed={appearance.taille === taille}
+              aria-label={t(`appearance.taille.${taille}`)}
+              onClick={() => choose({ taille })}
+            >
+              <span className={`t-a t${i + 1}`}>A</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="reg-sec">
+        <div className="lbl-mono">{t('params.apparence.confort')}</div>
+        <RegSwitch
+          titre={t('params.apparence.contraste')}
+          aide={<Aide titre={t('params.apparence.contraste')} texte={t('params.apparence.contrasteAide')} />}
+          checked={appearance.contraste === 'renforce'}
+          onChange={(v) => choose({ contraste: v ? 'renforce' : 'normal' })}
+        />
+        <RegSwitch
+          titre={t('params.apparence.mouvement')}
+          aide={<Aide titre={t('params.apparence.mouvement')} texte={t('params.apparence.mouvementAide')} />}
+          checked={appearance.mouvement === 'reduit'}
+          onChange={(v) => choose({ mouvement: v ? 'reduit' : 'normal' })}
+        />
       </div>
     </>
   );
@@ -483,7 +620,7 @@ function ServerSection({ onSaved }: { onSaved(): void }): ReactNode {
             onBlur={() => tokenInput && void save()}
           />
           {hasToken && (
-            <p className="statut ok reg-note">
+            <p className="statut mo-statut ok reg-note">
               <Icon name="lock" size={16} /> {t('settings.server.tokenSaved')}
             </p>
           )}
@@ -501,7 +638,7 @@ function ServerSection({ onSaved }: { onSaved(): void }): ReactNode {
           </button>
         </div>
         {result && (
-          <p className={`statut ${result.ok ? 'ok' : 'err'}`}>
+          <p className={`statut mo-statut ${result.ok ? 'ok' : 'err'}`}>
             <Icon name={result.ok ? 'check' : 'alert'} size={16} />{' '}
             {result.ok
               ? t('settings.server.testOk', { v: result.version })
@@ -577,13 +714,13 @@ function UpdatesSection({ version }: { version: string }): ReactNode {
       ) : (
         <div className="form">
           {status.state === 'none' && (
-            <p className="statut ok">
+            <p className="statut mo-statut ok">
               <Icon name="check" size={16} /> {t('settings.updates.upToDate')}
             </p>
           )}
           {status.state === 'dev' && <p className="muted">{t('settings.updates.devMode')}</p>}
           {status.state === 'error' && (
-            <p className="statut err">
+            <p className="statut mo-statut err">
               <Icon name="alert" size={16} /> {t('settings.updates.error', { msg: status.message })}
             </p>
           )}
@@ -600,8 +737,7 @@ function UpdatesSection({ version }: { version: string }): ReactNode {
           </div>
         </div>
       )}
-      <HistoriqueVersions current={version} />
-      <StreamDeckPluginBlock />
+      <p className="muted petit reg-note">{t('params.majLocale')}</p>
     </>
   );
 }
@@ -646,12 +782,12 @@ function StreamDeckPluginBlock(): ReactNode {
       <p className="intro reg-note">{t('settings.sd.how')}</p>
       <div className="form">
         {upToDate && (
-          <p className="statut ok">
+          <p className="statut mo-statut ok">
             <Icon name="check" size={16} /> {t('settings.sd.upToDate')}
           </p>
         )}
         {msg && (
-          <p className={`statut ${msg.ok ? 'ok' : 'err'}`}>
+          <p className={`statut mo-statut ${msg.ok ? 'ok' : 'err'}`}>
             <Icon name={msg.ok ? 'check' : 'alert'} size={16} /> {msg.text}
           </p>
         )}
@@ -995,7 +1131,7 @@ function BackupSection(): ReactNode {
         </button>
       </div>
       <p className="muted petit">Pour te protéger d'une panne du disque, exporte aussi une copie vers un autre emplacement. Une restauration demande confirmation et redémarre l'application. Les clés chiffrées sont liées au compte Windows.</p>
-      {message && <p className="statut" role="status">{message}</p>}
+      {message && <p className="statut mo-statut" role="status">{message}</p>}
     </div>
   );
 }

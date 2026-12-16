@@ -67,7 +67,7 @@ function LauncherPanel(): ReactNode {
             <Icon name="gear" size={22} className="acc" />
             {t('launcher.panel.settings')}
           </h2>
-          <span className={`statut ok enregistre${saved ? ' vu' : ''}`} aria-live="polite">
+          <span className={`statut mo-statut ok enregistre${saved ? ' vu' : ''}`} aria-live="polite">
             {saved ? (
               <>
                 <Icon name="check" size={16} />

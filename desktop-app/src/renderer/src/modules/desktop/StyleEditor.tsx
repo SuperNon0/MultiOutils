@@ -101,7 +101,7 @@ export function StyleEditor({
         </div>
       </RegLigne>
       <RegLigne titre={t('desktop.style.titleFont')} aide={<Aide titre={t('desktop.style.titleFont')} texte={t('desktop.style.titleFont.help')} />} htmlFor={`${idPrefix}-f`}>
-        <select id={`${idPrefix}-f`} className="select sm" style={{ width: 140 }} value={full.titleFont} onChange={(e) => onChange({ titleFont: e.target.value as ZoneStyle['titleFont'] })}>
+        <select id={`${idPrefix}-f`} className="select mo-compact" style={{ width: 140 }} value={full.titleFont} onChange={(e) => onChange({ titleFont: e.target.value as ZoneStyle['titleFont'] })}>
           {(['ui', 'mono', 'serif'] as const).map((v) => (
             <option key={v} value={v}>
               {t(`desktop.style.font.${v}`)}
@@ -139,7 +139,7 @@ export function StyleEditor({
         </button>
         {saved.length > 0 && (
           <select
-            className="select sm"
+            className="select mo-compact"
             aria-label={t('desktop.style.apply')}
             value=""
             onChange={(e) => {
