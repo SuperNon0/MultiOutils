@@ -64,7 +64,10 @@ export function SiteScene({ etat, siteId }: { etat: EtatSites; siteId: number })
           </button>
         </div>
       ) : (
-        !couvert && site && (
+        !couvert &&
+        site &&
+        vue?.etat !== 'pret' &&
+        vue?.etat !== 'brut' && (
           <div className="mo-scene-attente" aria-live="polite">
             {t('sites.chargement', { nom: site.nom })}
           </div>
