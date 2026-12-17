@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.2",
+    "date": "2026-12-17",
+    "titre": "Presse-papiers plus rapide",
+    "corrections": [
+      "Le presse-papiers s’ouvre tout de suite : la liste ne charge plus tout l’historique d’un coup. Les éléments arrivent au fur et à mesure quand tu descends, et les images se chargent quand elles s’affichent.",
+      "La liste et les premières images sont préparées dès le lancement de MultiOutils et tenues à jour à chaque copie : elles s’affichent dès le premier clic, sans attente.",
+      "Plusieurs copies d’affilée ne relancent plus plusieurs rechargements.",
+      "La recherche trouve aussi les mots à la fin des très longs textes, et le nom des fichiers."
+    ]
+  },
+  {
     "version": "0.22.1",
     "date": "2026-12-17",
     "titre": "Tous tes sites dans MultiOutils (nouvelle publication)",

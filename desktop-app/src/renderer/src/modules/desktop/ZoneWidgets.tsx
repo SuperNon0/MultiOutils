@@ -261,7 +261,7 @@ function ClipsWidget(): ReactNode {
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
-    const load = (): void => void window.api.clips.list().then((all) => setItems(all.filter((c) => c.pinned)));
+    const load = (): void => void window.api.clips.list({ pinnedOnly: true }).then(setItems);
     load();
     return window.api.clips.onChanged(load);
   }, []);

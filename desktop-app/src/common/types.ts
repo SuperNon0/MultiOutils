@@ -353,9 +353,12 @@ export type NavigateMsg =
 export interface ClipItem {
   id: string;
   kind: 'text' | 'image' | 'file';
-  /** Texte complet (kind=text). */
+  /** Texte (kind=text), coupé à 4000 caractères dans la liste (voir truncated). */
   content: string | null;
-  /** Aperçu : texte tronqué, data URL de miniature (kind=image), ou nom du fichier (kind=file). */
+  /** Vrai si content est coupé : le texte entier se lit avec clips.text(id). */
+  truncated?: boolean;
+  /** Aperçu : texte tronqué, ou nom du fichier (kind=file). Pour une image : data URL de
+   *  la miniature avec pinnedOnly, sinon vide (miniature lue avec clips.thumb(id)). */
   preview: string;
   pinned: boolean;
   /** 'local' = copié/ajouté sur ce PC · 'remote' = reçu du serveur (iPhone/iPad…). */

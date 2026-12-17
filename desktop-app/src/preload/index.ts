@@ -258,7 +258,10 @@ const api: PreloadApi = {
     onStore: (cb) => subscribe('autoclick:store', cb)
   },
   clips: {
-    list: () => ipcRenderer.invoke('clips:list'),
+    list: (opts) => ipcRenderer.invoke('clips:list', opts),
+    thumb: (id: string) => ipcRenderer.invoke('clips:thumb', id),
+    text: (id: string) => ipcRenderer.invoke('clips:text', id),
+    searchLong: (query: string) => ipcRenderer.invoke('clips:searchLong', query),
     copy: (id: string) => ipcRenderer.invoke('clips:copy', id),
     pin: (id: string, pinned: boolean) => ipcRenderer.invoke('clips:pin', id, pinned),
     organize: (id, patch) => ipcRenderer.invoke('clips:organize', id, patch),
