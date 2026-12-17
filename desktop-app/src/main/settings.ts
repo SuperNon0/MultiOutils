@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { DEFAULT_FILENAME_TEMPLATE } from '@multioutils/shared';
 import {
   APPEARANCE_ACCENTS,
+  APPEARANCE_TAILLES,
   APPEARANCE_THEMES,
   DEFAULT_APPEARANCE,
   DEFAULT_SHORTCUTS,
@@ -19,13 +20,22 @@ export const DEFAULT_AI_MODELS: AppSettings['aiModels'] = {
 /** Valide une apparence lue en base (valeurs inconnues → défaut). */
 export function normalizeAppearance(value: unknown): AppSettings['appearance'] {
   const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  // Encre 1.4 : la menthe (un vert) devient le rose.
+  const accent = v.accent === 'menthe' ? 'rose' : v.accent;
+  const t = typeof v.t === 'number' && Number.isFinite(v.t) && v.t > 0 ? Math.round(v.t) : 0;
   return {
-    accent: APPEARANCE_ACCENTS.includes(v.accent as never)
-      ? (v.accent as AppSettings['appearance']['accent'])
+    accent: APPEARANCE_ACCENTS.includes(accent as never)
+      ? (accent as AppSettings['appearance']['accent'])
       : DEFAULT_APPEARANCE.accent,
     theme: APPEARANCE_THEMES.includes(v.theme as never)
       ? (v.theme as AppSettings['appearance']['theme'])
-      : DEFAULT_APPEARANCE.theme
+      : DEFAULT_APPEARANCE.theme,
+    taille: APPEARANCE_TAILLES.includes(v.taille as never)
+      ? (v.taille as AppSettings['appearance']['taille'])
+      : DEFAULT_APPEARANCE.taille,
+    contraste: v.contraste === 'renforce' ? 'renforce' : 'normal',
+    mouvement: v.mouvement === 'reduit' ? 'reduit' : 'normal',
+    t
   };
 }
 
@@ -58,7 +68,8 @@ export function buildDefaults(defaultStorageDir: string): AppSettings {
     aiTargetLang: 'Français',
     aiPrices: {},
     aiGeminiFreeTier: false,
-    notifications: defaultNotifSettings()
+    notifications: defaultNotifSettings(),
+    mesSites: { masques: [], ordre: [] }
   };
 }
 

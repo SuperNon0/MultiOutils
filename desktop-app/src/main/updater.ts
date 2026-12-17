@@ -20,7 +20,17 @@ const INSTALL_DELAY_MS = 1200;
  * valider, dans le dossier déjà choisi) et relance automatique de l'app.
  * Jamais de mise à jour forcée.
  */
-export function setupUpdater(ctx: MainHostContext): void {
+export interface UpdaterControl {
+  /** Recherche GitHub (sans rien télécharger). */
+  verifier(): Promise<UpdateStatus>;
+  /** « Mettre à jour » : télécharge, installe et redémarre (demande de l'agent du panel). */
+  mettreAJour(): Promise<void>;
+}
+
+export function setupUpdater(
+  ctx: MainHostContext,
+  hooks: { onDisponible?(version: string): void } = {}
+): UpdaterControl {
   const { autoUpdater } = electronUpdater;
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -36,14 +46,15 @@ export function setupUpdater(ctx: MainHostContext): void {
   };
 
   autoUpdater.on('checking-for-update', () => set({ state: 'checking' }));
-  autoUpdater.on('update-available', (info) =>
+  autoUpdater.on('update-available', (info) => {
+    hooks.onDisponible?.(info.version);
     set({
       state: 'available',
       version: info.version,
       // Notes de la release GitHub (HTML) → texte simple, affiché tel quel.
       notes: releaseNotesToText(info.releaseNotes)
-    })
-  );
+    });
+  });
   autoUpdater.on('update-not-available', () =>
     set({ state: 'none', version: app.getVersion() })
   );
@@ -71,7 +82,7 @@ export function setupUpdater(ctx: MainHostContext): void {
     set({ state: 'error', message: error.message });
   });
 
-  ipcMain.handle('update:check', async (): Promise<UpdateStatus> => {
+  const verifier = async (): Promise<UpdateStatus> => {
     if (!app.isPackaged) {
       // Lancé depuis les sources : pas d'installeur à mettre à jour.
       set({ state: 'dev' });
@@ -83,10 +94,11 @@ export function setupUpdater(ctx: MainHostContext): void {
       // l'événement 'error' a déjà mis à jour le statut
     }
     return status;
-  });
+  };
+  ipcMain.handle('update:check', verifier);
 
   // « Mettre à jour » : télécharge puis installe et redémarre tout seul.
-  ipcMain.handle('update:download', async () => {
+  const telecharger = async (): Promise<void> => {
     installWhenReady = true;
     if (downloadedVersion) {
       install();
@@ -97,11 +109,21 @@ export function setupUpdater(ctx: MainHostContext): void {
     } catch {
       // statut déjà passé en erreur via l'événement
     }
-  });
+  };
+  ipcMain.handle('update:download', telecharger);
 
   ipcMain.handle('update:install', () => {
     if (downloadedVersion) install();
   });
 
   ipcMain.handle('update:status', (): UpdateStatus => status);
+
+  return {
+    verifier,
+    async mettreAJour() {
+      if (!app.isPackaged) return;
+      const st = await verifier();
+      if (st.state === 'available' || st.state === 'downloaded') await telecharger();
+    }
+  };
 }

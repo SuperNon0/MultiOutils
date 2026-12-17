@@ -25,6 +25,17 @@ files:
 # juste avant (absent en build local : l'app le télécharge alors depuis la
 # release GitHub de sa version).
 extraResources:
+  # Panel de la Passerelle (agent du logiciel) : le dossier du logiciel donné à
+  # l'agent est <installation>\resources ; il y lit passerelle.json et le
+  # fichier des nouveautés au même chemin que dans le dépôt.
+  - from: passerelle.json
+    to: passerelle.json
+  - from: src/common/changelog.json
+    to: src/common/changelog.json
+  # Copie de secours de l'interface commune du hub (scripts/copier-commun.mjs) :
+  # le logiciel s'affiche même sans agent ni Internet.
+  - from: resources/commun
+    to: commun
   - from: ../streamdeck-plugin/com.supernon0.multioutils.sdPlugin/ui
     to: streamdeck/editor
     filter:

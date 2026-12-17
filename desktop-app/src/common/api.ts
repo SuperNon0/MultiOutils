@@ -369,6 +369,32 @@ export interface PreloadApi {
       cb: (config: import('./types').RemoteConfig) => void
     ): Unsubscribe;
   };
+  /** « Mes sites » : les sites de la Passerelle dans la fenêtre (main/passerelle/sites.ts). */
+  sites: {
+    etat(): Promise<{ etat: import('./passerelle').EtatSites; logos: Record<number, string> }>;
+    onEtat(cb: (etat: import('./passerelle').EtatSites) => void): Unsubscribe;
+    /** Ouvre un site, et une de ses pages (chemin du site). */
+    ouvrir(id: number, chemin?: string): void;
+    /** Revient aux outils (les sites restent chargés). */
+    quitter(): void;
+    /** Zone libre à droite de la barre, en px CSS (null : rien à montrer). */
+    zone(rect: { x: number; y: number; width: number; height: number } | null): void;
+    /** Une feuille passe au-dessus : la vue se cache ; rend sa dernière image. */
+    couvrir(oui: boolean): Promise<string | null>;
+    recharger(id?: number): void;
+    retour(): void;
+    chercher(texte: string): void;
+    rafraichir(): Promise<void>;
+    deconnecter(): Promise<void>;
+    /** Ctrl K ou Ctrl , tapés dans un site. */
+    onTouche(cb: (touche: 'ctrl+k' | 'ctrl+,') => void): Unsubscribe;
+  };
+  /** Le logiciel dans le panel de la Passerelle (agent, journal d'erreurs). */
+  panel: {
+    etat(): Promise<import('./passerelle').EtatPanel>;
+    onChange(cb: () => void): Unsubscribe;
+    erreur(e: { message: string; detail?: string; chemin?: string }): void;
+  };
   update: {
     check(): Promise<import('./types').UpdateStatus>;
     download(): Promise<void>;

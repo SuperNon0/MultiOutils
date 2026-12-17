@@ -1,10 +1,9 @@
 import { lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Language } from '../../common/types';
-// Design « encre » : polices et briques du kit (copies conformes de design-encre/),
-// puis les surcharges propres à l'appli (app.css).
-import './encre/polices.css';
-import './encre/encre.css';
+// Le style vient de l'interface commune du hub (Encre + dessin commun), chargée
+// par index.html (mo-commun://v1/commun.css). Ici seulement les composants
+// propres au logiciel (app.css), qui ne redéfinissent jamais Encre.
 import './app.css';
 import './encre/verre.css';
 import { useAppearance } from './encre/appearance';
@@ -118,6 +117,18 @@ function SatelliteOrApp(): ReactNode {
 }
 
 installSprites();
+
+// Erreurs des fenêtres : notées pour le journal d'erreurs regroupé du hub.
+window.addEventListener('error', (e) => {
+  window.api?.panel?.erreur({
+    message: e.message || 'Erreur dans une fenêtre',
+    detail: e.error instanceof Error ? (e.error.stack ?? '') : `${e.filename ?? ''}:${e.lineno ?? ''}`
+  });
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const err = e.reason instanceof Error ? e.reason : new Error(String(e.reason));
+  window.api?.panel?.erreur({ message: err.message, detail: err.stack ?? '' });
+});
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

@@ -233,13 +233,13 @@ export function IconEditor({
             <button type="button" className="btn xs" onClick={(e) => exportMenu(e.currentTarget, [d])}>
               <Icon name="download" size={14} /> {t('icons.export')}
             </button>
-            <button type="button" className="btn xs ico" title={t('icons.copy')} onClick={() => void copyDesign(d, off, () => ui.toast(t('icons.copied')))}>
+            <button type="button" className="btn xs ico mo-ico-xs" title={t('icons.copy')} onClick={() => void copyDesign(d, off, () => ui.toast(t('icons.copied')))}>
               <Icon name="copy" size={14} />
             </button>
-            <button type="button" className="btn xs ico" title={t('icons.duplicate')} onClick={onDuplicate}>
+            <button type="button" className="btn xs ico mo-ico-xs" title={t('icons.duplicate')} onClick={onDuplicate}>
               <Icon name="layers" size={14} />
             </button>
-            <button type="button" className="btn xs ico dn" title={t('icons.delete')} onClick={onRemove}>
+            <button type="button" className="btn xs ico mo-ico-xs dn" title={t('icons.delete')} onClick={onRemove}>
               <Icon name="trash" size={14} />
             </button>
           </div>

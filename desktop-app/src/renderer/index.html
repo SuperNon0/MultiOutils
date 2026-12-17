@@ -7,22 +7,27 @@
     <meta name="color-scheme" content="dark light" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' mo-media: data: blob:; font-src 'self' data:; connect-src 'self' ws: mo-media: blob:; media-src mo-media:"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' mo-commun:; img-src 'self' mo-media: data: blob:; font-src 'self' data: mo-commun:; connect-src 'self' ws: mo-media: mo-commun: blob:; media-src mo-media:"
     />
+    <!-- Interface commune du hub (Encre + dessin commun) : copie de l'agent du
+         panel, sinon copie de secours livrée dans l'installeur (main/passerelle/commun.ts). -->
+    <link rel="stylesheet" href="mo-commun://v1/commun.css" />
     <script>
-      /* Design « encre » : accent et thème posés avant l'affichage (rien ne
-         clignote). Copie locale de Réglages → Apparence (encre/appearance.ts),
-         relue ensuite dans les réglages de l'appli. */
+      /* Apparence de Noë (venue du hub) posée avant l'affichage : rien ne
+         clignote. Copie gardée par encre/appearance.ts, relue ensuite. */
       try {
         var p = JSON.parse(localStorage.getItem('encre-apparence') || '{}'),
           h = document.documentElement;
-        h.dataset.accent = p.accent || 'lavande';
+        h.dataset.accent = p.accent === 'menthe' ? 'rose' : p.accent || 'lavande';
         if (p.theme === 'sombre') h.dataset.theme = 'dark';
         else if (p.theme === 'clair') h.dataset.theme = 'light';
         else {
           h.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
           h.dataset.encreAuto = '';
         }
+        if (/^(grande|plus-grande|tres-grande)$/.test(p.taille)) h.dataset.taille = p.taille;
+        if (p.contraste === 'renforce') h.dataset.contraste = 'renforce';
+        if (p.mouvement === 'reduit') h.dataset.mouvement = 'reduit';
       } catch (e) {}
     </script>
   </head>

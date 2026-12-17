@@ -353,7 +353,7 @@ export function ClipboardPanel(): ReactNode {
                     {editingId === item.id && (
                       <div className="clip-organize">
                         <select
-                          className="select sm"
+                          className="select mo-compact"
                           value={item.folderId ?? ''}
                           aria-label={t('clips.folder')}
                           onChange={(e) =>

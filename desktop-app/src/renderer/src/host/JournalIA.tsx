@@ -29,11 +29,11 @@ export function JournalIA(): ReactNode {
   return <div className="reg-sec ia-journal">
     <div className="lbl-mono">{t('ai.journal.title')} <Aide titre={t('ai.journal.title')} texte={t('ai.journal.help')} /></div>
     <div className="ligne ia-actions">
-      <select className="select sm" value={provider} aria-label={t('ai.provider')} onChange={(e) => setProvider(e.target.value as AiProviderId | '')}>
+      <select className="select mo-compact" value={provider} aria-label={t('ai.provider')} onChange={(e) => setProvider(e.target.value as AiProviderId | '')}>
         <option value="">{t('ai.journal.allProviders')}</option>
         {(['anthropic', 'openai', 'gemini'] as const).map((p) => <option key={p} value={p}>{t('ai.provider.' + p)}</option>)}
       </select>
-      <select className="select sm" value={status} aria-label={t('ai.journal.status')} onChange={(e) => setStatus(e.target.value)}>
+      <select className="select mo-compact" value={status} aria-label={t('ai.journal.status')} onChange={(e) => setStatus(e.target.value)}>
         <option value="">{t('ai.journal.allStatuses')}</option>
         {['running', 'success', 'error', 'interrupted'].map((s) => <option key={s} value={s}>{t('ai.journal.' + s)}</option>)}
       </select>

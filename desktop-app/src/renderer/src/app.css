@@ -1,12 +1,12 @@
 /* =========================================================================
    app.css — MultiOutils habillé au design « encre ».
 
-   encre/encre.css (copie conforme du kit, NE PAS modifier) porte les jetons
-   et les briques : btn, carte, liste-r, chips, seg, champ, sw, tuiles, vide,
-   sk, page-h, sec-h, reglages, feuille, pop, toasts, palette, side, tabbar…
-   Ce fichier ne fait qu'ajouter ce qui est propre à l'appli (galerie,
-   éditeur, outils, petites fenêtres) avec LES MÊMES jetons : aucune couleur
-   écrite en dur ici, tout passe par var(--…).
+   Le style vient de l'interface commune du hub (mo-commun://v1/commun.css :
+   Encre + dessin commun, copie de l'agent du panel) : jetons et briques
+   (btn, carte, liste-r, chips, seg, champ, sw, reglages, feuille, side…).
+   Ce fichier n'ajoute que ce qui est propre au logiciel (galerie, éditeur,
+   outils, petites fenêtres, « Mes sites » en mo-…) avec LES MÊMES jetons, et
+   ne redéfinit jamais une classe ni un jeton d'Encre.
    ========================================================================= */
 
 /* ------------------------------------------------------------------- base */
@@ -53,8 +53,8 @@ input[type='radio'] {
 }
 
 /* Champs compacts (barres d'outils d'une appli de bureau, pas de zoom iPhone). */
-.input.sm,
-.select.sm {
+.input.mo-compact,
+.select.mo-compact {
   min-height: 34px;
   height: 34px;
   padding-top: 5px;
@@ -63,7 +63,7 @@ input[type='radio'] {
   border-radius: 10px;
   width: auto;
 }
-.select.sm {
+.select.mo-compact {
   padding-right: 32px;
 }
 .btn .kbd,
@@ -74,37 +74,19 @@ input[type='radio'] {
 .btn .muted {
   font-weight: 500;
 }
-.btn.xs.ico {
+.btn.mo-ico-xs {
   width: 28px;
   padding: 0;
 }
 
-/* Marque de l'appli : le symbole de l'icône (quatre tuiles) sur l'accent. */
-.marque {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-.marque-sym {
+/* Marque de l'appli : le symbole de l'icône (quatre tuiles) dans la .marque d'Encre. */
+.mo-marque-sym {
   width: 78%;
   height: 78%;
 }
-.side .ver {
-  max-width: 76px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.side .side-lbl {
-  margin-top: 6px;
-}
 
 /* ------------------------------------------------------- pages et panneaux */
-.page.on {
+.mo-page {
   min-width: 0;
 }
 .panel {
@@ -124,7 +106,7 @@ input[type='radio'] {
 .pages:has(.editor-root) {
   padding: 0;
 }
-.pages:has(.editor-root) .page.on {
+.pages:has(.editor-root) .mo-page {
   animation: none;
 }
 
@@ -143,13 +125,6 @@ input[type='radio'] {
   .lib-sidebar {
     position: static !important;
     max-height: 200px !important;
-  }
-  /* Libellés de la barre flottante sur une seule ligne. */
-  .tabbar .tab {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 }
 .gallery-main {
@@ -592,7 +567,7 @@ input[type='radio'] {
 .barre-act .btn.sm {
   height: 38px;
 }
-.barre-act .select.sm {
+.barre-act .select.mo-compact {
   height: 38px;
   max-width: 200px;
 }
@@ -1527,7 +1502,7 @@ input[type='radio'] {
   margin-top: 14px;
   margin-bottom: 0;
 }
-.statut {
+.mo-statut {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2049,4 +2024,127 @@ body[data-fenetre='launcher'] #root {
 }
 .nouveautes-actions .esp {
   flex: 1;
+}
+
+/* ------------------------------------------------------------- Mes sites */
+/* Logo d'un site dans la barre (logo du site, sinon sa lettre sur sa couleur).
+   Couleurs des icônes de la Passerelle (les mêmes que les accents d'Encre). */
+.mo-site-logo {
+  --mo-c: #a99bff;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--mo-c);
+  color: var(--ink);
+  font: 700 calc(11px * var(--tt, 1)) / 1 var(--f-mono);
+}
+.mo-site-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mo-site-logo[data-couleur='or'] { --mo-c: #e8c547; }
+.mo-site-logo[data-couleur='ambre'] { --mo-c: #f0a64a; }
+.mo-site-logo[data-couleur='corail'] { --mo-c: #ff7a59; }
+.mo-site-logo[data-couleur='rose'] { --mo-c: #f28dbb; }
+.mo-site-logo[data-couleur='bleu'] { --mo-c: #63b3ed; }
+/* Chiffre rose : nouvelle version ; point rouge : le site ne répond plus. */
+.mo-pastille-maj {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  display: inline-grid;
+  place-items: center;
+  background: #f28dbb;
+  color: #2a0a1c;
+  font: 600 calc(11px * var(--tt, 1)) / 1 var(--f-mono);
+}
+.mo-point-panne {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  margin-left: auto;
+  background: var(--danger);
+}
+.mo-pastille-maj + .mo-point-panne {
+  margin-left: 6px;
+}
+.mo-hors-ligne {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--warn);
+}
+/* Menus du site ouvert, dépliés sous son nom. */
+.mo-site-menus {
+  margin: 2px 0 6px 21px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line2);
+  display: grid;
+  gap: 1px;
+}
+.mo-site-menus .side-it {
+  min-height: 34px;
+  font-size: calc(13.5px * var(--tt, 1));
+}
+.mo-site-groupe {
+  font: 600 calc(10px * var(--tt, 1)) / 1 var(--f-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 10px 10px 4px;
+}
+.mo-connexion svg.i {
+  color: var(--accent);
+}
+
+/* La place du site ouvert : la vue du site est posée exactement dessus. */
+.mo-scene {
+  position: relative;
+  flex: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+.mo-scene-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+.mo-scene-panne,
+.mo-scene-attente {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+}
+.mo-scene-attente {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: calc(13.5px * var(--tt, 1));
+}
+.mo-aide-q {
+  margin-top: 12px;
+}
+/* Paramètres → MultiOutils → Mes sites : glisser pour ranger. */
+.mo-mes-sites .li {
+  cursor: grab;
+}
+.mo-mes-sites .li.mo-tire {
+  opacity: 0.5;
+}
+.mo-poignee {
+  color: var(--muted);
+  display: grid;
+  place-items: center;
 }

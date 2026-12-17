@@ -1,0 +1,703 @@
+/**
+ * « Mes sites » : les sites de Noë DANS la fenêtre de MultiOutils (M3 à M6 et
+ * M9 du cahier « Lanceur MultiOutils, partie 2 »).
+ *
+ * - La liste vient du hub (GET /api/lanceur/sites), appelée avec la session
+ *   des vues : une seule connexion Authentik pour tout, gardée un mois.
+ * - Une WebContentsView par site ouvert, à droite de la barre ; 6 au plus
+ *   restent chargées (la plus ancienne se ferme).
+ * - Contrat « hôte » v1 (modules/commun/LISEZMOI.md du hub) : le preload des
+ *   vues (preload/sites.ts) expose window.passerelleHote aux seules pages du
+ *   domaine ; les messages ne sont crus que venant de LA vue du site.
+ * - Tout lien hors du domaine s'ouvre dans le navigateur normal, sauf les
+ *   pages de connexion de Google pendant une connexion.
+ */
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  ipcMain,
+  Menu,
+  session,
+  shell,
+  WebContentsView,
+  type Event as ElectronEvent,
+  type Rectangle,
+  type Session,
+  type WebContents
+} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  cheminSur,
+  connexionGoogle,
+  dansLeDomaine,
+  domaineDe,
+  garderVues,
+  HOTE_VERSION,
+  HUB_PAR_DEFAUT,
+  lireListeSites,
+  lireMessageSite,
+  lireMoi,
+  memeSite,
+  PRET_DELAI_MS,
+  rangerSites,
+  type ChoixSites,
+  type EtatSites,
+  type EtatVue,
+  type MessageHote,
+  type PagesSite,
+  type SiteLanceur
+} from '../../common/passerelle';
+import { noterErreur } from './agent';
+
+export const PARTITION_SITES = 'persist:sites';
+/** Rafraîchissement de la liste (pastilles « panne », « nouvelle version »). */
+const RAFRAICHIR_MS = 5 * 60_000;
+/** Durée gardée des cookies du domaine sans date (connexion gardée un mois). */
+const UN_MOIS_S = 30 * 24 * 3600;
+
+interface Cache {
+  hub: string;
+  sites: SiteLanceur[];
+  pages: Record<number, PagesSite>;
+  /** Dernière adresse de chaque site (la vue revient où on l'a laissée). */
+  dernieres: Record<number, string>;
+  logos: Record<number, string>;
+}
+
+interface Vue {
+  site: SiteLanceur;
+  view: WebContentsView;
+  etat: EtatVue;
+  pretMinuteur: NodeJS.Timeout | null;
+}
+
+export interface SitesDeps {
+  fenetre(): BrowserWindow | null;
+  choix(): ChoixSites;
+  /** Couleur de fond des vues (pas d'éclair blanc au chargement). */
+  fond(): string;
+  /** Envoi à la fenêtre principale. */
+  envoyer(canal: string, donnees?: unknown): void;
+  /** Le hub a dit que la connexion est faite (pour l'apparence…). */
+  onConnecte?(): void;
+}
+
+export class MesSites {
+  private hub = HUB_PAR_DEFAUT;
+  private domaine = domaineDe(HUB_PAR_DEFAUT);
+  private cache: Cache = { hub: HUB_PAR_DEFAUT, sites: [], pages: {}, dernieres: {}, logos: {} };
+  private depuisCache = true;
+  private connexion = false;
+  private horsLigne = false;
+  private vues = new Map<number, Vue>();
+  /** Ordre d'usage des vues (la première = la plus récente). */
+  private ordre: number[] = [];
+  private actif: number | null = null;
+  private zone: Rectangle | null = null;
+  private couvert = false;
+  private minuteur: NodeJS.Timeout | null = null;
+  private ecriture: NodeJS.Timeout | null = null;
+  private brutsSignales = new Set<number>();
+  private sessionPrete = false;
+  private enCours: Promise<void> | null = null;
+  private moi: { nom: string; email: string } | null = null;
+
+  constructor(
+    private readonly deps: SitesDeps,
+    private readonly fichierCache: string,
+    private readonly preload: string
+  ) {
+    this.lireCache();
+  }
+
+  // ── Session des vues ───────────────────────────────────────────────────
+
+  private get ses(): Session {
+    const ses = session.fromPartition(PARTITION_SITES);
+    if (!this.sessionPrete) {
+      this.sessionPrete = true;
+      this.preparerSession(ses);
+    }
+    return ses;
+  }
+
+  private preparerSession(ses: Session): void {
+    // Google refuse les connexions d'un « navigateur intégré » reconnu à son
+    // nom : on se présente comme le Chrome sur lequel Electron est bâti.
+    ses.setUserAgent(
+      ses.getUserAgent().replace(/\s(Electron|MultiOutils|multioutils)\/\S+/gi, '')
+    );
+    // Permissions : tout refusé, sauf écrire dans le presse-papiers.
+    const permis = (p: string): boolean => p === 'clipboard-sanitized-write';
+    ses.setPermissionRequestHandler((_wc, permission, rappel) => rappel(permis(permission)));
+    ses.setPermissionCheckHandler((_wc, permission) => permis(permission));
+    ses.setDevicePermissionHandler(() => false);
+    // Téléchargements : fenêtre « Enregistrer sous » de Windows, dossier Téléchargements.
+    ses.on('will-download', (_e, item) => {
+      item.setSaveDialogOptions({
+        title: 'Enregistrer sous',
+        defaultPath: path.join(app.getPath('downloads'), item.getFilename())
+      });
+    });
+    // Connexion gardée un mois : un cookie du domaine sans date d'expiration
+    // (cookie « de session ») serait perdu à la fermeture du logiciel.
+    ses.cookies.on('changed', (_e, cookie, _cause, supprime) => {
+      if (supprime || !cookie.session || !cookie.domain) return;
+      const d = cookie.domain.replace(/^\./, '').toLowerCase();
+      if (d !== this.domaine && !d.endsWith(`.${this.domaine}`)) return;
+      void ses.cookies
+        .set({
+          url: `https://${d}${cookie.path ?? '/'}`,
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.hostOnly ? undefined : cookie.domain,
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+          expirationDate: Math.floor(Date.now() / 1000) + UN_MOIS_S
+        })
+        .catch(() => undefined);
+    });
+  }
+
+  // ── Hub et liste des sites ─────────────────────────────────────────────
+
+  /** Adresse du hub (site.json de l'agent). Change le domaine accepté. */
+  regler(hub: string): void {
+    if (!hub || hub === this.hub) return;
+    this.hub = hub;
+    this.domaine = domaineDe(hub);
+    if (this.cache.hub !== hub) {
+      this.cache = { hub, sites: [], pages: {}, dernieres: {}, logos: {} };
+      this.fermerTout();
+    }
+    this.diffuser();
+    void this.rafraichir();
+  }
+
+  demarrer(): void {
+    this.installerIpc();
+    void this.rafraichir();
+    this.minuteur = setInterval(() => void this.rafraichir(), RAFRAICHIR_MS);
+  }
+
+  arreter(): void {
+    if (this.minuteur) clearInterval(this.minuteur);
+    this.ecrireCache(true);
+  }
+
+  /** Le hub lui-même (numéro 0), même sans liste (première connexion). */
+  private hubSite(): SiteLanceur {
+    return (
+      this.cache.sites.find((s) => s.id === 0) ?? {
+        id: 0,
+        nom: 'Passerelle',
+        adresse: `${this.hub}/`,
+        logo: '',
+        couleur: 'lavande',
+        icone: 'home',
+        ordre: 0,
+        etat: 'ok',
+        version: '',
+        nouvelle_version: ''
+      }
+    );
+  }
+
+  rafraichir(): Promise<void> {
+    if (this.enCours) return this.enCours;
+    this.enCours = this.lireListe().finally(() => {
+      this.enCours = null;
+    });
+    return this.enCours;
+  }
+
+  private async lireListe(): Promise<void> {
+    try {
+      const r = await this.ses.fetch(`${this.hub}/api/lanceur/sites`, {
+        headers: { Accept: 'application/json' },
+        redirect: 'manual'
+      });
+      this.horsLigne = false;
+      if (r.status === 401 || r.status === 302 || r.status === 303 || r.type === 'opaqueredirect') {
+        this.connexion = true;
+        this.diffuser();
+        return;
+      }
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const corps: unknown = await r.json();
+      const sites = lireListeSites(corps, this.domaine);
+      this.moi = lireMoi(corps);
+      const etaitDeconnecte = this.connexion;
+      this.connexion = false;
+      this.depuisCache = false;
+      if (sites.length) {
+        this.cache.sites = sites;
+        // pages et adresses des sites disparus : oubliées
+        for (const id of Object.keys(this.cache.pages).map(Number)) {
+          if (!sites.some((s) => s.id === id)) delete this.cache.pages[id];
+        }
+        this.ecrireCache();
+        void this.lireLogos(sites);
+      }
+      // vues ouvertes : leur fiche suit (pastilles)
+      for (const v of this.vues.values()) v.site = sites.find((s) => s.id === v.site.id) ?? v.site;
+      this.diffuser();
+      if (etaitDeconnecte) this.deps.onConnecte?.();
+    } catch (err) {
+      this.horsLigne = true;
+      this.depuisCache = true;
+      this.diffuser();
+      void err;
+    }
+  }
+
+  /** Logos gardés en data: (affichés même hors ligne, sans session dans la fenêtre). */
+  private async lireLogos(sites: SiteLanceur[]): Promise<void> {
+    let change = false;
+    for (const s of sites) {
+      if (!s.logo || this.cache.logos[s.id]?.startsWith(`data:`)) continue;
+      try {
+        const r = await this.ses.fetch(s.logo, { redirect: 'manual' });
+        const type = r.headers.get('content-type') ?? '';
+        if (!r.ok || !/^image\/(png|jpeg|webp|svg\+xml|x-icon|vnd\.microsoft\.icon)/.test(type)) continue;
+        const b = Buffer.from(await r.arrayBuffer());
+        if (b.length > 200_000) continue;
+        this.cache.logos[s.id] = `data:${type.split(';')[0]};base64,${b.toString('base64')}`;
+        change = true;
+      } catch {
+        // pas de logo : la pastille de couleur le remplace
+      }
+    }
+    if (change) {
+      this.ecrireCache();
+      this.diffuser();
+    }
+  }
+
+  // ── État pour la fenêtre principale ────────────────────────────────────
+
+  etat(): EtatSites {
+    const tous = this.cache.sites.length ? this.cache.sites : [];
+    return {
+      hub: this.hub,
+      sites: rangerSites(tous, this.deps.choix()),
+      tous,
+      cache: this.depuisCache,
+      connexion: this.connexion,
+      horsLigne: this.horsLigne,
+      pages: this.cache.pages,
+      vues: [...this.vues.values()].map((v) => v.etat),
+      actif: this.actif,
+      moi: this.moi
+    };
+  }
+
+  logos(): Record<number, string> {
+    return this.cache.logos;
+  }
+
+  private diffuserMinuteur: NodeJS.Timeout | null = null;
+  diffuser(): void {
+    if (this.diffuserMinuteur) return;
+    this.diffuserMinuteur = setTimeout(() => {
+      this.diffuserMinuteur = null;
+      this.deps.envoyer('sites:etat', this.etat());
+    }, 30);
+  }
+
+  // ── Les vues ───────────────────────────────────────────────────────────
+
+  private trouver(id: number): SiteLanceur | null {
+    if (id === 0) return this.hubSite();
+    return this.cache.sites.find((s) => s.id === id) ?? null;
+  }
+
+  /** Ouvre un site (et une de ses pages : chemin du site, ou adresse complète du domaine). */
+  ouvrir(id: number, chemin?: string): void {
+    const site = this.trouver(id);
+    const win = this.deps.fenetre();
+    if (!site || !win) return;
+    let v = this.vues.get(id);
+    if (!v) {
+      v = this.creerVue(win, site);
+      this.vues.set(id, v);
+      const derniere = this.cache.dernieres[id];
+      const depart = chemin ? this.adresse(site, chemin) : derniere && memeSite(derniere, site.adresse) ? derniere : site.adresse;
+      void v.view.webContents.loadURL(depart ?? site.adresse).catch(() => undefined);
+    } else if (chemin) {
+      const cible = this.adresse(site, chemin);
+      if (cible && v.etat.etat === 'pret' && memeSite(cible, site.adresse) && memeSite(v.view.webContents.getURL(), site.adresse)) {
+        const u = new URL(cible);
+        this.envoyerAuSite(v, { passerelle: 'aller', adresse: u.pathname + u.search + u.hash, v: HOTE_VERSION });
+      } else if (cible) {
+        void v.view.webContents.loadURL(cible).catch(() => undefined);
+      }
+    } else if (v.etat.etat === 'erreur') {
+      this.recharger(id);
+    }
+    const { garder, fermer } = garderVues(this.ordre, id);
+    this.ordre = garder;
+    for (const f of fermer) this.fermer(f);
+    this.actif = id;
+    this.placer();
+    v.view.webContents.focus();
+    this.diffuser();
+  }
+
+  /** Chemin du site (/x) ou adresse complète du même site → adresse complète. */
+  private adresse(site: SiteLanceur, chemin: string): string | null {
+    if (cheminSur(chemin)) return new URL(chemin, site.adresse).toString();
+    return memeSite(chemin, site.adresse) ? chemin : null;
+  }
+
+  /** Revient aux outils : les vues restent chargées, cachées. */
+  quitter(): void {
+    this.actif = null;
+    this.placer();
+    this.diffuser();
+  }
+
+  recharger(id = this.actif ?? -1): void {
+    const v = this.vues.get(id);
+    if (!v) return;
+    v.etat = { ...v.etat, etat: 'chargement', erreur: undefined };
+    const wc = v.view.webContents;
+    const url = wc.getURL();
+    if (!url || url.startsWith('chrome-error:')) void wc.loadURL(this.cache.dernieres[id] ?? v.site.adresse).catch(() => undefined);
+    else wc.reload();
+    this.placer();
+    this.diffuser();
+  }
+
+  retour(): void {
+    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
+    if (v?.view.webContents.navigationHistory.canGoBack()) v.view.webContents.navigationHistory.goBack();
+  }
+
+  private fermer(id: number): void {
+    const v = this.vues.get(id);
+    if (!v) return;
+    this.vues.delete(id);
+    this.ordre = this.ordre.filter((x) => x !== id);
+    if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
+    this.deps.fenetre()?.contentView.removeChildView(v.view);
+    try {
+      v.view.webContents.close();
+    } catch {
+      // déjà fermée
+    }
+    if (this.actif === id) this.actif = null;
+  }
+
+  fermerTout(): void {
+    for (const id of [...this.vues.keys()]) this.fermer(id);
+    this.actif = null;
+    this.diffuser();
+  }
+
+  /** Zone libre à droite de la barre (envoyée par la fenêtre principale). */
+  reglerZone(zone: Rectangle | null): void {
+    this.zone = zone
+      ? {
+          x: Math.round(zone.x),
+          y: Math.round(zone.y),
+          width: Math.max(0, Math.round(zone.width)),
+          height: Math.max(0, Math.round(zone.height))
+        }
+      : null;
+    this.placer();
+  }
+
+  /**
+   * Une feuille de la fenêtre (Ctrl K, Paramètres…) passe au-dessus : la vue
+   * se cache le temps qu'elle est ouverte, et sa dernière image la remplace.
+   */
+  async couvrir(oui: boolean): Promise<string | null> {
+    let image: string | null = null;
+    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
+    if (oui && !this.couvert && v && v.etat.etat !== 'erreur' && this.zone) {
+      try {
+        image = (await v.view.webContents.capturePage()).toDataURL();
+      } catch {
+        image = null;
+      }
+    }
+    this.couvert = oui;
+    this.placer();
+    return image;
+  }
+
+  private placer(): void {
+    for (const [id, v] of this.vues) {
+      // site que le hub voit en panne : l'écran « ne répond pas » tant qu'il ne s'est pas chargé
+      const attente = v.site.etat === 'panne' && v.etat.etat === 'chargement';
+      const visible =
+        id === this.actif && !this.couvert && !!this.zone && v.etat.etat !== 'erreur' && !attente && this.zone.width > 0;
+      if (visible && this.zone) v.view.setBounds(this.zone);
+      v.view.setVisible(visible);
+    }
+  }
+
+  private creerVue(win: BrowserWindow, site: SiteLanceur): Vue {
+    const view = new WebContentsView({
+      webPreferences: {
+        partition: PARTITION_SITES,
+        preload: this.preload,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        additionalArguments: [`--mo-domaine=${this.domaine}`]
+      }
+    });
+    void this.ses; // session prête (permissions, téléchargements) avant le premier chargement
+    view.setBackgroundColor(this.deps.fond());
+    view.setVisible(false);
+    win.contentView.addChildView(view);
+    const v: Vue = {
+      site,
+      view,
+      etat: { siteId: site.id, etat: 'chargement', titre: site.nom, adresse: site.adresse },
+      pretMinuteur: null
+    };
+    this.brancher(v);
+    return v;
+  }
+
+  private brancher(v: Vue): void {
+    const wc = v.view.webContents;
+    const id = v.site.id;
+    const majEtat = (patch: Partial<EtatVue>): void => {
+      v.etat = { ...v.etat, ...patch };
+      this.placer();
+      this.diffuser();
+    };
+
+    // Navigation : le domaine reste dans la fenêtre, le reste part dans le navigateur.
+    const garder = (e: ElectronEvent, url: string, cadrePrincipal = true): void => {
+      if (!cadrePrincipal) return;
+      if (dansLeDomaine(url, this.domaine) || connexionGoogle(url)) return;
+      e.preventDefault();
+      if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+    };
+    wc.on('will-navigate', (e) => garder(e, e.url, e.isMainFrame));
+    wc.on('will-redirect', (e) => garder(e, e.url, e.isMainFrame));
+    wc.on('will-frame-navigate', (e) => {
+      // les cadres d'un site (lecteur vidéo…) chargent ce qu'ils veulent ; seule la page compte
+      if (e.isMainFrame) garder(e, e.url);
+    });
+    wc.setWindowOpenHandler(({ url }) => {
+      const autre = this.siteDe(url);
+      if (autre) setImmediate(() => this.ouvrir(autre.id, url));
+      else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
+
+    // Contrat « hôte » : dès le chargement, « integre » ; sans « pret » : affiché tel quel.
+    wc.on('did-start-navigation', (d) => {
+      if (!d.isMainFrame || d.isSameDocument) return;
+      if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
+      v.pretMinuteur = null;
+      if (v.etat.etat === 'pret') v.etat = { ...v.etat, etat: 'chargement' };
+    });
+    wc.on('dom-ready', () => {
+      if (!dansLeDomaine(wc.getURL(), this.domaine)) return;
+      this.envoyerAuSite(v, { passerelle: 'integre', hote: 'multioutils', v: HOTE_VERSION });
+      if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
+      v.pretMinuteur = setTimeout(() => {
+        v.pretMinuteur = null;
+        if (v.etat.etat === 'pret' || v.etat.etat === 'erreur') return;
+        majEtat({ etat: 'brut' });
+        // page de connexion (auth.) : normal ; le site lui-même : pas encore en mode intégré
+        if (memeSite(wc.getURL(), v.site.adresse) && !this.brutsSignales.has(id)) {
+          this.brutsSignales.add(id);
+          noterErreur({
+            message: `${v.site.nom} n'est pas encore en mode intégré (affiché tel quel)`,
+            chemin: `mes sites · ${new URL(v.site.adresse).hostname}`
+          });
+        }
+      }, PRET_DELAI_MS);
+    });
+    wc.on('did-finish-load', () => {
+      if (v.etat.etat === 'chargement' && !memeSite(wc.getURL(), v.site.adresse)) majEtat({ etat: 'brut' });
+      else if (v.etat.etat === 'erreur') majEtat({ etat: 'chargement' });
+      // de retour d'une connexion sur le hub : la liste se relit
+      if (this.connexion && dansLeDomaine(wc.getURL(), this.domaine) && !/^auth\./.test(new URL(wc.getURL()).hostname)) {
+        void this.rafraichir();
+      }
+    });
+    wc.on('did-fail-load', (_e, code, description, url, cadrePrincipal) => {
+      // -3 : chargement interrompu (nouvelle navigation) ; ce n'est pas une panne
+      if (!cadrePrincipal || code === -3) return;
+      majEtat({ etat: 'erreur', erreur: `${description} (${code})`, adresse: url });
+    });
+    wc.on('render-process-gone', (_e, d) => {
+      if (d.reason !== 'clean-exit') majEtat({ etat: 'erreur', erreur: d.reason });
+    });
+    const retenir = (url: string): void => {
+      if (!memeSite(url, v.site.adresse)) return;
+      this.cache.dernieres[id] = url;
+      v.etat = { ...v.etat, adresse: url };
+      this.ecrireCache();
+    };
+    wc.on('did-navigate', (_e, url) => retenir(url));
+    wc.on('did-navigate-in-page', (_e, url, principal) => principal && retenir(url));
+    wc.on('page-title-updated', (_e, titre) => {
+      if (v.etat.etat !== 'pret') majEtat({ titre });
+    });
+
+    // Raccourcis : F5 / Ctrl+R rechargent ; Ctrl K et Ctrl , vont à la fenêtre.
+    wc.on('before-input-event', (e, input) => {
+      if (input.type !== 'keyDown') return;
+      const k = input.key.toLowerCase();
+      const ctrl = input.control || input.meta;
+      if (k === 'f5' || (ctrl && !input.shift && !input.alt && k === 'r')) {
+        e.preventDefault();
+        this.recharger(id);
+      } else if (ctrl && !input.alt && !input.shift && (k === 'k' || k === ',')) {
+        e.preventDefault();
+        this.deps.envoyer('sites:touche', k === 'k' ? 'ctrl+k' : 'ctrl+,');
+      } else if (input.alt && !ctrl && k === 'arrowleft') {
+        e.preventDefault();
+        this.retour();
+      }
+    });
+
+    // Clic droit : Copier, Coller, Ouvrir le lien dans le navigateur, Recharger.
+    wc.on('context-menu', (_e, p) => {
+      const items: Electron.MenuItemConstructorOptions[] = [];
+      if (p.selectionText || p.isEditable) items.push({ label: 'Copier', role: 'copy', enabled: p.editFlags.canCopy });
+      if (p.isEditable) items.push({ label: 'Coller', role: 'paste', enabled: p.editFlags.canPaste });
+      if (p.linkURL && /^https?:/i.test(p.linkURL)) {
+        if (items.length) items.push({ type: 'separator' });
+        items.push({ label: 'Ouvrir le lien dans le navigateur', click: () => void shell.openExternal(p.linkURL) });
+        items.push({ label: "Copier l'adresse du lien", click: () => clipboard.writeText(p.linkURL) });
+      }
+      if (items.length) items.push({ type: 'separator' });
+      items.push({ label: 'Recharger', accelerator: 'F5', click: () => this.recharger(id) });
+      const win = this.deps.fenetre();
+      if (win) Menu.buildFromTemplate(items).popup({ window: win });
+    });
+  }
+
+  /** Le site connu d'une adresse (un lien vers un autre site s'ouvre dans sa vue). */
+  private siteDe(url: string): SiteLanceur | null {
+    if (!dansLeDomaine(url, this.domaine)) return null;
+    return this.cache.sites.find((s) => memeSite(url, s.adresse)) ?? null;
+  }
+
+  private envoyerAuSite(v: Vue, m: MessageHote): void {
+    try {
+      v.view.webContents.send('hote:vers-site', m);
+    } catch {
+      // vue fermée
+    }
+  }
+
+  /** Envoie « chercher » ou « retour » au site ouvert. */
+  versSite(m: MessageHote): void {
+    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
+    if (v && v.etat.etat === 'pret') this.envoyerAuSite(v, m);
+  }
+
+  // ── Messages des sites (preload/sites.ts) ──────────────────────────────
+
+  private vueDe(wc: WebContents): Vue | null {
+    for (const v of this.vues.values()) if (v.view.webContents === wc) return v;
+    return null;
+  }
+
+  private installerIpc(): void {
+    ipcMain.on('hote:message', (e, brut: unknown) => {
+      const v = this.vueDe(e.sender);
+      // seulement la page principale de LA vue du site, et seulement le site lui-même
+      if (!v || e.senderFrame !== e.sender.mainFrame || !memeSite(e.sender.getURL(), v.site.adresse)) return;
+      const m = lireMessageSite(brut);
+      if (!m) return;
+      switch (m.passerelle) {
+        case 'pret':
+          if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
+          v.pretMinuteur = null;
+          v.etat = { ...v.etat, etat: 'pret' };
+          break;
+        case 'menus':
+          this.cache.pages[v.site.id] = { menus: m.menus, actif: m.actif, parametres: m.parametres };
+          this.ecrireCache();
+          break;
+        case 'titre':
+          v.etat = { ...v.etat, titre: m.titre };
+          break;
+        case 'touche':
+          this.deps.envoyer('sites:touche', m.touche);
+          return;
+      }
+      this.placer();
+      this.diffuser();
+    });
+  }
+
+  // ── Connexion ──────────────────────────────────────────────────────────
+
+  /** Se déconnecter : Authentik, puis les cookies des vues, puis les vues. */
+  async deconnecter(): Promise<void> {
+    try {
+      await this.ses.fetch(`${this.hub}/outpost.goauthentik.io/sign_out`, { redirect: 'follow' });
+    } catch {
+      // hors ligne : on efface quand même ce qui est gardé ici
+    }
+    await this.ses.clearStorageData({ storages: ['cookies'] }).catch(() => undefined);
+    this.fermerTout();
+    this.connexion = true;
+    this.moi = null;
+    this.diffuser();
+  }
+
+  /** Session des vues, pour un appel au hub (apparence). */
+  appelHub(chemin: string, init: RequestInit = {}): Promise<Response> {
+    return this.ses.fetch(`${this.hub}${chemin}`, {
+      ...init,
+      redirect: 'manual',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(init.headers ?? {}) }
+    });
+  }
+
+  // ── Cache sur le disque ────────────────────────────────────────────────
+
+  private lireCache(): void {
+    try {
+      const c = JSON.parse(fs.readFileSync(this.fichierCache, 'utf8')) as Partial<Cache>;
+      if (typeof c.hub === 'string') {
+        this.hub = c.hub;
+        this.domaine = domaineDe(c.hub);
+        this.cache = {
+          hub: c.hub,
+          sites: lireListeSites({ sites: c.sites ?? [] }, this.domaine),
+          pages: c.pages ?? {},
+          dernieres: c.dernieres ?? {},
+          logos: c.logos ?? {}
+        };
+      }
+    } catch {
+      // pas encore de cache
+    }
+  }
+
+  private ecrireCache(maintenant = false): void {
+    if (this.ecriture) clearTimeout(this.ecriture);
+    const ecrire = (): void => {
+      this.ecriture = null;
+      try {
+        fs.writeFileSync(`${this.fichierCache}.tmp`, JSON.stringify(this.cache));
+        fs.renameSync(`${this.fichierCache}.tmp`, this.fichierCache);
+      } catch {
+        // disque plein… la liste sera relue au prochain démarrage
+      }
+    };
+    if (maintenant) ecrire();
+    else this.ecriture = setTimeout(ecrire, 1500);
+  }
+}

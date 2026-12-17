@@ -49,7 +49,7 @@ function ValueInput({ c, onChange }: { c: RuleCondition; onChange(v: string): vo
   const { t } = useI18n();
   if (c.field === 'kind') {
     return (
-      <select className="select sm" value={c.value} onChange={(e) => onChange(e.target.value)} aria-label={t('desktop.rules.value')}>
+      <select className="select mo-compact" value={c.value} onChange={(e) => onChange(e.target.value)} aria-label={t('desktop.rules.value')}>
         {KINDS.map((k) => (
           <option key={k} value={k}>
             {t(`desktop.kind.${k}`)}
@@ -115,7 +115,7 @@ function RuleEditor({ initial, state, onClose, onSave }: { initial: Rule; state:
         {r.conditions.map((c, i) => (
           <div key={i} className="br-cond">
             <select
-              className="select sm"
+              className="select mo-compact"
               value={c.field}
               aria-label={t('desktop.rules.field')}
               onChange={(e) => {
@@ -129,7 +129,7 @@ function RuleEditor({ initial, state, onClose, onSave }: { initial: Rule; state:
                 </option>
               ))}
             </select>
-            <select className="select sm" value={c.op} aria-label={t('desktop.rules.op')} onChange={(e) => setCond(i, { op: e.target.value as RuleCondition['op'] })}>
+            <select className="select mo-compact" value={c.op} aria-label={t('desktop.rules.op')} onChange={(e) => setCond(i, { op: e.target.value as RuleCondition['op'] })}>
               {RULE_OPS[c.field].map((o) => (
                 <option key={o} value={o}>
                   {t(`desktop.rules.op.${o}`)}

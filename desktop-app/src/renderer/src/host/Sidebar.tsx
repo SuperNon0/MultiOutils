@@ -3,12 +3,22 @@ import { ui } from '../encre/ui';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
 import type { ToolModule } from './types';
+import { SitesNav } from './sites/SitesNav';
+import type { SitesHook } from './sites/useSites';
 
 interface Props {
   modules: ToolModule[];
   active: string;
   version: string;
   onSelect(id: string): void;
+  sites: SitesHook;
+  /** Site affiché à droite (null : un outil ou les Paramètres). */
+  siteOuvert: number | null;
+  onOuvrirSite(id: number, chemin?: string): void;
+  /** Bas de barre : Paramètres (du site ouvert, sinon du logiciel), Aide, Se déconnecter. */
+  onParametres(): void;
+  onAide(): void;
+  onSortie(): void;
 }
 
 /**
@@ -17,7 +27,7 @@ interface Props {
  */
 export function Symbole(): ReactNode {
   return (
-    <svg className="marque-sym" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="mo-marque-sym" viewBox="0 0 24 24" aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
         <rect x="4.15" y="4.15" width="6.2" height="6.2" rx="1.5" />
         <rect x="4.15" y="13.65" width="6.2" height="6.2" rx="1.5" />
@@ -42,9 +52,25 @@ export function Brand(): ReactNode {
   );
 }
 
-/** Menu de gauche « encre » (ordinateur) : outils, recherche, réglages. */
-export function Sidebar({ modules, active, version, onSelect }: Props): ReactNode {
+/**
+ * La seule barre de gauche (M3 du cahier) : outils, Mes sites (menus du site
+ * ouvert dépliés sous son nom), puis le bas de barre commun du hub — compte,
+ * Paramètres, Aide, Se déconnecter, dans cet ordre — au même dessin que les sites.
+ */
+export function Sidebar({
+  modules,
+  active,
+  version,
+  onSelect,
+  sites,
+  siteOuvert,
+  onOuvrirSite,
+  onParametres,
+  onAide,
+  onSortie
+}: Props): ReactNode {
   const { t } = useI18n();
+  const moi = sites.etat.moi;
   return (
     <aside className="side" aria-label={t('sidebar.tools')}>
       <div className="ligne">
@@ -76,15 +102,33 @@ export function Sidebar({ modules, active, version, onSelect }: Props): ReactNod
         ))}
       </nav>
 
-      <div className="side-foot">
+      <SitesNav etat={sites.etat} logos={sites.logos} ouvert={siteOuvert} onOuvrir={onOuvrirSite} />
+
+      <div className="side-foot" data-commun-pied>
+        {moi && (moi.nom || moi.email) && (
+          <div className="side-compte">
+            <span className="av" aria-hidden="true">
+              {(moi.nom || moi.email).trim().charAt(0).toUpperCase()}
+            </span>
+            <span title={moi.email || moi.nom}>{moi.nom || moi.email}</span>
+          </div>
+        )}
         <button
           type="button"
           className={`side-it${active === 'settings' ? ' on' : ''}`}
           aria-current={active === 'settings' ? 'page' : undefined}
-          onClick={() => onSelect('settings')}
+          onClick={onParametres}
         >
           <Icon name="gear" size={20} />
-          <span className="nom">{t('sidebar.settings')}</span>
+          <span className="nom">{t('pied.parametres')}</span>
+        </button>
+        <button type="button" className="side-it" onClick={onAide}>
+          <Icon name="help" size={20} />
+          <span className="nom">{t('pied.aide')}</span>
+        </button>
+        <button type="button" className="side-it" onClick={onSortie}>
+          <Icon name="logout" size={20} />
+          <span className="nom">{t('pied.sortie')}</span>
         </button>
       </div>
     </aside>

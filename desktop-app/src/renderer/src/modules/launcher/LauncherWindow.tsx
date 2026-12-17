@@ -113,6 +113,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   steam: 'launcher.provider.steam',
   homeassistant: 'launcher.provider.homeassistant',
   spotify: 'launcher.provider.spotify',
+  sites: 'launcher.provider.sites',
   history: 'launcher.provider.history'
 };
 
@@ -482,7 +483,7 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
         ) : null}
 
         {error && (
-          <div className="statut err lz-err">
+          <div className="statut mo-statut err lz-err">
             <Ico name="alert" className="s16" /> {error}
           </div>
         )}

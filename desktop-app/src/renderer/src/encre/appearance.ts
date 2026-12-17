@@ -1,7 +1,8 @@
 /**
- * Apparence « encre » côté renderer : pose data-accent / data-theme sur <html>
- * (toutes les fenêtres : principale et satellites) d'après AppSettings.appearance,
- * et suit le thème du système en mode automatique.
+ * Apparence « encre » côté renderer : pose data-accent / data-theme (et le
+ * confort : data-taille, data-contraste, data-mouvement) sur <html> dans toutes
+ * les fenêtres, d'après AppSettings.appearance — l'apparence de Noë, qui vient
+ * du hub par l'agent (site.json) — et suit le thème du système en automatique.
  *
  * Même contrat que design-encre/encre.js (Apparence.appliquer) : en automatique,
  * data-theme suit quand même l'appareil, avec data-encre-auto.
@@ -41,6 +42,13 @@ export function applyAppearance(appearance: Appearance): void {
   h.dataset.theme = resolvedTheme(current) === 'clair' ? 'light' : 'dark';
   if (current.theme === 'auto') h.dataset.encreAuto = '';
   else delete h.dataset.encreAuto;
+  // Confort d'Encre (taille du texte, contraste, animations), comme sur les sites.
+  if (current.taille !== 'normale') h.dataset.taille = current.taille;
+  else delete h.dataset.taille;
+  if (current.contraste === 'renforce') h.dataset.contraste = 'renforce';
+  else delete h.dataset.contraste;
+  if (current.mouvement === 'reduit') h.dataset.mouvement = 'reduit';
+  else delete h.dataset.mouvement;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
   } catch {

@@ -21,6 +21,7 @@ export type LauncherProviderId =
   | 'steam'
   | 'homeassistant'
   | 'spotify'
+  | 'sites'
   | 'history';
 
 export const LAUNCHER_PROVIDER_IDS: LauncherProviderId[] = [
@@ -38,7 +39,8 @@ export const LAUNCHER_PROVIDER_IDS: LauncherProviderId[] = [
   'aliases',
   'steam',
   'homeassistant',
-  'spotify'
+  'spotify',
+  'sites'
 ];
 
 /** Icône d'un résultat : symbole du sprite « encre » ou icône de fichier. */

@@ -313,6 +313,25 @@ const api: PreloadApi = {
     test: () => ipcRenderer.invoke('remote:test'),
     onConfigChanged: (cb) => subscribe('remote:configChanged', cb)
   },
+  sites: {
+    etat: () => ipcRenderer.invoke('sites:etat'),
+    onEtat: (cb) => subscribe('sites:etat', cb),
+    ouvrir: (id, chemin) => ipcRenderer.send('sites:ouvrir', id, chemin),
+    quitter: () => ipcRenderer.send('sites:quitter'),
+    zone: (rect) => ipcRenderer.send('sites:zone', rect),
+    couvrir: (oui) => ipcRenderer.invoke('sites:couvrir', oui),
+    recharger: (id) => ipcRenderer.send('sites:recharger', id),
+    retour: () => ipcRenderer.send('sites:retour'),
+    chercher: (texte) => ipcRenderer.send('sites:chercher', texte),
+    rafraichir: () => ipcRenderer.invoke('sites:rafraichir'),
+    deconnecter: () => ipcRenderer.invoke('sites:deconnecter'),
+    onTouche: (cb) => subscribe('sites:touche', cb)
+  },
+  panel: {
+    etat: () => ipcRenderer.invoke('panel:etat'),
+    onChange: (cb) => subscribe('panel:change', cb),
+    erreur: (e) => ipcRenderer.send('panel:erreur', e)
+  },
   update: {
     check: () => ipcRenderer.invoke('update:check'),
     download: () => ipcRenderer.invoke('update:download'),

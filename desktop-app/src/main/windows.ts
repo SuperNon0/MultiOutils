@@ -81,7 +81,7 @@ export function createMainWindow(show = true): BrowserWindow {
   mainWindow = new BrowserWindow({
     width: 1220,
     height: 800,
-    minWidth: 960,
+    minWidth: 1000,
     minHeight: 620,
     show: false,
     autoHideMenuBar: true,

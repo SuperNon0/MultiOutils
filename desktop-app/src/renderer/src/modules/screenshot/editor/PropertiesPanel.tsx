@@ -95,7 +95,7 @@ export function PropertiesPanel({ tool, selected, style, onChange }: Props): Rea
           <div className="prop-block">
             <div className="prop-label">{t('editor.props.font')}</div>
             <select
-              className="select sm prop-wide"
+              className="select mo-compact prop-wide"
               value={style.fontFamily}
               onChange={(e) => onChange({ fontFamily: e.target.value })}
             >
@@ -155,7 +155,7 @@ export function PropertiesPanel({ tool, selected, style, onChange }: Props): Rea
           <div className="prop-block">
             <div className="prop-label">{t('editor.props.blurMode')}</div>
             <select
-              className="select sm prop-wide"
+              className="select mo-compact prop-wide"
               value={style.blurMode}
               onChange={(e) =>
                 onChange({ blurMode: e.target.value as StyleState['blurMode'] })
