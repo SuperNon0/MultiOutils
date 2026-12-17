@@ -53,7 +53,7 @@ import { noterErreur } from './agent';
 
 export const PARTITION_SITES = 'persist:sites';
 /** Rafraîchissement de la liste (pastilles « panne », « nouvelle version »). */
-const RAFRAICHIR_MS = 5 * 60_000;
+const RAFRAICHIR_MS = 2 * 60_000;
 /** Une page préchargée sert pendant un moment : pas de nouveau préchargement avant. */
 const PRECHARGE_MS = 60_000;
 /** Après une page du hub (mise à jour lancée, site ajouté…), la liste se relit, au plus toutes les 20 s. */

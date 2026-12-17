@@ -6,7 +6,7 @@
     "nouveautes": [
       "Quand la souris passe sur une page d’un site dans la barre (Accueil, Sites…), MultiOutils la télécharge d’avance : le clic l’affiche plus vite.",
       "La pastille rose « nouvelle version » montre une flèche au lieu d’un « 1 ». Passe la souris dessus pour voir le numéro de la version.",
-      "Après une page du hub (une mise à jour lancée, par exemple), la liste de tes sites se relit tout de suite : les pastilles disparaissent sans attendre 5 minutes."
+      "Après une page du hub (une mise à jour lancée, par exemple), la liste de tes sites se relit tout de suite : les pastilles disparaissent sans attendre. La liste se relit aussi toutes les 2 minutes au lieu de 5."
     ]
   },
   {
