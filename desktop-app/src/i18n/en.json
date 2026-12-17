@@ -315,6 +315,7 @@
   "clips.clearTooltip": "Delete all non-favorite items",
   "clips.empty": "Nothing here yet. Copy some text or an image, or share from your iPhone.",
   "clips.noMatch": "No matching item.",
+  "clips.loading": "Loading…",
   "clips.copyTooltip": "Click to copy back to the clipboard",
   "clips.copied": "Copied back to clipboard",
   "clips.pin": "Add to favorites (never deleted)",

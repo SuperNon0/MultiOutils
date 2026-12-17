@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.2",
+    "version": "0.22.3",
     "date": "2026-12-17",
     "titre": "Mes sites : pages plus rapides",
     "nouveautes": [
       "Quand la souris passe sur une page d’un site dans la barre (Accueil, Sites…), MultiOutils la télécharge d’avance : le clic l’affiche plus vite.",
       "La pastille rose « nouvelle version » montre une flèche au lieu d’un « 1 ». Passe la souris dessus pour voir le numéro de la version.",
       "Après une page du hub (une mise à jour lancée, par exemple), la liste de tes sites se relit tout de suite : les pastilles disparaissent sans attendre. La liste se relit aussi toutes les 2 minutes au lieu de 5."
+    ]
+  },
+  {
+    "version": "0.22.2",
+    "date": "2026-12-17",
+    "titre": "Presse-papiers plus rapide",
+    "corrections": [
+      "Le presse-papiers s’ouvre tout de suite : la liste ne charge plus tout l’historique d’un coup. Les éléments arrivent au fur et à mesure quand tu descends, et les images se chargent quand elles s’affichent.",
+      "La liste et les premières images sont préparées dès le lancement de MultiOutils et tenues à jour à chaque copie : elles s’affichent dès le premier clic, sans attente.",
+      "Plusieurs copies d’affilée ne relancent plus plusieurs rechargements.",
+      "La recherche trouve aussi les mots à la fin des très longs textes, et le nom des fichiers."
     ]
   },
   {

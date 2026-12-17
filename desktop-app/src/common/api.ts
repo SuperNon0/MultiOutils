@@ -303,7 +303,14 @@ export interface PreloadApi {
     onStore(cb: (store: AutoclickStore) => void): Unsubscribe;
   };
   clips: {
-    list(): Promise<import('./types').ClipItem[]>;
+    /** pinnedOnly : seulement les épinglés, avec leurs miniatures (widget du bureau). */
+    list(opts?: { pinnedOnly?: boolean }): Promise<import('./types').ClipItem[]>;
+    /** Miniature (data URL) d'une image du presse-papiers. */
+    thumb(id: string): Promise<string | null>;
+    /** Texte entier d'un clip texte. */
+    text(id: string): Promise<string | null>;
+    /** Ids des longs textes dont la partie hors liste contient la recherche. */
+    searchLong(query: string): Promise<string[]>;
     copy(id: string): Promise<void>;
     pin(id: string, pinned: boolean): Promise<void>;
     /** Dossier + tags — taxonomie PROPRE au presse-papiers (clip_folders/clip_tags). */

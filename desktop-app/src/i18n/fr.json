@@ -315,6 +315,7 @@
   "clips.clearTooltip": "Supprimer tous les éléments non favoris",
   "clips.empty": "Aucun élément pour l'instant. Copie un texte ou une image, ou partage depuis ton iPhone.",
   "clips.noMatch": "Aucun élément ne correspond.",
+  "clips.loading": "Chargement…",
   "clips.copyTooltip": "Cliquer pour recopier dans le presse-papiers",
   "clips.copied": "Recopié dans le presse-papiers",
   "clips.pin": "Mettre en favori (jamais supprimé)",

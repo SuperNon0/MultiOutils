@@ -46,6 +46,8 @@ const PURGE_MS = 5 * 60_000;
 const SYNC_MS = 30_000;
 const MAX_TEXT_BYTES = 256_000; // au-delà, le texte est tronqué (copies énormes)
 const PREVIEW_CHARS = 240;
+/** Texte envoyé par clips:list (le panneau en affiche au plus 4000 caractères). */
+const LIST_TEXT_CHARS = 4000;
 const THUMB_MAX = 320;
 const DEFAULT_RETENTION_HOURS = 168; // 7 jours
 
@@ -80,11 +82,12 @@ function parseTagIds(raw: string | null): string[] {
   }
 }
 
-function rowToItem(row: ClipRow): ClipItem {
+function rowToItem(row: ClipRow & { truncated?: number | null }): ClipItem {
   return {
     id: row.id,
     kind: row.kind,
     content: row.kind === 'text' ? row.content : null,
+    truncated: row.truncated === 1,
     preview: row.preview,
     pinned: row.pinned === 1,
     source: row.source,
@@ -583,13 +586,53 @@ export function createClipboardMainModule(): MainToolModule {
       purge();
       void syncFromServer().catch(() => 0);
 
-      ipcMain.handle('clips:list', (): ClipItem[] => {
-        const rows = ctx.db
-          // Les filtres et la recherche portent sur cette liste côté renderer :
-          // ne pas masquer l'historique au-delà d'un nombre arbitraire de clips.
-          .prepare('SELECT * FROM clips ORDER BY pinned DESC, created_at DESC')
-          .all() as ClipRow[];
+      // Liste allégée : sans les miniatures (chargées à l'affichage via
+      // clips:thumb) et avec le texte coupé à LIST_TEXT_CHARS. Avant, toute
+      // la base (textes jusqu'à 256 Ko, miniatures en data URL) passait à
+      // chaque ouverture du panneau, d'où l'attente.
+      const listStmt = ctx.db.prepare(
+        `SELECT id, kind, substr(content, 1, ${LIST_TEXT_CHARS}) AS content,
+                length(content) > ${LIST_TEXT_CHARS} AS truncated,
+                CASE WHEN kind = 'image' THEN '' ELSE preview END AS preview,
+                pinned, source, remote_id, folder_id, tags, filename, size_bytes, created_at
+           FROM clips ORDER BY pinned DESC, created_at DESC`
+      );
+      const pinnedStmt = ctx.db.prepare(
+        `SELECT id, kind, substr(content, 1, ${LIST_TEXT_CHARS}) AS content,
+                length(content) > ${LIST_TEXT_CHARS} AS truncated,
+                preview, pinned, source, remote_id, folder_id, tags, filename, size_bytes, created_at
+           FROM clips WHERE pinned = 1 ORDER BY created_at DESC`
+      );
+      ipcMain.handle('clips:list', (_event, opts?: { pinnedOnly?: boolean }): ClipItem[] => {
+        // Les filtres et la recherche portent sur cette liste côté renderer :
+        // ne pas masquer l'historique au-delà d'un nombre arbitraire de clips.
+        const rows = (opts?.pinnedOnly ? pinnedStmt : listStmt).all() as Array<
+          ClipRow & { truncated: number | null }
+        >;
         return rows.map(rowToItem);
+      });
+
+      const thumbStmt = ctx.db.prepare("SELECT preview FROM clips WHERE id = ? AND kind = 'image'");
+      ipcMain.handle('clips:thumb', (_event, id: string): string | null => {
+        const row = thumbStmt.get(id) as { preview: string } | undefined;
+        return row?.preview ?? null;
+      });
+
+      ipcMain.handle('clips:text', (_event, id: string): string | null => {
+        const row = ctx.db.prepare("SELECT content FROM clips WHERE id = ? AND kind = 'text'").get(id) as
+          | { content: string | null }
+          | undefined;
+        return row?.content ?? null;
+      });
+
+      // Recherche dans la fin des longs textes (au-delà de ce que la liste porte).
+      ipcMain.handle('clips:searchLong', (_event, query: string): string[] => {
+        const q = String(query ?? '').trim().toLowerCase();
+        if (!q) return [];
+        const rows = ctx.db
+          .prepare(`SELECT id, content FROM clips WHERE kind = 'text' AND length(content) > ${LIST_TEXT_CHARS}`)
+          .all() as Array<{ id: string; content: string | null }>;
+        return rows.filter((r) => (r.content ?? '').toLowerCase().includes(q)).map((r) => r.id);
       });
 
       ipcMain.handle('clips:copy', (_event, id: string) => {

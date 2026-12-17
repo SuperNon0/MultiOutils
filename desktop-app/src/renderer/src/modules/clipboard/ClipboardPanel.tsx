@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type ReactNode
@@ -18,6 +19,102 @@ const RETENTION_CHOICES = [1, 6, 24, 168, 720, 0] as const;
 
 /** Longueur affichée d'un texte : le CSS clampe à N lignes, ceci borne le DOM. */
 const DISPLAY_CHARS = 4000;
+
+/** Éléments affichés d'un coup ; les suivants arrivent en descendant. */
+const PAGE_SIZE = 40;
+
+/** Dernier état connu du panneau : à la réouverture, la liste s'affiche tout
+ *  de suite pendant que la mise à jour se fait en fond. */
+interface PanelCache {
+  items: ClipItem[];
+  folders: Folder[];
+  tags: Tag[];
+  enabled: boolean;
+  serverUrl: string;
+}
+let panelCache: PanelCache | null = null;
+
+/** Miniatures déjà lues (data URL), gardées tant que l'appli tourne. */
+const thumbCache = new Map<string, string>();
+const THUMB_CACHE_MAX = 400;
+
+const rememberThumb = (id: string, url: string): void => {
+  if (thumbCache.size >= THUMB_CACHE_MAX) {
+    const first = thumbCache.keys().next().value;
+    if (first !== undefined) thumbCache.delete(first);
+  }
+  thumbCache.set(id, url);
+};
+
+/** Lit tout ce que le panneau affiche et le garde en mémoire. */
+async function fetchPanelData(): Promise<PanelCache> {
+  const [items, settings, folders, tags, remote] = await Promise.all([
+    window.api.clips.list(),
+    window.api.clips.getSettings(),
+    window.api.clips.folders.list(),
+    window.api.clips.tags.list(),
+    window.api.remote.getConfig()
+  ]);
+  panelCache = { items, folders, tags, enabled: settings.enabled, serverUrl: remote.url };
+  return panelCache;
+}
+
+/** Prépare les miniatures des premières images de la liste. */
+async function prefetchThumbs(items: ClipItem[]): Promise<void> {
+  const ids = items
+    .slice(0, PAGE_SIZE)
+    .filter((i) => i.kind === 'image' && !thumbCache.has(i.id))
+    .map((i) => i.id);
+  for (const id of ids) {
+    const url = await window.api.clips.thumb(id);
+    if (url) rememberThumb(id, url);
+  }
+}
+
+let panelMounted = false;
+let preloadStarted = false;
+let preloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Préchargement au démarrage de l'appli : la liste et les premières images
+ *  sont prêtes avant le premier clic, puis tenues à jour à chaque copie
+ *  (quand le panneau est fermé ; ouvert, il se met à jour lui-même). */
+export function prechargerPressePapiers(): void {
+  if (preloadStarted) return;
+  preloadStarted = true;
+  const run = (): void => {
+    void fetchPanelData()
+      .then((data) => prefetchThumbs(data.items))
+      .catch(() => undefined);
+  };
+  run();
+  window.api.clips.onChanged(() => {
+    if (panelMounted) return;
+    if (preloadTimer) clearTimeout(preloadTimer);
+    preloadTimer = setTimeout(run, 400);
+  });
+}
+
+/** Miniature d'une image, lue à l'affichage de la ligne. */
+function ClipThumb({ id }: { id: string }): ReactNode {
+  const [src, setSrc] = useState<string | null>(() => thumbCache.get(id) ?? null);
+  useEffect(() => {
+    if (thumbCache.has(id)) {
+      setSrc(thumbCache.get(id) ?? null);
+      return;
+    }
+    let alive = true;
+    void window.api.clips.thumb(id).then((url) => {
+      if (!url) return;
+      rememberThumb(id, url);
+      if (alive) setSrc(url);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  if (!src) return <span className="clip-thumb mo-clip-thumb-attente" aria-hidden="true" />;
+  return <img className="clip-thumb" src={src} alt="" decoding="async" />;
+}
 
 function retentionLabel(hours: number, t: TFunc): string {
   if (hours === 0) return t('clips.retention.never');
@@ -68,6 +165,20 @@ function flattenFolders(folders: Folder[]): Array<{ id: string; label: string }>
  *  et le Ctrl+C fonctionnent nativement, sans logique custom). */
 function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void }): ReactNode {
   const { t } = useI18n();
+  const [full, setFull] = useState<string | null>(item.truncated ? null : item.content);
+  useEffect(() => {
+    if (!item.truncated) {
+      setFull(item.content);
+      return;
+    }
+    let alive = true;
+    void window.api.clips.text(item.id).then((text) => {
+      if (alive) setFull(text ?? item.content);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [item]);
 
   return (
     <Feuille
@@ -87,7 +198,7 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
         </button>
       }
     >
-      <textarea className="input clip-text-full" readOnly value={item.content ?? ''} />
+      <textarea className="input clip-text-full" readOnly value={full ?? item.content ?? ''} />
     </Feuille>
   );
 }
@@ -97,30 +208,88 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
  *  barre d'outils, liste. */
 export function ClipboardPanel(): ReactNode {
   const { t } = useI18n();
-  const [items, setItems] = useState<ClipItem[]>([]);
-  const [folders, setFolders] = useState<Folder[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
+  const [items, setItems] = useState<ClipItem[]>(() => panelCache?.items ?? []);
+  const [loaded, setLoaded] = useState(panelCache !== null);
+  const [folders, setFolders] = useState<Folder[]>(() => panelCache?.folders ?? []);
+  const [tags, setTags] = useState<Tag[]>(() => panelCache?.tags ?? []);
   const [source, setSource] = useState<ClipSource>({ kind: 'all' });
   const [activeTagIds, setActiveTagIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-  const [enabled, setEnabled] = useState(true);
+  const [enabled, setEnabled] = useState(() => panelCache?.enabled ?? true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [serverUrl, setServerUrl] = useState('');
+  const [serverUrl, setServerUrl] = useState(() => panelCache?.serverUrl ?? '');
   const [viewingItem, setViewingItem] = useState<ClipItem | null>(null);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [longMatches, setLongMatches] = useState<Set<string>>(() => new Set());
+  const sentinel = useRef<HTMLDivElement | null>(null);
 
-  const refresh = async (): Promise<void> => {
-    setItems(await window.api.clips.list());
-    setEnabled((await window.api.clips.getSettings()).enabled);
-    setFolders(await window.api.clips.folders.list());
-    setTags(await window.api.clips.tags.list());
-    setServerUrl((await window.api.remote.getConfig()).url);
+  // Une seule mise à jour à la fois ; une demande pendant ce temps en relance
+  // une seule à la fin (plusieurs copies d'affilée = une seule relecture).
+  const refreshing = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+  const alive = useRef(true);
+
+  const load = async (): Promise<void> => {
+    const data = await fetchPanelData();
+    if (!alive.current) return;
+    setItems(data.items);
+    setEnabled(data.enabled);
+    setFolders(data.folders);
+    setTags(data.tags);
+    setServerUrl(data.serverUrl);
+    setLoaded(true);
+  };
+
+  const refresh = (): Promise<void> => {
+    if (refreshing.current) {
+      again.current = true;
+      return refreshing.current;
+    }
+    const run = async (): Promise<void> => {
+      try {
+        do {
+          again.current = false;
+          await load();
+        } while (again.current && alive.current);
+      } finally {
+        refreshing.current = null;
+      }
+    };
+    refreshing.current = run();
+    return refreshing.current;
   };
 
   useEffect(() => {
+    alive.current = true;
+    panelMounted = true;
     void refresh();
-    return window.api.clips.onChanged(() => void refresh());
+    const off = window.api.clips.onChanged(() => void refresh());
+    return () => {
+      alive.current = false;
+      panelMounted = false;
+      off();
+    };
   }, []);
+
+  // Recherche dans la fin des longs textes (la liste n'en porte que le début).
+  useEffect(() => {
+    const query = search.trim();
+    if (!query || !items.some((i) => i.truncated)) {
+      setLongMatches((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void window.api.clips.searchLong(query).then((ids) => {
+        if (!cancelled) setLongMatches(new Set(ids));
+      });
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, items]);
 
   // Ferme la visionneuse si le clip affiché a été supprimé/purgé entre-temps.
   useEffect(() => {
@@ -159,9 +328,33 @@ export function ClipboardPanel(): ReactNode {
       if (activeTagIds.length > 0 && !activeTagIds.every((id) => item.tagIds.includes(id)))
         return false;
       if (!query) return true;
-      return (item.content ?? item.preview).toLowerCase().includes(query);
+      return (
+        (item.content ?? item.preview).toLowerCase().includes(query) ||
+        (item.filename ?? '').toLowerCase().includes(query) ||
+        longMatches.has(item.id)
+      );
     });
-  }, [items, source, activeTagIds, search]);
+  }, [items, source, activeTagIds, search, longMatches]);
+
+  // Nouveau filtre ou nouvelle recherche : on repart du haut.
+  useEffect(() => {
+    setShown(PAGE_SIZE);
+  }, [source, activeTagIds, search]);
+
+  // En approchant du bas, on affiche la suite.
+  const hasMore = visible.length > shown;
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setShown((n) => n + PAGE_SIZE);
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, shown]);
 
   const toggleEnabled = async (): Promise<void> => {
     const next = await window.api.clips.setSettings({ enabled: !enabled });
@@ -279,14 +472,18 @@ export function ClipboardPanel(): ReactNode {
             </div>
           </div>
 
-          {visible.length === 0 ? (
+          {!loaded ? (
+            <div className="vide gallery-empty">
+              <span>{t('clips.loading')}</span>
+            </div>
+          ) : visible.length === 0 ? (
             <div className="vide gallery-empty">
               <Icon name={items.length === 0 ? 'clipboard' : 'search'} />
               <span>{items.length === 0 ? t('clips.empty') : t('clips.noMatch')}</span>
             </div>
           ) : (
             <div className="clips-list anim-in">
-              {visible.map((item) => (
+              {visible.slice(0, shown).map((item) => (
                 <div key={item.id} className={`clip-row carte${item.pinned ? ' pinned' : ''}`}>
                   <div className="clip-body">
                     <button
@@ -300,7 +497,7 @@ export function ClipboardPanel(): ReactNode {
                       }
                     >
                       {item.kind === 'image' ? (
-                        <img className="clip-thumb" src={item.preview} alt="" />
+                        <ClipThumb id={item.id} />
                       ) : item.kind === 'file' ? (
                         <span className="clip-file">
                           <Icon name="file" size={20} />
@@ -445,6 +642,7 @@ export function ClipboardPanel(): ReactNode {
                   </div>
                 </div>
               ))}
+              {hasMore && <div ref={sentinel} className="mo-clips-suite" aria-hidden="true" />}
             </div>
           )}
         </div>
