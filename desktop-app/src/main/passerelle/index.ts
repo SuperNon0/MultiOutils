@@ -111,6 +111,9 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
   ipcMain.on('sites:quitter', () => sites.quitter());
   ipcMain.on('sites:zone', (_e, zone: Rectangle | null) => sites.reglerZone(zone));
   ipcMain.handle('sites:couvrir', (_e, oui: boolean) => sites.couvrir(Boolean(oui)));
+  ipcMain.on('sites:precharger', (_e, id: unknown, chemin: unknown) => {
+    if (typeof id === 'number' && typeof chemin === 'string') sites.precharger(id, chemin);
+  });
   ipcMain.on('sites:recharger', (_e, id: unknown) => sites.recharger(typeof id === 'number' ? id : undefined));
   ipcMain.on('sites:retour', () => sites.retour());
   ipcMain.on('sites:chercher', (_e, texte: unknown) => {

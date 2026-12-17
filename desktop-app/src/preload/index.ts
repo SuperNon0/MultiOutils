@@ -324,6 +324,7 @@ const api: PreloadApi = {
     zone: (rect) => ipcRenderer.send('sites:zone', rect),
     couvrir: (oui) => ipcRenderer.invoke('sites:couvrir', oui),
     recharger: (id) => ipcRenderer.send('sites:recharger', id),
+    precharger: (id, chemin) => ipcRenderer.send('sites:precharger', id, chemin),
     retour: () => ipcRenderer.send('sites:retour'),
     chercher: (texte) => ipcRenderer.send('sites:chercher', texte),
     rafraichir: () => ipcRenderer.invoke('sites:rafraichir'),

@@ -31,4 +31,14 @@ if (duDomaine) {
   ipcRenderer.on('hote:vers-site', (_e, message: unknown) => {
     window.postMessage(message, location.origin);
   });
+  // Survol d'un menu dans la barre du logiciel : la page est téléchargée d'avance
+  // (comme Chrome le fait au survol d'un lien), le clic l'affiche plus vite.
+  ipcRenderer.on('hote:precharger', (_e, chemin: unknown) => {
+    if (typeof chemin !== 'string' || !/^\/(?![/\\])[^\s\\<>"`]{0,500}$/.test(chemin)) return;
+    const lien = document.createElement('link');
+    lien.rel = 'prefetch';
+    lien.href = new URL(chemin, location.origin).toString();
+    (document.head ?? document.documentElement).appendChild(lien);
+    setTimeout(() => lien.remove(), 60_000);
+  });
 }

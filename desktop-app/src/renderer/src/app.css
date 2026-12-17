@@ -2063,9 +2063,9 @@ body[data-fenetre='launcher'] #root {
 /* Chiffre rose : nouvelle version ; point rouge : le site ne répond plus. */
 .mo-pastille-maj {
   margin-left: auto;
-  min-width: 18px;
+  width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0;
   border-radius: 99px;
   display: inline-grid;
   place-items: center;
