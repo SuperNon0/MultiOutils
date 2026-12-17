@@ -1,7 +1,7 @@
 /**
  * « Mes sites » dans la barre de gauche (M3 du cahier) : logo et couleur de
  * chaque site, ses menus dépliés sous son nom quand il est ouvert, et les
- * pastilles (point rouge : le site ne répond plus ; chiffre rose : nouvelle
+ * pastilles (point rouge : le site ne répond plus ; flèche rose : nouvelle
  * version). La liste vient du hub, rien ne s'ajoute à la main.
  */
 import type { ReactNode } from 'react';
@@ -65,8 +65,12 @@ export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
                 <LogoSite site={s} logo={logos[s.id]} />
                 <span className="nom">{nomSite(s, t('sites.hub'))}</span>
                 {s.nouvelle_version && (
-                  <span className="mo-pastille-maj" title={t('sites.majDispo', { v: s.nouvelle_version })}>
-                    1
+                  <span
+                    className="mo-pastille-maj"
+                    title={t('sites.majDispo', { v: s.nouvelle_version })}
+                    aria-label={t('sites.majDispo', { v: s.nouvelle_version })}
+                  >
+                    <Icon name="upload" size={12} />
                   </span>
                 )}
                 {panne && <span className="mo-point-panne" title={t('sites.panne')} aria-label={t('sites.panne')} />}
@@ -84,6 +88,7 @@ export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
                           className={`side-it${on ? ' on' : ''}`}
                           aria-current={on ? 'page' : undefined}
                           onClick={() => onOuvrir(s.id, m.adresse)}
+                          onMouseEnter={() => !on && window.api.sites.precharger(s.id, m.adresse)}
                         >
                           <Icon name={m.icone || 'dot'} size={18} />
                           <span className="nom">{m.nom}</span>

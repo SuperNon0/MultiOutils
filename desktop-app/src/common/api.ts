@@ -382,6 +382,8 @@ export interface PreloadApi {
     /** Une feuille passe au-dessus : la vue se cache ; rend sa dernière image. */
     couvrir(oui: boolean): Promise<string | null>;
     recharger(id?: number): void;
+    /** Survol d'une page du site ouvert : elle est préchargée pour s'ouvrir plus vite. */
+    precharger(id: number, chemin: string): void;
     retour(): void;
     chercher(texte: string): void;
     rafraichir(): Promise<void>;

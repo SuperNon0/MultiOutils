@@ -54,6 +54,10 @@ import { noterErreur } from './agent';
 export const PARTITION_SITES = 'persist:sites';
 /** Rafraîchissement de la liste (pastilles « panne », « nouvelle version »). */
 const RAFRAICHIR_MS = 5 * 60_000;
+/** Une page préchargée sert pendant un moment : pas de nouveau préchargement avant. */
+const PRECHARGE_MS = 60_000;
+/** Après une page du hub (mise à jour lancée, site ajouté…), la liste se relit, au plus toutes les 20 s. */
+const RELIRE_APRES_HUB_MS = 20_000;
 /** Durée gardée des cookies du domaine sans date (connexion gardée un mois). */
 const UN_MOIS_S = 30 * 24 * 3600;
 
@@ -101,6 +105,7 @@ export class MesSites {
   private ecriture: NodeJS.Timeout | null = null;
   private brutsSignales = new Set<number>();
   private sessionPrete = false;
+  private relueApresHub = 0;
   private enCours: Promise<void> | null = null;
   private moi: { nom: string; email: string } | null = null;
 
@@ -361,6 +366,31 @@ export class MesSites {
     this.diffuser();
   }
 
+  /**
+   * Précharge une page du site (survol d'un menu de la barre) : le clic qui suit
+   * la trouve déjà téléchargée. Le site reste maître : simple <link rel=prefetch>
+   * posé par le preload, sur une adresse du même site.
+   */
+  private prechargees = new Map<string, number>();
+  precharger(id: number, chemin: string): void {
+    const v = this.vues.get(id);
+    if (!v || !cheminSur(chemin)) return;
+    const cible = this.adresse(v.site, chemin);
+    if (!cible || !memeSite(cible, v.site.adresse) || !memeSite(v.view.webContents.getURL(), v.site.adresse)) return;
+    const u = new URL(cible);
+    if (u.pathname === new URL(v.view.webContents.getURL()).pathname) return;
+    const cle = `${id}|${u.pathname}${u.search}`;
+    const maintenant = Date.now();
+    if ((this.prechargees.get(cle) ?? 0) > maintenant - PRECHARGE_MS) return;
+    this.prechargees.set(cle, maintenant);
+    if (this.prechargees.size > 200) this.prechargees.clear();
+    try {
+      v.view.webContents.send('hote:precharger', u.pathname + u.search);
+    } catch {
+      // vue fermée
+    }
+  }
+
   recharger(id = this.actif ?? -1): void {
     const v = this.vues.get(id);
     if (!v) return;
@@ -527,6 +557,10 @@ export class MesSites {
       else if (v.etat.etat === 'erreur') majEtat({ etat: 'chargement' });
       // de retour d'une connexion sur le hub : la liste se relit
       if (this.connexion && dansLeDomaine(wc.getURL(), this.domaine) && !/^auth\./.test(new URL(wc.getURL()).hostname)) {
+        void this.rafraichir();
+      } else if (id === 0 && Date.now() - this.relueApresHub > RELIRE_APRES_HUB_MS) {
+        // pastilles (nouvelle version, panne) à jour sans attendre 5 minutes
+        this.relueApresHub = Date.now();
         void this.rafraichir();
       }
     });
