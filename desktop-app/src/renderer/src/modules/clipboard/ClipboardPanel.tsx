@@ -38,6 +38,62 @@ let panelCache: PanelCache | null = null;
 const thumbCache = new Map<string, string>();
 const THUMB_CACHE_MAX = 400;
 
+const rememberThumb = (id: string, url: string): void => {
+  if (thumbCache.size >= THUMB_CACHE_MAX) {
+    const first = thumbCache.keys().next().value;
+    if (first !== undefined) thumbCache.delete(first);
+  }
+  thumbCache.set(id, url);
+};
+
+/** Lit tout ce que le panneau affiche et le garde en mémoire. */
+async function fetchPanelData(): Promise<PanelCache> {
+  const [items, settings, folders, tags, remote] = await Promise.all([
+    window.api.clips.list(),
+    window.api.clips.getSettings(),
+    window.api.clips.folders.list(),
+    window.api.clips.tags.list(),
+    window.api.remote.getConfig()
+  ]);
+  panelCache = { items, folders, tags, enabled: settings.enabled, serverUrl: remote.url };
+  return panelCache;
+}
+
+/** Prépare les miniatures des premières images de la liste. */
+async function prefetchThumbs(items: ClipItem[]): Promise<void> {
+  const ids = items
+    .slice(0, PAGE_SIZE)
+    .filter((i) => i.kind === 'image' && !thumbCache.has(i.id))
+    .map((i) => i.id);
+  for (const id of ids) {
+    const url = await window.api.clips.thumb(id);
+    if (url) rememberThumb(id, url);
+  }
+}
+
+let panelMounted = false;
+let preloadStarted = false;
+let preloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Préchargement au démarrage de l'appli : la liste et les premières images
+ *  sont prêtes avant le premier clic, puis tenues à jour à chaque copie
+ *  (quand le panneau est fermé ; ouvert, il se met à jour lui-même). */
+export function prechargerPressePapiers(): void {
+  if (preloadStarted) return;
+  preloadStarted = true;
+  const run = (): void => {
+    void fetchPanelData()
+      .then((data) => prefetchThumbs(data.items))
+      .catch(() => undefined);
+  };
+  run();
+  window.api.clips.onChanged(() => {
+    if (panelMounted) return;
+    if (preloadTimer) clearTimeout(preloadTimer);
+    preloadTimer = setTimeout(run, 400);
+  });
+}
+
 /** Miniature d'une image, lue à l'affichage de la ligne. */
 function ClipThumb({ id }: { id: string }): ReactNode {
   const [src, setSrc] = useState<string | null>(() => thumbCache.get(id) ?? null);
@@ -49,11 +105,7 @@ function ClipThumb({ id }: { id: string }): ReactNode {
     let alive = true;
     void window.api.clips.thumb(id).then((url) => {
       if (!url) return;
-      if (thumbCache.size >= THUMB_CACHE_MAX) {
-        const first = thumbCache.keys().next().value;
-        if (first !== undefined) thumbCache.delete(first);
-      }
-      thumbCache.set(id, url);
+      rememberThumb(id, url);
       if (alive) setSrc(url);
     });
     return () => {
@@ -179,26 +231,13 @@ export function ClipboardPanel(): ReactNode {
   const alive = useRef(true);
 
   const load = async (): Promise<void> => {
-    const [nextItems, settings, nextFolders, nextTags, remote] = await Promise.all([
-      window.api.clips.list(),
-      window.api.clips.getSettings(),
-      window.api.clips.folders.list(),
-      window.api.clips.tags.list(),
-      window.api.remote.getConfig()
-    ]);
-    panelCache = {
-      items: nextItems,
-      folders: nextFolders,
-      tags: nextTags,
-      enabled: settings.enabled,
-      serverUrl: remote.url
-    };
+    const data = await fetchPanelData();
     if (!alive.current) return;
-    setItems(nextItems);
-    setEnabled(settings.enabled);
-    setFolders(nextFolders);
-    setTags(nextTags);
-    setServerUrl(remote.url);
+    setItems(data.items);
+    setEnabled(data.enabled);
+    setFolders(data.folders);
+    setTags(data.tags);
+    setServerUrl(data.serverUrl);
     setLoaded(true);
   };
 
@@ -223,10 +262,12 @@ export function ClipboardPanel(): ReactNode {
 
   useEffect(() => {
     alive.current = true;
+    panelMounted = true;
     void refresh();
     const off = window.api.clips.onChanged(() => void refresh());
     return () => {
       alive.current = false;
+      panelMounted = false;
       off();
     };
   }, []);

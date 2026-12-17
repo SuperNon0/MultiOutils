@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ToolModule } from '../../host/types';
-import { ClipboardPanel, ClipboardSettings } from './ClipboardPanel';
+import { ClipboardPanel, ClipboardSettings, prechargerPressePapiers } from './ClipboardPanel';
 
 /** Module « Presse-papiers » (docs/00 §9.4) — historique des copies + clips iPhone. */
 export const clipboardModule: ToolModule = {
@@ -10,7 +10,9 @@ export const clipboardModule: ToolModule = {
   order: 4,
 
   activate(): void {
-    // la surveillance du presse-papiers vit côté main
+    // la surveillance du presse-papiers vit côté main ; ici on prépare la
+    // liste pour qu'elle s'affiche dès le premier clic.
+    prechargerPressePapiers();
   },
 
   renderPanel(): ReactNode {
