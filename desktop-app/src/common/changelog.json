@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.1",
+    "version": "0.22.2",
     "date": "2026-12-17",
     "titre": "Presse-papiers plus rapide",
     "corrections": [
@@ -8,6 +8,14 @@
       "En le rouvrant, la dernière liste s’affiche aussitôt pendant la mise à jour.",
       "Plusieurs copies d’affilée ne relancent plus plusieurs rechargements.",
       "La recherche trouve aussi les mots à la fin des très longs textes, et le nom des fichiers."
+    ]
+  },
+  {
+    "version": "0.22.1",
+    "date": "2026-12-17",
+    "titre": "Tous tes sites dans MultiOutils (nouvelle publication)",
+    "nouveautes": [
+      "Même contenu que la 0.22.0, dont la publication avait échoué : voir la 0.22.0 juste en dessous."
     ]
   },
   {
