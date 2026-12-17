@@ -77,14 +77,11 @@ export function App(): ReactNode {
     setActive(id);
   }, []);
 
-  /** Paramètres du bas de barre (et Ctrl ,) : ceux du site ouvert, sinon ceux du logiciel. */
-  const parametres = useCallback(() => {
-    const id = siteOuvertRef.current;
-    if (id !== null) {
-      const p = sitesRef.current.etat.pages[id]?.parametres || '/parametres';
-      window.api.sites.ouvrir(id, p);
-    } else openSettings();
-  }, [openSettings]);
+  /**
+   * Paramètres du bas de barre (et Ctrl ,) : toujours ceux du logiciel, même
+   * quand un site est ouvert. Ceux d'un site sont dans ses menus, sous son nom.
+   */
+  const parametres = useCallback(() => openSettings(), [openSettings]);
   useEffect(() => {
     void window.api.settings.get().then(setSettings);
     void window.api.system.version().then(setVersion);

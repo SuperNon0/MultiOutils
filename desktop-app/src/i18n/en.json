@@ -2107,5 +2107,6 @@
   "launcher.provider.sites": "My sites",
   "launcher.provider.sites.desc": "Opens one of your sites, or one of its pages, in MultiOutils",
   "launcher.sites.site": "Site · opens in MultiOutils",
-  "launcher.sites.page": "{site} page · opens in MultiOutils"
+  "launcher.sites.page": "{site} page · opens in MultiOutils",
+  "sites.parametresDe": "{nom} settings"
 }

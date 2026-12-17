@@ -96,6 +96,20 @@ export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
                       </div>
                     );
                   })}
+                  {pages?.parametres && (
+                    <div>
+                      <button
+                        type="button"
+                        className={`side-it${actif === pages.parametres ? ' on' : ''}`}
+                        aria-current={actif === pages.parametres ? 'page' : undefined}
+                        onClick={() => onOuvrir(s.id, pages.parametres)}
+                        onMouseEnter={() => window.api.sites.precharger(s.id, pages.parametres)}
+                      >
+                        <Icon name="gear" size={18} />
+                        <span className="nom">{t('sites.parametresDe', { nom: nomSite(s, t('sites.hub')) })}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

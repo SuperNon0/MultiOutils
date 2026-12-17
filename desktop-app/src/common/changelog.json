@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.22.4",
+    "date": "2026-12-17",
+    "titre": "Paramètres plus clairs",
+    "nouveautes": [
+      "« Paramètres » en bas de la barre ouvre toujours ceux de MultiOutils, même quand un site est ouvert.",
+      "Les paramètres d’un site sont dans ses menus, sous son nom : « Paramètres de Ciné », par exemple. Ctrl+, ouvre ceux de MultiOutils."
+    ]
+  },
+  {
     "version": "0.22.3",
     "date": "2026-12-17",
     "titre": "Mes sites : pages plus rapides",
