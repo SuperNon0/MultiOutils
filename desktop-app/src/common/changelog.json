@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.22.1",
+    "date": "2026-12-17",
+    "titre": "Tous tes sites dans MultiOutils (nouvelle publication)",
+    "nouveautes": [
+      "Même contenu que la 0.22.0, dont la publication avait échoué : voir la 0.22.0 juste en dessous."
+    ]
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-16",
     "titre": "Tous tes sites dans MultiOutils",
