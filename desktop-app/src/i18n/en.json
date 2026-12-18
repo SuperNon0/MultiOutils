@@ -1770,6 +1770,8 @@
   "icons.favorites": "Favorites",
   "icons.fg": "Symbol",
   "icons.filled": "Filled",
+  "icons.help": "Make your Stream Deck icons: a symbol, colours, a shape. Sort them into folders with a right click. Put an icon in the Hub folder to offer it as a site logo on the hub (only its shape).",
+  "icons.hubFolderHelp": "Icons in this folder are sent to the hub and offered as site logos (only their shape).",
   "icons.folders": "Folders",
   "icons.image": "Imported image",
   "icons.importImage": "Import an image",

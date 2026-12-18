@@ -68,6 +68,8 @@ const api: PreloadApi = {
     arts: (refs) => ipcRenderer.invoke('icons:arts', refs),
     exportFiles: (files) => ipcRenderer.invoke('icons:exportFiles', files),
     copyImage: (dataUrl) => ipcRenderer.invoke('icons:copyImage', dataUrl),
+    hubPret: () => ipcRenderer.invoke('icons:hubPret'),
+    envoyerHub: (items) => ipcRenderer.invoke('icons:envoyerHub', items),
     onChanged: (cb) => subscribe('icons:changed', cb)
   },
   backup: {

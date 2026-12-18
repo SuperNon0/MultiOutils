@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-18",
+    "titre": "Tes icônes comme logos de site",
+    "nouveautes": [
+      "L’atelier d’icônes a un nouveau dossier « Hub ». Les icônes que tu y ranges sont envoyées au hub de la Passerelle : tu peux les choisir comme logo d’un site. Le hub ne garde que leur forme et y met ses propres couleurs.",
+      "L’envoi se fait tout seul au lancement et quelques secondes après chaque changement. Sortir une icône du dossier la retire du hub. Le dossier « Hub » peut être vidé, mais pas supprimé.",
+      "Une bulle « ? » à côté du titre de l’atelier explique tout ça."
+    ],
+    "corrections": [
+      "Dans Mes sites, un logo qui change sur le hub (nouveau logo, nouvelle couleur) est maintenant repris par MultiOutils, au lieu de garder l’ancien."
+    ]
+  },
+  {
     "version": "0.22.4",
     "date": "2026-12-17",
     "titre": "Paramètres plus clairs",

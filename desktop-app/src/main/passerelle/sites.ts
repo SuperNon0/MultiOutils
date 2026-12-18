@@ -39,6 +39,7 @@ import {
   lireListeSites,
   lireMessageSite,
   lireMoi,
+  logoAReprendre,
   memeSite,
   PRET_DELAI_MS,
   rangerSites,
@@ -68,6 +69,8 @@ interface Cache {
   /** Dernière adresse de chaque site (la vue revient où on l'a laissée). */
   dernieres: Record<number, string>;
   logos: Record<number, string>;
+  /** Adresse d'où vient chaque logo gardé : une autre adresse = logo repris. */
+  logosSrc: Record<number, string>;
 }
 
 interface Vue {
@@ -91,7 +94,7 @@ export interface SitesDeps {
 export class MesSites {
   private hub = HUB_PAR_DEFAUT;
   private domaine = domaineDe(HUB_PAR_DEFAUT);
-  private cache: Cache = { hub: HUB_PAR_DEFAUT, sites: [], pages: {}, dernieres: {}, logos: {} };
+  private cache: Cache = { hub: HUB_PAR_DEFAUT, sites: [], pages: {}, dernieres: {}, logos: {}, logosSrc: {} };
   private depuisCache = true;
   private connexion = false;
   private horsLigne = false;
@@ -176,7 +179,7 @@ export class MesSites {
     this.hub = hub;
     this.domaine = domaineDe(hub);
     if (this.cache.hub !== hub) {
-      this.cache = { hub, sites: [], pages: {}, dernieres: {}, logos: {} };
+      this.cache = { hub, sites: [], pages: {}, dernieres: {}, logos: {}, logosSrc: {} };
       this.fermerTout();
     }
     this.diffuser();
@@ -264,7 +267,7 @@ export class MesSites {
   private async lireLogos(sites: SiteLanceur[]): Promise<void> {
     let change = false;
     for (const s of sites) {
-      if (!s.logo || this.cache.logos[s.id]?.startsWith(`data:`)) continue;
+      if (!logoAReprendre(this.cache, s)) continue;
       try {
         const r = await this.ses.fetch(s.logo, { redirect: 'manual' });
         const type = r.headers.get('content-type') ?? '';
@@ -272,6 +275,7 @@ export class MesSites {
         const b = Buffer.from(await r.arrayBuffer());
         if (b.length > 200_000) continue;
         this.cache.logos[s.id] = `data:${type.split(';')[0]};base64,${b.toString('base64')}`;
+        this.cache.logosSrc[s.id] = s.logo;
         change = true;
       } catch {
         // pas de logo : la pastille de couleur le remplace
@@ -712,7 +716,8 @@ export class MesSites {
           sites: lireListeSites({ sites: c.sites ?? [] }, this.domaine),
           pages: c.pages ?? {},
           dernieres: c.dernieres ?? {},
-          logos: c.logos ?? {}
+          logos: c.logos ?? {},
+          logosSrc: c.logosSrc ?? {}
         };
       }
     } catch {

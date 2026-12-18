@@ -8,6 +8,7 @@ import {
   garderVues,
   lireListeSites,
   lireMessageSite,
+  logoAReprendre,
   memeSite,
   rangerSites,
   type SiteLanceur
@@ -158,5 +159,25 @@ describe('chercherSites', () => {
   });
   it('rien pour une recherche vide', () => {
     expect(chercherSites(sites, pages, '  ')).toEqual([]);
+  });
+});
+
+describe('logos du lanceur gardés en cache', () => {
+  const src = 'https://hub.exemple.fr/marque/site-3-192.png?v=aaa';
+  it('télécharge un logo pas encore gardé', () => {
+    expect(logoAReprendre({ logos: {}, logosSrc: {} }, { id: 3, logo: src })).toBe(true);
+  });
+  it('garde le logo tant que son adresse ne change pas', () => {
+    expect(logoAReprendre({ logos: { 3: 'data:image/png;base64,AA' }, logosSrc: { 3: src } }, { id: 3, logo: src })).toBe(false);
+  });
+  it('le reprend quand l’adresse change (nouveau logo, nouvelle couleur)', () => {
+    const cache = { logos: { 3: 'data:image/png;base64,AA' }, logosSrc: { 3: src } };
+    expect(logoAReprendre(cache, { id: 3, logo: src.replace('aaa', 'bbb') })).toBe(true);
+  });
+  it('reprend une fois les logos d’un ancien cache sans adresse', () => {
+    expect(logoAReprendre({ logos: { 3: 'data:image/png;base64,AA' } }, { id: 3, logo: src })).toBe(true);
+  });
+  it('sans logo annoncé : rien à faire', () => {
+    expect(logoAReprendre({ logos: {}, logosSrc: {} }, { id: 3, logo: '' })).toBe(false);
   });
 });
