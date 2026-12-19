@@ -353,3 +353,17 @@ export interface ApparenceHub {
   mouvement?: string;
   t?: number;
 }
+
+/**
+ * Logo d'un site à (re)télécharger : pas encore gardé, ou gardé depuis une autre
+ * adresse (le hub change l'adresse, ?v=<empreinte>, quand le logo ou la couleur
+ * d'accent change). Sans logo annoncé : on garde l'ancien.
+ */
+export function logoAReprendre(
+  cache: { logos: Record<number, string>; logosSrc?: Record<number, string> },
+  site: Pick<SiteLanceur, 'id' | 'logo'>
+): boolean {
+  if (!site.logo) return false;
+  if (!cache.logos[site.id]?.startsWith('data:')) return true;
+  return cache.logosSrc?.[site.id] !== site.logo;
+}

@@ -6,13 +6,16 @@
 .ic-layout.with-ed { grid-template-columns: 190px minmax(0, 1fr) minmax(360px, 440px); }
 
 .ic-folders { display: grid; gap: 2px; position: sticky; top: 0; }
-.ic-folders button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--soft); font-size: 13.5px; text-align: left; min-width: 0; }
-.ic-folders button span:not(.n) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ic-folders button .n { font: 500 11px var(--f-mono); color: var(--muted); }
-.ic-folders button:hover { background: var(--pop); color: var(--text); }
-.ic-folders button.on { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line2); }
+.ic-folders .ic-f { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--soft); font-size: 13.5px; text-align: left; min-width: 0; }
+.ic-folders .ic-f span:not(.n) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-folders .ic-f .n { font: 500 11px var(--f-mono); color: var(--muted); }
+.ic-folders .ic-f:hover { background: var(--pop); color: var(--text); }
+.ic-folders .ic-f.on { background: var(--pop); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line2); }
+.ic-folder-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ic-folder-row .ic-f { flex: 1; }
 .ic-folders .ic-add { color: var(--accent); }
 .ic-folders-t { margin: 12px 10px 4px; }
+.ic-title { display: flex; align-items: center; gap: 8px; }
 
 .ic-main { display: grid; gap: 12px; min-width: 0; }
 .ic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }

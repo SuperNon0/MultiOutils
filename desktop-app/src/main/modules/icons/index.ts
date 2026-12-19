@@ -9,6 +9,8 @@ import { existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeF
 import path from 'node:path';
 import {
   BUILTIN_THEMES,
+  ensureHubFolder,
+  HUB_FOLDER_ID,
   sanitizeDesign,
   offVariant, renderIconSvg, svgDataUrl,
   sanitizeStyle,
@@ -22,6 +24,7 @@ import {
   type SymbolLib
 } from '../../../common/icons';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
+import { envoyerLogosHub, lireAccesHub } from '../../passerelle/logos';
 import { getArt, getCatalog, listPacks } from './libraries';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -81,6 +84,10 @@ export function createIconsMainModule(): MainToolModule {
       console.error('[icons] bibliothèque illisible, on repart de zéro', err);
       state = emptyState();
     }
+    // Dossier « Hub » (logos de site sur le hub) : créé une fois, jamais supprimé.
+    const hub = ensureHubFolder(state);
+    state = hub.state;
+    if (hub.created) writeNow();
   };
 
   const writeNow = (): void => {
@@ -146,6 +153,7 @@ export function createIconsMainModule(): MainToolModule {
         return clean;
       });
       ipcMain.handle('icons:removeFolder', (_e, id: string) => {
+        if (id === HUB_FOLDER_ID) return; // on peut le vider, pas le supprimer
         state.folders = state.folders.filter((f) => f.id !== id);
         state.designs = state.designs.map((d) => (d.folder === id ? { ...d, folder: null } : d));
         changed();
@@ -180,6 +188,10 @@ export function createIconsMainModule(): MainToolModule {
         state.recent = [key, ...state.recent.filter((k) => k !== key)].slice(0, RECENT_MAX);
         changed();
       });
+
+      // Logos du hub : la fenêtre dessine les silhouettes, le main les envoie.
+      ipcMain.handle('icons:hubPret', () => lireAccesHub()?.hub ?? '');
+      ipcMain.handle('icons:envoyerHub', (_e, items: unknown) => envoyerLogosHub(Array.isArray(items) ? items : []));
 
       ipcMain.handle('icons:catalog', (_e, lib: SymbolLib, pack?: string) => getCatalog(lib, pack));
       ipcMain.handle('icons:packs', () => listPacks());

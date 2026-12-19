@@ -593,3 +593,92 @@ export function searchVariants(word: string): string[] {
   const exact = FR_WORDS[w] ?? FR_WORDS[w.replace(/s$/, '')] ?? [];
   return [w, ...exact];
 }
+
+/* ───────── dossier « Hub » : logos de site sur le hub de la Passerelle ───────── */
+
+/** Identifiant fixe du dossier « Hub » (reconnu par lui, pas par son nom). */
+export const HUB_FOLDER_ID = 'hub';
+export const HUB_FOLDER: IconFolder = { id: HUB_FOLDER_ID, name: 'Hub', color: '#a99bff' };
+/** Limites du hub (PUT /api/site/v1/logos). */
+export const HUB_LOGOS_MAX = 500;
+export const HUB_PNG_MAX_OCTETS = 300 * 1024;
+export const HUB_PNG_TAILLE = 256;
+
+/** Ajoute le dossier « Hub » s'il manque (created = il vient d'être ajouté). */
+export function ensureHubFolder(state: IconLibraryState): { state: IconLibraryState; created: boolean } {
+  if (state.folders.some((f) => f.id === HUB_FOLDER_ID)) return { state, created: false };
+  return { state: { ...state, folders: [...state.folders, { ...HUB_FOLDER }] }, created: true };
+}
+
+/** Icônes du dossier « Hub » qui ont une forme à envoyer (symbole ou image). */
+export function hubDesigns(designs: IconDesign[]): IconDesign[] {
+  return designs
+    .filter((d) => d.folder === HUB_FOLDER_ID && (!!d.symbol || !!d.image))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/**
+ * Copie de l'icône réduite à sa forme : blanc sur fond transparent, sans fond,
+ * ombre, pastille, version éteinte ni texte. Le symbole (ou l'image), la taille,
+ * le décalage et la rotation restent. null : rien à dessiner.
+ */
+export function hubSilhouette(d: IconDesign): IconDesign | null {
+  if (!d.symbol && !d.image) return null;
+  return {
+    ...d,
+    shape: 'none',
+    fg: '#ffffff',
+    bg: 'transparent',
+    bg2: '',
+    shadow: 'none',
+    badge: null,
+    off: null,
+    text: undefined,
+    imageKeep: false
+  };
+}
+
+/** Identifiant accepté par le hub : a-z 0-9 - _, 40 caractères au plus, sans doublon. */
+export function hubLogoId(id: string, pris: Set<string>): string {
+  const base =
+    id
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .slice(0, 40) || 'icone';
+  let out = base;
+  for (let n = 2; pris.has(out); n++) {
+    const suffixe = `-${n}`;
+    out = `${base.slice(0, 40 - suffixe.length)}${suffixe}`;
+  }
+  pris.add(out);
+  return out;
+}
+
+export interface HubLogo {
+  id: string;
+  nom: string;
+  /** PNG en base64, sans « data:image/png;base64, ». */
+  png: string;
+}
+
+/**
+ * Corps envoyé au hub : toute la liste du dossier « Hub » (elle remplace la
+ * sienne). Les PNG trop lourds ou vides sont laissés de côté.
+ */
+export function hubLogosPayload(items: Array<{ id: string; name: string; png: string }>): { icones: HubLogo[] } {
+  const pris = new Set<string>();
+  const icones: HubLogo[] = [];
+  for (const it of items) {
+    if (icones.length >= HUB_LOGOS_MAX) break;
+    const png = String(it.png ?? '').replace(/^data:image\/png;base64,/, '');
+    if (!png || !/^[A-Za-z0-9+/]+=*$/.test(png)) continue;
+    if (Math.floor((png.length * 3) / 4) >= HUB_PNG_MAX_OCTETS) continue;
+    icones.push({ id: hubLogoId(it.id, pris), nom: (it.name.trim() || 'Icône').slice(0, 60), png });
+  }
+  return { icones };
+}
+
+/** Empreinte de ce qui part sur le hub (rien à renvoyer si elle n'a pas changé). */
+export function hubSignature(designs: IconDesign[]): string {
+  return JSON.stringify(hubDesigns(designs).map((d) => [d.id, d.name, d.updatedAt]));
+}

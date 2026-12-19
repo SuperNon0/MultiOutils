@@ -42,6 +42,15 @@ export function requestArts(refs: Array<SymbolRef | null | undefined>): void {
   if (any && timer === null) timer = window.setTimeout(flush, 30);
 }
 
+/** Charge tout de suite les symboles qui manquent (dessin hors de l'écran). */
+export async function ensureArts(refs: Array<SymbolRef | null | undefined>): Promise<void> {
+  const manquants = refs.filter((r): r is SymbolRef => !!r && !cache.has(symbolKey(r)));
+  if (!manquants.length) return;
+  const res = await window.api.icons.arts(manquants);
+  for (const r of manquants) cache.set(symbolKey(r), res[symbolKey(r)] ?? null);
+  listeners.forEach((l) => l());
+}
+
 export const artOf = (r: SymbolRef | null | undefined): SymbolArt | null | undefined => (r ? cache.get(symbolKey(r)) : null);
 
 /** Redessine le composant quand des symboles arrivent. */

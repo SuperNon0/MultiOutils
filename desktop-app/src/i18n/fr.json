@@ -1770,6 +1770,8 @@
   "icons.favorites": "Favoris",
   "icons.fg": "Symbole",
   "icons.filled": "Plein",
+  "icons.help": "Crée tes icônes pour le Stream Deck : un symbole, des couleurs, une forme. Range-les dans des dossiers avec un clic droit. Range une icône dans le dossier Hub pour la proposer comme logo de site sur le hub (seulement sa forme).",
+  "icons.hubFolderHelp": "Les icônes rangées ici sont envoyées au hub et proposées comme logo de site (seulement leur forme).",
   "icons.folders": "Dossiers",
   "icons.image": "Image importée",
   "icons.importImage": "Importer une image",

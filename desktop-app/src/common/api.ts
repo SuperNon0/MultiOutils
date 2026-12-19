@@ -79,6 +79,10 @@ export interface PreloadApi {
     arts(refs: import('./icons').SymbolRef[]): Promise<Record<string, import('./icons').SymbolArt | null>>;
     exportFiles(files: Array<{ name: string; data: string; base64?: boolean }>): Promise<{ ok: boolean; canceled?: boolean; dir?: string; count?: number }>;
     copyImage(dataUrl: string): Promise<boolean>;
+    /** Adresse du hub si l'agent du panel a écrit site.json (hub et jeton), sinon vide. */
+    hubPret(): Promise<string>;
+    /** Envoie au hub toute la liste du dossier « Hub » (PNG en base64). */
+    envoyerHub(items: Array<{ id: string; name: string; png: string }>): Promise<{ ok: boolean; icones?: number; message?: string }>;
     onChanged(cb: (state: IconLibraryPublic) => void): Unsubscribe;
   };
   backup: {

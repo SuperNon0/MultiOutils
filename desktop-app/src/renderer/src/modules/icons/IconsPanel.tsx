@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { IconLibraryPublic } from '../../../../common/api';
-import { applyStyle, applyTheme, defaultDesign, newIconId, type IconDesign } from '../../../../common/icons';
-import { ui } from '../../encre/ui';
+import { applyStyle, applyTheme, defaultDesign, HUB_FOLDER_ID, newIconId, type IconDesign } from '../../../../common/icons';
+import { Aide, ui } from '../../encre/ui';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
@@ -121,7 +121,8 @@ export function IconsPanel(): ReactNode {
           if (name) await window.api.icons.saveFolder({ ...f, name });
         }
       },
-      {
+      // le dossier « Hub » se vide, il ne se supprime pas
+      ...(id === HUB_FOLDER_ID ? [] : [{
         texte: t('icons.deleteFolder'),
         icone: 'trash',
         danger: true,
@@ -131,7 +132,7 @@ export function IconsPanel(): ReactNode {
             setView('all');
           }
         }
-      }
+      }])
     ]);
   };
 
@@ -214,7 +215,10 @@ export function IconsPanel(): ReactNode {
   return (
     <div className="panel ic-panel">
       <div className="page-h">
-        <h1 className="page-t">{t('icons.title')}</h1>
+        <div className="ic-title">
+          <h1 className="page-t">{t('icons.title')}</h1>
+          <Aide titre={t('icons.title')} texte={t('icons.help')} />
+        </div>
         <div className="ligne ic-bar">
           <label className="champ ic-q">
             <Icon name="search" size={16} />
@@ -231,22 +235,30 @@ export function IconsPanel(): ReactNode {
 
       <div className={`ic-layout${draft ? ' with-ed' : ''}`}>
         <nav className="ic-folders">
-          <button type="button" className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>
+          <button type="button" className={`ic-f${view === 'all' ? ' on' : ''}`} onClick={() => setView('all')}>
             <Icon name="grid" size={15} /> <span>{t('icons.all')}</span> <span className="n">{state.designs.length}</span>
           </button>
-          <button type="button" className={view === 'fav' ? 'on' : ''} onClick={() => setView('fav')}>
+          <button type="button" className={`ic-f${view === 'fav' ? ' on' : ''}`} onClick={() => setView('fav')}>
             <Icon name="star" size={15} /> <span>{t('icons.favorites')}</span> <span className="n">{count((d) => d.favorite)}</span>
           </button>
-          <button type="button" className={view === 'none' ? 'on' : ''} onClick={() => setView('none')}>
+          <button type="button" className={`ic-f${view === 'none' ? ' on' : ''}`} onClick={() => setView('none')}>
             <Icon name="file" size={15} /> <span>{t('icons.unfiled')}</span> <span className="n">{count((d) => !d.folder)}</span>
           </button>
           <span className="lbl-mono ic-folders-t">{t('icons.folders')}</span>
-          {state.folders.map((f) => (
-            <button key={f.id} type="button" className={view === f.id ? 'on' : ''} onClick={() => setView(f.id)} onContextMenu={(e) => folderMenu(e, f.id)}>
-              <Icon name="folder" size={15} /> <span>{f.name}</span> <span className="n">{count((d) => d.folder === f.id)}</span>
-            </button>
-          ))}
-          <button type="button" className="ic-add" onClick={() => void newFolder()}>
+          {state.folders.map((f) => {
+            const b = (
+              <button key={f.id} type="button" className={`ic-f${view === f.id ? ' on' : ''}`} onClick={() => setView(f.id)} onContextMenu={(e) => folderMenu(e, f.id)}>
+                <Icon name="folder" size={15} /> <span>{f.name}</span> <span className="n">{count((d) => d.folder === f.id)}</span>
+              </button>
+            );
+            return f.id === HUB_FOLDER_ID ? (
+              <div key={f.id} className="ic-folder-row">
+                {b}
+                <Aide titre={f.name} texte={t('icons.hubFolderHelp')} />
+              </div>
+            ) : b;
+          })}
+          <button type="button" className="ic-f ic-add" onClick={() => void newFolder()}>
             <Icon name="plus" size={15} /> <span>{t('icons.newFolder')}</span>
           </button>
         </nav>
