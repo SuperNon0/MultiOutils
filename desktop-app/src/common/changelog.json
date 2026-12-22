@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Autoclic : plusieurs endroits, et arrêt si tu bouges la souris",
+    "nouveautes": [
+      "Autoclic : un profil peut cliquer à plusieurs endroits de l’écran, l’un après l’autre, puis recommencer au premier. Choisis « Plusieurs endroits » dans « Où cliquer », puis « Ajouter un endroit » : place la souris, l’endroit est enregistré au bout de 3 secondes.",
+      "Les endroits peuvent être remis dans un autre ordre, retirés ou corrigés à la main. Pendant les clics, le prochain endroit est surligné.",
+      "Avec plusieurs endroits, « Nombre précis » compte des tours : 5 tours de 3 endroits font 15 clics.",
+      "Nouvelle option « S’arrêter dès que je bouge la souris » : l’autoclic s’arrête tout seul dès que tu reprends la souris, et un message le dit. Elle est cochée pour les nouveaux profils ; pour les anciens, coche-la dans « Sécurité »."
+    ]
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",

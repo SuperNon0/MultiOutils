@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AutoclickButton,
+  AutoclickPoint,
   AutoclickProfile,
   AutoclickState,
   AutoclickStore
@@ -27,6 +28,142 @@ function accelFromEvent(e: KeyboardEvent): string | null {
 }
 
 const EMPTY_STORE: AutoclickStore = { profiles: [], selectedId: null, shortcut: 'F6' };
+
+/** Secondes laissées pour placer la souris avant d'enregistrer un endroit. */
+const PICK_SECONDS = 3;
+/** Même limite que le processus principal (sequence.ts). */
+const MAX_POINTS = 50;
+
+/** Liste des endroits à cliquer dans l'ordre : ajout avec compte à rebours,
+ *  coordonnées modifiables, ordre changeable, suppression. */
+function PointsEditor({
+  points,
+  nextIndex,
+  onChange
+}: {
+  points: AutoclickPoint[];
+  /** Pendant une série : endroit qui va être cliqué. */
+  nextIndex: number | null;
+  onChange(points: AutoclickPoint[]): void;
+}): ReactNode {
+  const { t } = useI18n();
+  const [countdown, setCountdown] = useState<number | null>(null);
+  // Dernière liste connue : le compte à rebours ajoute au bout de celle-ci.
+  const latest = useRef(points);
+  latest.current = points;
+  const change = useRef(onChange);
+  change.current = onChange;
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown > 0) {
+      const id = setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+      return () => clearTimeout(id);
+    }
+    let cancelled = false;
+    void window.api.autoclicker.cursorPos().then((pos) => {
+      if (cancelled) return;
+      setCountdown(null);
+      if (pos) change.current([...latest.current, pos].slice(0, MAX_POINTS));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [countdown]);
+
+  const setAt = (i: number, patch: Partial<AutoclickPoint>): void =>
+    onChange(points.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const move = (i: number, by: -1 | 1): void => {
+    const j = i + by;
+    if (j < 0 || j >= points.length) return;
+    const next = [...points];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
+  const coord = (v: string): number => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  return (
+    <div className="ac-points">
+      {points.length === 0 && <p className="muted petit">{t('autoclick.points.empty')}</p>}
+      {points.length > 0 && (
+        <ol className="ac-point-list">
+          <li className="ac-point ac-point-head" aria-hidden="true">
+            <span />
+            <span>X</span>
+            <span>Y</span>
+          </li>
+          {points.map((p, i) => (
+            <li key={i} className={`ac-point${nextIndex === i ? ' next' : ''}`}>
+              <span className="ac-point-n">{i + 1}</span>
+              <label className="ac-num ac-point-xy">
+                <input
+                  type="number"
+                  value={p.x}
+                  aria-label={t('autoclick.points.x', { n: i + 1 })}
+                  onChange={(e) => setAt(i, { x: coord(e.target.value) })}
+                />
+              </label>
+              <label className="ac-num ac-point-xy">
+                <input
+                  type="number"
+                  value={p.y}
+                  aria-label={t('autoclick.points.y', { n: i + 1 })}
+                  onChange={(e) => setAt(i, { y: coord(e.target.value) })}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn gh sm ico"
+                title={t('autoclick.points.up')}
+                aria-label={t('autoclick.points.up')}
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+              >
+                <Icon name="chevu" size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn gh sm ico"
+                title={t('autoclick.points.down')}
+                aria-label={t('autoclick.points.down')}
+                disabled={i === points.length - 1}
+                onClick={() => move(i, 1)}
+              >
+                <Icon name="chevd" size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn gh sm ico"
+                title={t('autoclick.points.remove')}
+                aria-label={t('autoclick.points.remove')}
+                onClick={() => onChange(points.filter((_, j) => j !== i))}
+              >
+                <Icon name="trash" size={16} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="ac-repeat">
+        <button
+          type="button"
+          className={`btn sm${countdown !== null ? ' ac-capturing' : ''}`}
+          disabled={countdown === null && points.length >= MAX_POINTS}
+          onClick={() => setCountdown((c) => (c === null ? PICK_SECONDS : null))}
+        >
+          <Icon name={countdown !== null ? 'close' : 'plus'} size={16} />
+          {countdown !== null
+            ? t('autoclick.points.picking', { n: countdown })
+            : t('autoclick.points.add')}
+        </button>
+      </div>
+      <p className="muted petit ac-hint">{t('autoclick.points.hint', { n: PICK_SECONDS })}</p>
+    </div>
+  );
+}
 
 /** Grande souris interactive : on clique une zone (gauche / molette / droit)
  *  pour choisir le bouton à cliquer. La zone choisie s'allume. */
@@ -128,6 +265,7 @@ export function AutoclickerPanel(): ReactNode {
     runningProfileId: null,
     remaining: null,
     done: 0,
+    pointIndex: null,
     available: true
   });
   const [capturing, setCapturing] = useState(false);
@@ -182,9 +320,13 @@ export function AutoclickerPanel(): ReactNode {
   const summary = (p: AutoclickProfile): string => {
     const ms = p.hours * 3600000 + p.minutes * 60000 + p.seconds * 1000 + p.milliseconds;
     const interval = ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 2 : 0)} s` : `${ms} ms`;
-    return `${interval} · ${t(`autoclick.btn.${p.button}`)} · ${
+    const parts = [
+      interval,
+      t(`autoclick.btn.${p.button}`),
       p.repeat === 'infinite' ? '∞' : `×${p.repeatCount}`
-    }`;
+    ];
+    if (p.target === 'points') parts.push(t('autoclick.points.count', { n: p.points?.length ?? 0 }));
+    return parts.join(' · ');
   };
 
   return (
@@ -305,10 +447,32 @@ export function AutoclickerPanel(): ReactNode {
                       ` · ${t('autoclick.liveRemaining', { n: state.remaining })}`}
                   </div>
                 )}
+                {running && selected.stopOnMove && (
+                  <div className="muted petit">{t('autoclick.moveToStop')}</div>
+                )}
               </div>
 
               {/* Paramètres */}
               <div className="ac-params">
+                <div className="ac-field">
+                  <span className="ac-field-label">{t('autoclick.target')}</span>
+                  <Segmented
+                    value={selected.target ?? 'cursor'}
+                    onChange={(v) => patchSelected({ target: v })}
+                    options={[
+                      { value: 'cursor', label: t('autoclick.target.cursor') },
+                      { value: 'points', label: t('autoclick.target.points') }
+                    ]}
+                  />
+                  {selected.target === 'points' && (
+                    <PointsEditor
+                      points={selected.points ?? []}
+                      nextIndex={running ? state.pointIndex : null}
+                      onChange={(points) => patchSelected({ points })}
+                    />
+                  )}
+                </div>
+
                 <div className="ac-field">
                   <span className="ac-field-label">{t('autoclick.clickType')}</span>
                   <Segmented
@@ -322,7 +486,9 @@ export function AutoclickerPanel(): ReactNode {
                 </div>
 
                 <div className="ac-field">
-                  <span className="ac-field-label">{t('autoclick.interval')}</span>
+                  <span className="ac-field-label">
+                    {t(selected.target === 'points' ? 'autoclick.intervalPoints' : 'autoclick.interval')}
+                  </span>
                   <div className="ac-interval">
                     {(['hours', 'minutes', 'seconds', 'milliseconds'] as const).map((k) => (
                       <label key={k} className="ac-num">
@@ -359,7 +525,9 @@ export function AutoclickerPanel(): ReactNode {
                             patchSelected({ repeatCount: Math.max(1, num(e.target.value)) })
                           }
                         />
-                        <span className="muted">{t('autoclick.unit.clicks')}</span>
+                        <span className="muted">
+                          {t(selected.target === 'points' ? 'autoclick.unit.rounds' : 'autoclick.unit.clicks')}
+                        </span>
                       </label>
                     )}
                   </div>
@@ -375,6 +543,19 @@ export function AutoclickerPanel(): ReactNode {
                       onChange={(e) => patchSelected({ startDelayMs: num(e.target.value) })}
                     />
                     <span className="muted">{t('autoclick.unit.milliseconds')}</span>
+                  </label>
+                </div>
+
+                <div className="ac-field">
+                  <span className="ac-field-label">{t('autoclick.safety')}</span>
+                  <label className="ligne">
+                    <input
+                      type="checkbox"
+                      className="sw"
+                      checked={selected.stopOnMove === true}
+                      onChange={(e) => patchSelected({ stopOnMove: e.target.checked })}
+                    />
+                    {t('autoclick.stopOnMove')}
                   </label>
                 </div>
 

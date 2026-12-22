@@ -6,6 +6,7 @@ import type { Capture, CaptureType, Folder, Tag } from '@multioutils/shared';
 import type { ColorFolder, ColorLibrary, SavedColor } from './colors';
 import type {
   AppSettings,
+  AutoclickPoint,
   AutoclickProfile,
   AutoclickState,
   AutoclickStore,
@@ -301,6 +302,8 @@ export interface PreloadApi {
     deleteProfile(id: string): Promise<AutoclickStore>;
     setSelected(id: string): Promise<AutoclickStore>;
     setShortcut(shortcut: string): Promise<AutoclickStore>;
+    /** Position actuelle du curseur (pixels réels), pour enregistrer un endroit. */
+    cursorPos(): Promise<AutoclickPoint | null>;
     start(id: string): Promise<void>;
     stop(): Promise<void>;
     toggle(id: string): Promise<void>;

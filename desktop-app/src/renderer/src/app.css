@@ -1434,6 +1434,44 @@ input[type='radio'] {
 .ac-hint {
   max-width: 64ch;
 }
+.ac-points {
+  display: grid;
+  gap: 10px;
+}
+.ac-point-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ac-point {
+  display: grid;
+  grid-template-columns: 28px 110px 110px repeat(3, auto);
+  justify-content: start;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.ac-point.next {
+  border-color: var(--acc-line);
+  background: var(--acc-dim);
+}
+.ac-point-head {
+  padding-block: 0;
+  font: 600 11px/1 var(--f-mono);
+  color: var(--muted);
+}
+.ac-point-n {
+  font: 600 13px var(--f-mono);
+  color: var(--muted);
+  text-align: center;
+}
+.ac-point-xy input {
+  height: 36px;
+}
 
 /* ---------------------------------------------------------------- réglages */
 .reglages .reg-cherche {
