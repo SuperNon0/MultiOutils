@@ -170,10 +170,22 @@ async function bootstrap(): Promise<void> {
   setupStreamDeckPlugin();
   // Couleurs des touches Stream Deck : le plugin suit l'accent et le thème de l'app.
   localService.registerRoute('GET', /^\/theme$/, () => streamDeckTheme(settings.get().appearance, nativeTheme.shouldUseDarkColors));
+  // Touche Stream Deck « Minuteur » : prévient aussi dans le logiciel quand il sonne.
+  localService.registerRoute(
+    'POST',
+    /^\/streamdeck\/minuteur$/,
+    (url) => {
+      const nom = (url.searchParams.get('nom') ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
+      ctx.notify(i18n.t('streamdeck.timerDone'), nom || undefined);
+      return { ok: true };
+    },
+    { nativeOnly: true }
+  );
   localService.start();
 
   const statuses = shortcuts.applyAll();
-  const conflicts = statuses.filter((s) => !s.ok);
+  // Un raccourci laissé vide (nouvelles captures) n'est pas un conflit.
+  const conflicts = statuses.filter((s) => s.accelerator && !s.ok);
   if (conflicts.length > 0) {
     ctx.notify(
       i18n.t('settings.shortcuts.conflict'),

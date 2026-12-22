@@ -42,13 +42,15 @@ import {
   logoAReprendre,
   memeSite,
   PRET_DELAI_MS,
+  TRANSITION_MAX_MS,
   rangerSites,
   type ChoixSites,
   type EtatSites,
   type EtatVue,
   type MessageHote,
   type PagesSite,
-  type SiteLanceur
+  type SiteLanceur,
+  type TransitionSite
 } from '../../common/passerelle';
 import { noterErreur } from './agent';
 
@@ -82,6 +84,12 @@ interface Vue {
   pretMinuteur: NodeJS.Timeout | null;
   /** La page affichée est celle d'une erreur de chargement (Chromium la « charge » comme une autre). */
   echec: boolean;
+  /** Une page se charge (entre le début de la navigation et la fin du chargement). */
+  navigue: boolean;
+  /** L'image de la page précédente est affichée à sa place pendant le chargement. */
+  transition: boolean;
+  transitionJeton: number;
+  transitionMinuteur: NodeJS.Timeout | null;
 }
 
 export interface SitesDeps {
@@ -106,7 +114,14 @@ export class MesSites {
   /** Ordre d'usage des vues (la première = la plus récente). */
   private ordre: number[] = [];
   private actif: number | null = null;
-  private zone: Rectangle | null = null;
+  /** Deuxième site, ouvert à côté du premier. */
+  private aCote: number | null = null;
+  /** Vue qui a la main en dernier (retour, rechargement, recherche). */
+  private focus: number | null = null;
+  /** Site de gauche avant d'aller sur un outil (pour retrouver les deux côtés). */
+  private avantQuitter: number | null = null;
+  /** Place de chaque site affiché (une seule, ou deux côte à côte). */
+  private zones = new Map<number, Rectangle>();
   private couvert = false;
   private minuteur: NodeJS.Timeout | null = null;
   private ecriture: NodeJS.Timeout | null = null;
@@ -306,6 +321,7 @@ export class MesSites {
       pages: this.cache.pages,
       vues: [...this.vues.values()].map((v) => v.etat),
       actif: this.actif,
+      aCote: this.actif !== null ? this.aCote : null,
       moi: this.moi
     };
   }
@@ -354,13 +370,81 @@ export class MesSites {
     } else if (v.etat.etat === 'erreur') {
       this.recharger(id);
     }
-    const { garder, fermer } = garderVues(this.ordre, id);
-    this.ordre = garder;
-    for (const f of fermer) this.fermer(f);
-    this.actif = id;
+    this.garder(id);
+    // le site de droite : il reste à droite, on y navigue seulement
+    if (id === this.aCote && this.actif === null && this.avantQuitter !== null && this.vues.has(this.avantQuitter)) {
+      this.actif = this.avantQuitter; // retour depuis un outil : les deux côtés reviennent
+    }
+    if (id === this.aCote && this.actif !== null) {
+      this.focus = id;
+    } else {
+      this.actif = id;
+      if (this.aCote === id) this.aCote = null;
+      this.focus = id;
+    }
     this.placer();
     v.view.webContents.focus();
     this.diffuser();
+  }
+
+  /** Garde la vue parmi les plus récentes ; au-delà de VUES_MAX, la plus ancienne se ferme (jamais une affichée). */
+  private garder(id: number): void {
+    const { garder, fermer } = garderVues(this.ordre, id);
+    this.ordre = garder;
+    for (const f of fermer) {
+      if (f === this.aCote || f === this.actif) this.ordre.push(f);
+      else this.fermer(f);
+    }
+  }
+
+  /**
+   * Ouvre un site à côté du site affiché (deux sites côte à côte). Sans site
+   * affiché, il s'ouvre simplement.
+   */
+  ouvrirACote(id: number, chemin?: string): void {
+    if (this.actif === null || this.actif === id) {
+      this.ouvrir(id, chemin);
+      return;
+    }
+    const ancien = this.actif;
+    this.aCote = id;
+    this.ouvrir(id, chemin); // id === aCote : reste à droite
+    this.actif = ancien;
+    this.placer();
+    this.diffuser();
+  }
+
+  /** Ferme un des deux côtés : l'autre site reprend toute la place. */
+  fermerCote(id: number): void {
+    if (this.aCote === null) return;
+    if (id === this.aCote) this.aCote = null;
+    else if (id === this.actif) {
+      this.actif = this.aCote;
+      this.aCote = null;
+    } else return;
+    this.focus = this.actif;
+    this.placer();
+    this.diffuser();
+  }
+
+  /** Échange les deux côtés. */
+  echanger(): void {
+    if (this.actif === null || this.aCote === null) return;
+    [this.actif, this.aCote] = [this.aCote, this.actif];
+    this.placer();
+    this.diffuser();
+  }
+
+  /** Les sites affichés en ce moment (un, ou deux côte à côte). */
+  private affiches(): number[] {
+    if (this.actif === null) return [];
+    return this.aCote !== null && this.aCote !== this.actif ? [this.actif, this.aCote] : [this.actif];
+  }
+
+  /** La vue qui reçoit retour, rechargement et recherche. */
+  private vueFocus(): Vue | undefined {
+    const id = this.focus !== null && this.affiches().includes(this.focus) ? this.focus : this.actif;
+    return id !== null ? this.vues.get(id) : undefined;
   }
 
   /** Fenêtre fermée puis rouverte : les vues de l'ancienne ne s'afficheraient plus, on les ferme avec elle. */
@@ -383,6 +467,7 @@ export class MesSites {
 
   /** Revient aux outils : les vues restent chargées, cachées. */
   quitter(): void {
+    if (this.actif !== null) this.avantQuitter = this.actif;
     this.actif = null;
     this.placer();
     this.diffuser();
@@ -413,7 +498,7 @@ export class MesSites {
     }
   }
 
-  recharger(id = this.actif ?? -1): void {
+  recharger(id = this.vueFocus()?.site.id ?? -1): void {
     const v = this.vues.get(id);
     if (!v) return;
     v.etat = { ...v.etat, etat: 'chargement', erreur: undefined };
@@ -426,7 +511,7 @@ export class MesSites {
   }
 
   retour(): void {
-    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
+    const v = this.vueFocus();
     if (v?.view.webContents.navigationHistory.canGoBack()) v.view.webContents.navigationHistory.goBack();
   }
 
@@ -436,6 +521,7 @@ export class MesSites {
     this.vues.delete(id);
     this.ordre = this.ordre.filter((x) => x !== id);
     if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
+    if (v.transitionMinuteur) clearTimeout(v.transitionMinuteur);
     try {
       this.deps.fenetre()?.contentView.removeChildView(v.view);
     } catch {
@@ -446,25 +532,31 @@ export class MesSites {
     } catch {
       // déjà fermée
     }
-    if (this.actif === id) this.actif = null;
+    if (this.actif === id) {
+      this.actif = this.aCote;
+      this.aCote = null;
+    }
+    if (this.aCote === id) this.aCote = null;
+    this.zones.delete(id);
   }
 
   fermerTout(): void {
     for (const id of [...this.vues.keys()]) this.fermer(id);
     this.actif = null;
+    this.aCote = null;
     this.diffuser();
   }
 
-  /** Zone libre à droite de la barre (envoyée par la fenêtre principale). */
-  reglerZone(zone: Rectangle | null): void {
-    this.zone = zone
-      ? {
-          x: Math.round(zone.x),
-          y: Math.round(zone.y),
-          width: Math.max(0, Math.round(zone.width)),
-          height: Math.max(0, Math.round(zone.height))
-        }
-      : null;
+  /** Place d'un site affiché (envoyée par la fenêtre principale) ; null : il n'est plus affiché. */
+  reglerZone(id: number, zone: Rectangle | null): void {
+    if (!zone) this.zones.delete(id);
+    else
+      this.zones.set(id, {
+        x: Math.round(zone.x),
+        y: Math.round(zone.y),
+        width: Math.max(0, Math.round(zone.width)),
+        height: Math.max(0, Math.round(zone.height))
+      });
     this.placer();
   }
 
@@ -473,35 +565,78 @@ export class MesSites {
    * se cache le temps qu'elle est ouverte, et sa dernière image la remplace.
    */
   private demandeCouvrir = 0;
-  async couvrir(oui: boolean): Promise<string | null> {
+  async couvrir(oui: boolean): Promise<Record<number, string>> {
     const demande = ++this.demandeCouvrir;
-    let image: string | null = null;
-    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
-    if (oui && !this.couvert && v && v.etat.etat !== 'erreur' && this.zone) {
-      try {
-        // JPEG : trois fois plus rapide que le PNG, et ce n'est qu'un fond.
-        const photo = await v.view.webContents.capturePage();
-        image = `data:image/jpeg;base64,${photo.toJPEG(85).toString('base64')}`;
-      } catch {
-        image = null;
+    const images: Record<number, string> = {};
+    if (oui && !this.couvert) {
+      for (const id of this.affiches()) {
+        const v = this.vues.get(id);
+        if (!v || v.etat.etat === 'erreur' || !this.zones.has(id)) continue;
+        const image = await photo(v);
+        if (image) images[id] = image;
       }
     }
     // Feuille refermée pendant la photo : la demande la plus récente gagne.
-    if (demande !== this.demandeCouvrir) return image;
+    if (demande !== this.demandeCouvrir) return images;
     this.couvert = oui;
     this.placer();
-    return image;
+    return images;
   }
 
   private placer(): void {
+    const affiches = this.affiches();
     for (const [id, v] of this.vues) {
+      const zone = this.zones.get(id);
       // site que le hub voit en panne : l'écran « ne répond pas » tant qu'il ne s'est pas chargé
       const attente = v.site.etat === 'panne' && v.etat.etat === 'chargement';
       const visible =
-        id === this.actif && !this.couvert && !!this.zone && v.etat.etat !== 'erreur' && !attente && this.zone.width > 0;
-      if (visible && this.zone) v.view.setBounds(this.zone);
+        affiches.includes(id) &&
+        !this.couvert &&
+        !!zone &&
+        zone.width > 0 &&
+        v.etat.etat !== 'erreur' &&
+        !attente &&
+        !v.transition;
+      if (visible && zone) v.view.setBounds(zone);
       v.view.setVisible(visible);
     }
+  }
+
+  // ── Changement de page : l'ancienne page reste affichée ─────────────────
+  //
+  // Une page du hub se refait entièrement à chaque clic : entre l'ancienne et
+  // la nouvelle, on voyait une image vide. L'ancienne page est photographiée au
+  // début de la navigation et montrée à la place de la vue jusqu'à ce que la
+  // nouvelle soit prête (« pret » du site, sinon fin du chargement).
+
+  private commencerTransition(v: Vue): void {
+    const id = v.site.id;
+    if (v.transition || this.couvert || !this.affiches().includes(id) || !this.zones.has(id)) return;
+    if (v.etat.etat === 'erreur' || v.echec) return;
+    const jeton = ++v.transitionJeton;
+    void photo(v).then((image) => {
+      // la page est déjà là, ou une autre navigation a pris la suite
+      if (!image || jeton !== v.transitionJeton || !v.navigue || this.couvert) return;
+      v.transition = true;
+      this.deps.envoyer('sites:transition', { siteId: id, image } satisfies TransitionSite);
+      this.placer();
+      v.transitionMinuteur = setTimeout(() => this.finirTransition(v), TRANSITION_MAX_MS);
+    });
+  }
+
+  private finirTransition(v: Vue, delai = 0): void {
+    v.transitionJeton++;
+    if (v.transitionMinuteur) clearTimeout(v.transitionMinuteur);
+    v.transitionMinuteur = null;
+    if (!v.transition) return;
+    const fin = (): void => {
+      v.transition = false;
+      this.placer();
+      // l'image s'en va juste après : la vue, déjà peinte, la recouvre
+      setTimeout(() => this.deps.envoyer('sites:transition', { siteId: v.site.id, image: null } satisfies TransitionSite), 120);
+    };
+    if (delai) v.transitionMinuteur = setTimeout(fin, delai);
+    else fin();
   }
 
   private creerVue(win: BrowserWindow, site: SiteLanceur): Vue {
@@ -513,6 +648,8 @@ export class MesSites {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
+        // cachée le temps d'un changement de page, la vue continue de se dessiner
+        backgroundThrottling: false,
         additionalArguments: [`--mo-domaine=${this.domaine}`]
       }
     });
@@ -525,7 +662,11 @@ export class MesSites {
       view,
       etat: { siteId: site.id, etat: 'chargement', titre: site.nom, adresse: site.adresse },
       pretMinuteur: null,
-      echec: false
+      echec: false,
+      navigue: false,
+      transition: false,
+      transitionJeton: 0,
+      transitionMinuteur: null
     };
     this.brancher(v);
     return v;
@@ -566,7 +707,13 @@ export class MesSites {
       if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
       v.pretMinuteur = null;
       v.echec = false;
+      v.navigue = true;
+      // une page déjà montrée : son image reste pendant le chargement de la suivante
+      if (v.etat.etat === 'pret' || v.etat.etat === 'brut') this.commencerTransition(v);
       if (v.etat.etat === 'pret') v.etat = { ...v.etat, etat: 'chargement' };
+    });
+    wc.on('focus', () => {
+      this.focus = id;
     });
     wc.on('dom-ready', () => {
       if (v.echec || !dansLeDomaine(wc.getURL(), this.domaine)) return;
@@ -587,6 +734,9 @@ export class MesSites {
       }, PRET_DELAI_MS);
     });
     wc.on('did-finish-load', () => {
+      v.navigue = false;
+      // un site en mode intégré envoie « pret » ; sinon la page chargée suffit
+      if (v.transition) this.finirTransition(v, v.etat.etat === 'pret' ? 0 : 250);
       if (v.echec) return; // la page d'erreur : l'écran « ne répond pas » reste
       if (v.etat.etat === 'chargement' && !memeSite(wc.getURL(), v.site.adresse)) majEtat({ etat: 'brut' });
       else if (v.etat.etat === 'erreur') majEtat({ etat: 'chargement' });
@@ -602,6 +752,8 @@ export class MesSites {
     wc.on('did-fail-load', (_e, code, description, url, cadrePrincipal) => {
       // -3 : chargement interrompu (nouvelle navigation) ; ce n'est pas une panne
       if (!cadrePrincipal || code === -3) return;
+      v.navigue = false;
+      this.finirTransition(v);
       v.echec = true;
       majEtat({ etat: 'erreur', erreur: `${description} (${code})`, adresse: url });
     });
@@ -670,7 +822,7 @@ export class MesSites {
 
   /** Envoie « chercher » ou « retour » au site ouvert. */
   versSite(m: MessageHote): void {
-    const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
+    const v = this.vueFocus();
     if (v && v.etat.etat === 'pret') this.envoyerAuSite(v, m);
   }
 
@@ -693,6 +845,7 @@ export class MesSites {
           if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
           v.pretMinuteur = null;
           v.etat = { ...v.etat, etat: 'pret' };
+          this.finirTransition(v, 80); // le temps que la page se dessine
           break;
         case 'menus':
           this.cache.pages[v.site.id] = { menus: m.menus, actif: m.actif, parametres: m.parametres };
@@ -770,5 +923,16 @@ export class MesSites {
     };
     if (maintenant) ecrire();
     else this.ecriture = setTimeout(ecrire, 1500);
+  }
+}
+
+/** Photo de la page d'une vue (JPEG : trois fois plus rapide que le PNG, ce n'est qu'un fond). */
+async function photo(v: { view: WebContentsView }): Promise<string | null> {
+  try {
+    const p = await v.view.webContents.capturePage();
+    if (p.isEmpty()) return null;
+    return `data:image/jpeg;base64,${p.toJPEG(85).toString('base64')}`;
+  } catch {
+    return null;
   }
 }

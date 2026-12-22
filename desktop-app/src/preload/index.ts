@@ -253,6 +253,7 @@ const api: PreloadApi = {
     deleteProfile: (id) => ipcRenderer.invoke('autoclick:deleteProfile', id),
     setSelected: (id) => ipcRenderer.invoke('autoclick:setSelected', id),
     setShortcut: (shortcut) => ipcRenderer.invoke('autoclick:setShortcut', shortcut),
+    cursorPos: () => ipcRenderer.invoke('autoclick:cursorPos'),
     start: (id) => ipcRenderer.invoke('autoclick:start', id),
     stop: () => ipcRenderer.invoke('autoclick:stop'),
     toggle: (id) => ipcRenderer.invoke('autoclick:toggle', id),
@@ -311,6 +312,26 @@ const api: PreloadApi = {
       ipcRenderer.invoke('quickbar:action', captureId, action),
     hover: (hovering: boolean) => ipcRenderer.send('quickbar:hover', hovering)
   },
+  pin: {
+    image: () => ipcRenderer.invoke('pin:image'),
+    move: (dx, dy) => ipcRenderer.send('pin:move', dx, dy),
+    zoom: (steps, fx, fy) => ipcRenderer.send('pin:zoom', steps, fx, fy),
+    opacity: (steps) => ipcRenderer.send('pin:opacity', steps),
+    menu: () => ipcRenderer.send('pin:menu'),
+    close: () => ipcRenderer.send('pin:close')
+  },
+  record: {
+    config: () => ipcRenderer.invoke('record:config'),
+    started: () => ipcRenderer.send('record:started'),
+    chunk: (data) => ipcRenderer.send('record:chunk', data),
+    done: (ext) => ipcRenderer.send('record:done', ext),
+    failed: (message) => ipcRenderer.send('record:failed', message),
+    state: () => ipcRenderer.invoke('record:state'),
+    onState: (cb) => subscribe('record:state', cb),
+    stop: () => ipcRenderer.send('record:stop'),
+    cancel: () => ipcRenderer.send('record:cancel'),
+    onStop: (cb) => subscribe<void>('record:stop', () => cb())
+  },
   remote: {
     getConfig: () => ipcRenderer.invoke('remote:getConfig'),
     setConfig: (url: string, token?: string) =>
@@ -323,7 +344,11 @@ const api: PreloadApi = {
     onEtat: (cb) => subscribe('sites:etat', cb),
     ouvrir: (id, chemin) => ipcRenderer.send('sites:ouvrir', id, chemin),
     quitter: () => ipcRenderer.send('sites:quitter'),
-    zone: (rect) => ipcRenderer.send('sites:zone', rect),
+    zone: (id, rect) => ipcRenderer.send('sites:zone', id, rect),
+    ouvrirACote: (id, chemin) => ipcRenderer.send('sites:ouvrir-a-cote', id, chemin),
+    fermerCote: (id) => ipcRenderer.send('sites:fermer-cote', id),
+    echanger: () => ipcRenderer.send('sites:echanger'),
+    onTransition: (cb) => subscribe('sites:transition', cb),
     couvrir: (oui) => ipcRenderer.invoke('sites:couvrir', oui),
     recharger: (id) => ipcRenderer.send('sites:recharger', id),
     precharger: (id, chemin) => ipcRenderer.send('sites:precharger', id, chemin),

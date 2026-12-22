@@ -6,6 +6,7 @@ import type { Capture, CaptureType, Folder, Tag } from '@multioutils/shared';
 import type { ColorFolder, ColorLibrary, SavedColor } from './colors';
 import type {
   AppSettings,
+  AutoclickPoint,
   AutoclickProfile,
   AutoclickState,
   AutoclickStore,
@@ -301,6 +302,8 @@ export interface PreloadApi {
     deleteProfile(id: string): Promise<AutoclickStore>;
     setSelected(id: string): Promise<AutoclickStore>;
     setShortcut(shortcut: string): Promise<AutoclickStore>;
+    /** Position actuelle du curseur (pixels réels), pour enregistrer un endroit. */
+    cursorPos(): Promise<AutoclickPoint | null>;
     start(id: string): Promise<void>;
     stop(): Promise<void>;
     toggle(id: string): Promise<void>;
@@ -372,6 +375,30 @@ export interface PreloadApi {
     action(captureId: string, action: QuickbarAction): Promise<void>;
     hover(hovering: boolean): void;
   };
+  /** Fenêtre d'une capture épinglée (pin.ts). */
+  pin: {
+    image(): Promise<import('./types').PinImage | null>;
+    move(dx: number, dy: number): void;
+    /** steps > 0 agrandit ; (fx, fy) : point fixe dans la fenêtre, de 0 à 1. */
+    zoom(steps: number, fx: number, fy: number): void;
+    opacity(steps: number): void;
+    menu(): void;
+    close(): void;
+  };
+  /** Enregistrement d'une zone (record.ts) : fenêtre cachée et petite barre. */
+  record: {
+    config(): Promise<import('./types').RecordConfig | null>;
+    started(): void;
+    chunk(data: Uint8Array): void;
+    done(ext: string): void;
+    failed(message: string): void;
+    state(): Promise<import('./types').RecordState | null>;
+    onState(cb: (state: import('./types').RecordState | null) => void): Unsubscribe;
+    stop(): void;
+    cancel(): void;
+    /** Fenêtre cachée : la barre a demandé l'arrêt. */
+    onStop(cb: () => void): Unsubscribe;
+  };
   remote: {
     getConfig(): Promise<import('./types').RemoteConfig>;
     /** token : undefined = inchangé · '' = effacé · sinon remplacé. */
@@ -389,10 +416,18 @@ export interface PreloadApi {
     ouvrir(id: number, chemin?: string): void;
     /** Revient aux outils (les sites restent chargés). */
     quitter(): void;
-    /** Zone libre à droite de la barre, en px CSS (null : rien à montrer). */
-    zone(rect: { x: number; y: number; width: number; height: number } | null): void;
-    /** Une feuille passe au-dessus : la vue se cache ; rend sa dernière image. */
-    couvrir(oui: boolean): Promise<string | null>;
+    /** Place d'un site affiché, en px CSS (null : il n'est plus affiché). */
+    zone(id: number, rect: { x: number; y: number; width: number; height: number } | null): void;
+    /** Une feuille passe au-dessus : les vues se cachent ; rend leur dernière image (par site). */
+    couvrir(oui: boolean): Promise<Record<number, string>>;
+    /** Ouvre un site à côté du site affiché (deux sites côte à côte). */
+    ouvrirACote(id: number, chemin?: string): void;
+    /** Ferme un des deux côtés ; l'autre reprend toute la place. */
+    fermerCote(id: number): void;
+    /** Échange les deux côtés. */
+    echanger(): void;
+    /** Changement de page : image de la page précédente (null : la nouvelle est là). */
+    onTransition(cb: (t: import('./passerelle').TransitionSite) => void): Unsubscribe;
     recharger(id?: number): void;
     /** Survol d'une page du site ouvert : elle est préchargée pour s'ouvrir plus vite. */
     precharger(id: number, chemin: string): void;

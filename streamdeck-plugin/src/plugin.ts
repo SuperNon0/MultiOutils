@@ -11,6 +11,7 @@ import { registerHaActions } from './ha/actions';
 import { registerAudioActions } from './audio/actions';
 import { DesktopToggleHide, DesktopPeek } from './desktop-visibility';
 import { AutoclickTime, AutoclickCount } from './autoclick-progress';
+import { registerExtraActions } from './extras/actions';
 
 /**
  * Plugin Stream Deck MultiOutils (docs/00 §8) : chaque touche appelle le
@@ -79,6 +80,31 @@ class CaptureWindow extends IconKey {
 @action({ UUID: 'com.supernon0.multioutils.capture-delayed' })
 class CaptureDelayed extends IconKey {
   protected readonly command = 'capture.delayed';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.capture-last-region' })
+class CaptureLastRegion extends IconKey {
+  protected readonly command = 'capture.lastRegion';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.capture-scrolling' })
+class CaptureScrolling extends IconKey {
+  protected readonly command = 'capture.scrolling';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.record-gif' })
+class RecordGif extends IconKey {
+  protected readonly command = 'capture.recordGif';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.record-video' })
+class RecordVideo extends IconKey {
+  protected readonly command = 'capture.recordVideo';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.capture-pin' })
+class CapturePin extends IconKey {
+  protected readonly command = 'capture.pin';
 }
 
 @action({ UUID: 'com.supernon0.multioutils.open-library' })
@@ -392,6 +418,11 @@ streamDeck.actions.registerAction(new CaptureFullscreen());
 streamDeck.actions.registerAction(new CaptureRegion());
 streamDeck.actions.registerAction(new CaptureWindow());
 streamDeck.actions.registerAction(new CaptureDelayed());
+streamDeck.actions.registerAction(new CaptureLastRegion());
+streamDeck.actions.registerAction(new CaptureScrolling());
+streamDeck.actions.registerAction(new RecordGif());
+streamDeck.actions.registerAction(new RecordVideo());
+streamDeck.actions.registerAction(new CapturePin());
 streamDeck.actions.registerAction(new OpenLibrary());
 streamDeck.actions.registerAction(new CopyLast());
 streamDeck.actions.registerAction(new ClipsOpen());
@@ -412,6 +443,8 @@ streamDeck.actions.registerAction(new DesktopShow());
 // Home Assistant (une touche par modèle) + touches PC.
 registerHaActions({ theme: () => theme });
 registerAudioActions();
+// Minuteur, état d'un site de la Passerelle, dernière couleur prise.
+registerExtraActions();
 
 void streamDeck.connect();
 

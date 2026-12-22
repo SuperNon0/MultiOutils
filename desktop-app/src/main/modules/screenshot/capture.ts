@@ -1,18 +1,20 @@
 import { clipboard, dialog, nativeImage, screen } from 'electron';
-import type { NativeImage } from 'electron';
+import type { Display, NativeImage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCaptureName, type Capture, type CaptureType } from '@multioutils/shared';
-import type { CaptureTakeOptions } from '../../../common/types';
+import type { CaptureTakeOptions, RecordFormat, RegionPurpose, RegionRect } from '../../../common/types';
 import type { MainHostContext } from '../../module-registry';
 import { CaptureRepo, thumbPathFor } from '../../storage/captures';
 import { getMainWindow } from '../../windows';
-import { captureDisplay, captureDisplays, delay, hideAppWindows } from './utils';
+import { captureDisplay, captureDisplays, clamp, delay, hideAppWindows } from './utils';
 
 export interface CaptureFlows {
-  startRegion(): Promise<void>;
+  startRegion(purpose?: RegionPurpose): Promise<void>;
   startWindowPicker(): Promise<void>;
+  /** Lance l'enregistrement d'une zone, ou l'arrête s'il tourne déjà. */
+  toggleRecord(format?: RecordFormat): Promise<void>;
 }
 
 /**
@@ -53,6 +55,18 @@ export class CaptureEngine {
         case 'delayed':
           this.takeDelayed();
           break;
+        case 'lastRegion':
+          await this.takeLastRegion();
+          break;
+        case 'scrolling':
+          await this.flows?.startRegion('scroll');
+          break;
+        case 'record':
+          await this.flows?.toggleRecord(opts.format);
+          break;
+        case 'pin':
+          await this.flows?.startRegion('pin');
+          break;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -91,6 +105,51 @@ export class CaptureEngine {
       restore();
       throw err;
     }
+  }
+
+  /** Retient la zone qui vient d'être capturée (« Refaire la dernière zone »). */
+  rememberRegion(display: Display, rect: RegionRect): void {
+    const first = this.ctx.settings.get().lastRegion === null;
+    this.ctx.settings.set({
+      lastRegion: {
+        displayId: display.id,
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      }
+    });
+    if (first) this.ctx.events.emit('tray-refresh'); // « Refaire la dernière zone » devient actif
+  }
+
+  /** Refait la dernière zone capturée, au même endroit, sans la retracer. */
+  async takeLastRegion(): Promise<void> {
+    const { t } = this.ctx.i18n;
+    const settings = this.ctx.settings.get();
+    const last = settings.lastRegion;
+    if (!last) {
+      this.ctx.notify(t('lastRegion.none'));
+      return;
+    }
+    const display = screen.getAllDisplays().find((d) => d.id === last.displayId);
+    if (!display) {
+      this.ctx.notify(t('lastRegion.noScreen'));
+      return;
+    }
+    const restore = await hideAppWindows(settings.hideAppDuringCapture);
+    let image: NativeImage;
+    try {
+      image = await captureDisplay(display);
+    } finally {
+      restore();
+    }
+    const { width: imgW, height: imgH } = image.getSize();
+    const scale = imgW / display.bounds.width;
+    const x = clamp(Math.round(last.x * scale), 0, imgW - 1);
+    const y = clamp(Math.round(last.y * scale), 0, imgH - 1);
+    const w = clamp(Math.round(last.width * scale), 1, imgW - x);
+    const h = clamp(Math.round(last.height * scale), 1, imgH - y);
+    this.saveImage(image.crop({ x, y, width: w, height: h }));
   }
 
   /** Capture différée : compte à rebours affiché dans le tray (docs/00 §1.1). */
@@ -247,11 +306,11 @@ export class CaptureEngine {
    * galerie. PAS de barre d'actions rapides, d'éditeur ni d'écrasement du
    * presse-papier (elle reste par ailleurs dans le presse-papiers, comme un clip).
    */
-  importImage(image: NativeImage, opts: { createdAt?: string } = {}): Capture {
+  importImage(image: NativeImage, opts: { createdAt?: string; quiet?: boolean } = {}): Capture {
     const when = opts.createdAt ? new Date(opts.createdAt) : new Date();
     const capture = this.persist(image, { when });
     this.ctx.broadcast('capture:done', capture);
-    this.ctx.notify(this.ctx.i18n.t('notif.phonePhoto'));
+    if (!opts.quiet) this.ctx.notify(this.ctx.i18n.t('notif.phonePhoto'));
     return capture;
   }
 

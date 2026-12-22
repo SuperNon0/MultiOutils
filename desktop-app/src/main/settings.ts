@@ -57,6 +57,8 @@ export function buildDefaults(defaultStorageDir: string): AppSettings {
     hideAppDuringCapture: true,
     captureAllScreens: false,
     delayedSeconds: 5,
+    recordFormat: 'gif',
+    lastRegion: null,
     counter: 1,
     trashRetentionDays: 30,
     firstRunDone: false,

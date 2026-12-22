@@ -109,7 +109,16 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
     if (typeof id === 'number') sites.ouvrir(id, typeof chemin === 'string' ? chemin : undefined);
   });
   ipcMain.on('sites:quitter', () => sites.quitter());
-  ipcMain.on('sites:zone', (_e, zone: Rectangle | null) => sites.reglerZone(zone));
+  ipcMain.on('sites:zone', (_e, id: unknown, zone: Rectangle | null) => {
+    if (typeof id === 'number') sites.reglerZone(id, zone && typeof zone === 'object' ? zone : null);
+  });
+  ipcMain.on('sites:ouvrir-a-cote', (_e, id: unknown, chemin: unknown) => {
+    if (typeof id === 'number') sites.ouvrirACote(id, typeof chemin === 'string' ? chemin : undefined);
+  });
+  ipcMain.on('sites:fermer-cote', (_e, id: unknown) => {
+    if (typeof id === 'number') sites.fermerCote(id);
+  });
+  ipcMain.on('sites:echanger', () => sites.echanger());
   ipcMain.handle('sites:couvrir', (_e, oui: boolean) => sites.couvrir(Boolean(oui)));
   ipcMain.on('sites:precharger', (_e, id: unknown, chemin: unknown) => {
     if (typeof id === 'number' && typeof chemin === 'string') sites.precharger(id, chemin);
@@ -147,6 +156,35 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
       chemin: String(err?.chemin ?? '') || fenetre
     });
   });
+
+  // ── Touche Stream Deck « État d'un site » ─────────────────────────────
+  ctx.registerLocalRoute('GET', /^\/passerelle\/sites$/, async (url) => {
+    if (url.searchParams.get('relire') === '1') await sites.rafraichir();
+    const e = sites.etat();
+    return {
+      horsLigne: e.horsLigne,
+      connexion: e.connexion,
+      sites: e.tous.map((s) => ({
+        id: s.id,
+        nom: s.nom,
+        etat: s.etat,
+        version: s.version,
+        nouvelleVersion: s.nouvelle_version,
+        logo: sites.logos()[s.id] ?? ''
+      }))
+    };
+  });
+  ctx.registerLocalRoute(
+    'POST',
+    /^\/passerelle\/ouvrir$/,
+    (url) => {
+      const id = Number(url.searchParams.get('id'));
+      if (!Number.isInteger(id) || id < 0 || (id !== 0 && !sites.etat().tous.some((s) => s.id === id))) return { ok: false };
+      ctx.showMainWindow({ view: 'site', siteId: id });
+      return { ok: true };
+    },
+    { nativeOnly: true }
+  );
 
   // L'agent relève les erreurs dans ce dossier : il doit exister dès qu'il est installé.
   if (fs.existsSync(fichier('agent.json'))) fs.mkdirSync(dossierPasserelle(), { recursive: true });

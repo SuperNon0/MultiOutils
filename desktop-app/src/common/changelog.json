@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Captures, Stream Deck, autoclic, icônes et sites côte à côte",
+    "nouveautes": [
+      "Capture, « Refaire la dernière zone » : une nouvelle capture au même endroit que la dernière zone tracée, en un appui, sans la retracer.",
+      "Capture, « Page qui défile » : trace la zone, MultiOutils fait défiler la page tout seul et colle les morceaux en une seule grande image. Un en-tête qui reste en haut n’est gardé qu’une fois. Échap arrête plus tôt.",
+      "Capture, enregistrement en GIF ou en vidéo : trace la zone, une petite barre montre le temps et le bouton « Arrêter ». Le GIF dure 1 minute au plus, la vidéo 10 minutes. Les fichiers vont dans le dossier « Enregistrements », à côté de tes captures. Le format par défaut se choisit dans Paramètres → Capture.",
+      "Capture, « Épingler à l’écran » : une zone ou une capture de la galerie reste affichée au-dessus de toutes les fenêtres. Glisse-la pour la déplacer, molette pour la taille, Ctrl + molette pour la transparence, double-clic pour la fermer. Clic droit : copier, garder dans la galerie, taille réelle.",
+      "Capture : tout se trouve dans le bouton « ⋯ » à côté des boutons de capture, dans le menu de l’icône près de l’horloge, et « Épingler » dans la barre qui suit une capture.",
+      "Chaque nouvelle capture peut avoir son raccourci (Paramètres → Raccourcis). Il n’y en a pas au départ, pour ne pas prendre une combinaison à un autre logiciel.",
+      "Stream Deck : cinq touches pour les nouvelles captures (Refaire la dernière zone, Page qui défile, Enregistrer en GIF, Enregistrer en vidéo, Épingler une zone).",
+      "Stream Deck : touche « Minuteur ». Tu règles la durée et un nom dans le panneau de la touche. Un appui lance, met en pause ou reprend, et le temps qui reste s’affiche sur la touche avec un anneau. Quand c’est fini, la touche clignote et MultiOutils te prévient. Un appui long remet à zéro. Le minuteur continue si tu changes de page.",
+      "Stream Deck : touche « État d’un site ». Tu choisis un site de la Passerelle : la touche montre son logo et s’il est en ligne, en panne ou en maintenance, avec « MAJ » quand une nouvelle version l’attend. Un appui ouvre le site dans MultiOutils, un appui long relit l’état tout de suite.",
+      "Stream Deck : touche « Dernière couleur ». Elle prend la couleur de ta dernière prise à la pipette, avec son code. Un appui recopie le code, un appui long ouvre la pipette pour en prendre une autre.",
+      "Autoclic : un profil peut cliquer à plusieurs endroits de l’écran, l’un après l’autre, puis recommencer au premier. Choisis « Plusieurs endroits » dans « Où cliquer », puis « Ajouter un endroit » : place la souris, l’endroit est enregistré au bout de 3 secondes.",
+      "Autoclic : les endroits peuvent être remis dans un autre ordre, retirés ou corrigés à la main. Pendant les clics, le prochain endroit est surligné.",
+      "Autoclic : avec plusieurs endroits, « Nombre précis » compte des tours : 5 tours de 3 endroits font 15 clics.",
+      "Autoclic : nouvelle option « S’arrêter dès que je bouge la souris » : l’autoclic s’arrête tout seul dès que tu reprends la souris, et un message le dit. Elle est cochée pour les nouveaux profils ; pour les anciens, coche-la dans « Sécurité ».",
+      "Mes sites : deux sites côte à côte dans la même fenêtre. Ctrl + clic sur un site l’ouvre à côté de celui affiché (ou clic droit sur le site → « Ouvrir à côté »).",
+      "Côte à côte : la poignée du milieu règle la place de chaque site (double-clic pour revenir à moitié-moitié). La petite barre de chaque côté permet d’échanger les deux sites ou d’en fermer un.",
+      "Mes sites : en changeant de page, l’ancienne page reste affichée jusqu’à ce que la nouvelle soit prête. Fini l’écran vide entre deux pages.",
+      "Atelier d’icônes : le nouveau bouton « Série » crée d’un coup plusieurs icônes du même style, par exemple toute une page de ton Stream Deck.",
+      "Série d’icônes : choisis les symboles un par un ou prends une série prête (Médias, Ordinateur, Lumières…). Toutes les icônes ont le même style, les mêmes couleurs et le même trait.",
+      "Série d’icônes : couleurs au choix, celles du style, un thème, ou une couleur différente par icône.",
+      "Série d’icônes : l’aperçu montre la série comme sur le Stream Deck. Tu peux renommer chaque icône et changer l’ordre avant de la créer.",
+      "Série d’icônes : la série est rangée dans un dossier et reste sélectionnée : tu peux l’exporter tout de suite.",
+      "Le plugin Stream Deck 0.14.0.0 est disponible dans Paramètres → Mises à jour. Installe-le pour avoir les huit nouvelles touches."
+    ],
+    "corrections": [
+      "Stream Deck : une demande Home Assistant en trop est évitée quand une page de touches s’affiche."
+    ]
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",

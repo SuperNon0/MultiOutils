@@ -18,12 +18,24 @@ import { TagRepo } from '../../storage/tags';
 import { getMainWindow } from '../../windows';
 import { CaptureEngine } from './capture';
 import { QuickBarController } from './quickbar';
-import { RegionFlow } from './region';
+import { PinManager } from './pin';
+import { RecordController } from './record';
+import { RegionFlow, type RegionSelection } from './region';
 import { RemoteClient } from './remote';
+import { ScrollCapture } from './scrolling';
 import { physicalSize } from './utils';
 import { WindowPickerFlow } from './window-picker';
 
-const SHORTCUT_IDS: ShortcutId[] = ['fullscreen', 'region', 'window', 'delayed'];
+const SHORTCUT_IDS: ShortcutId[] = [
+  'fullscreen',
+  'region',
+  'window',
+  'delayed',
+  'lastRegion',
+  'scrolling',
+  'record',
+  'pin'
+];
 
 /**
  * Module « Capture d'écran » côté process main. Tout ce qui touche à la
@@ -39,6 +51,9 @@ export function createScreenshotMainModule(): MainToolModule {
   let folders: FolderRepo;
   let tags: TagRepo;
   let remote: RemoteClient;
+  let pins: PinManager;
+  let scroller: ScrollCapture;
+  let recorder: RecordController;
 
   return {
     id: 'screenshot',
@@ -57,25 +72,86 @@ export function createScreenshotMainModule(): MainToolModule {
         // la purge ne doit jamais empêcher le démarrage
       }
       engine = new CaptureEngine(ctx, repo);
-      region = new RegionFlow((image) => {
+      const report = (err: unknown): void => {
+        const msg = err instanceof Error ? err.message : String(err);
+        ctx.notify(ctx.i18n.t('notif.captureError', { msg }), undefined, { error: true });
+      };
+      pins = new PinManager(ctx, {
+        save: (image) => {
+          try {
+            const capture = engine.importImage(image, { quiet: true });
+            ctx.notify(ctx.i18n.t('pin.saved'));
+            return capture.id;
+          } catch (err) {
+            report(err);
+            return null;
+          }
+        },
+        edit: (captureId) =>
+          ctx.showMainWindow({ view: 'tool', toolId: 'screenshot', captureId, action: 'edit' })
+      });
+      scroller = new ScrollCapture(ctx, (image) => {
         try {
           engine.saveImage(image);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          ctx.notify(ctx.i18n.t('notif.captureError', { msg }), undefined, { error: true });
+          report(err);
         }
       });
+      recorder = new RecordController(ctx);
+      region = new RegionFlow((sel: RegionSelection) => {
+        try {
+          switch (sel.purpose) {
+            case 'capture':
+              engine.rememberRegion(sel.display, sel.rect);
+              engine.saveImage(sel.image);
+              break;
+            case 'pin':
+              pins.open(sel.image, {
+                at: {
+                  x: Math.round(sel.display.bounds.x + sel.rect.x),
+                  y: Math.round(sel.display.bounds.y + sel.rect.y),
+                  width: Math.round(sel.rect.width),
+                  height: Math.round(sel.rect.height)
+                },
+                scale: sel.image.getSize().width / sel.rect.width
+              });
+              break;
+            case 'scroll':
+              void scroller.run(sel).catch(report);
+              break;
+            case 'record':
+              void recorder.start(sel, recordFormat).catch(report);
+              break;
+          }
+        } catch (err) {
+          sel.restore();
+          report(err);
+        }
+      });
+      // Format demandé pour l'enregistrement en cours de tracé.
+      let recordFormat = ctx.settings.get().recordFormat;
       picker = new WindowPickerFlow((image, appName) => {
         try {
           engine.saveImage(image, { appName });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          ctx.notify(ctx.i18n.t('notif.captureError', { msg }), undefined, { error: true });
+          report(err);
         }
       });
       engine.setFlows({
-        startRegion: () => region.start(ctx.settings.get().hideAppDuringCapture),
-        startWindowPicker: () => picker.start(ctx.settings.get().hideAppDuringCapture)
+        startRegion: (purpose = 'capture') => {
+          if (scroller.active || recorder.active) return Promise.resolve();
+          return region.start(ctx.settings.get().hideAppDuringCapture, purpose);
+        },
+        startWindowPicker: () => picker.start(ctx.settings.get().hideAppDuringCapture),
+        toggleRecord: async (format) => {
+          if (recorder.active) {
+            recorder.stop();
+            return;
+          }
+          if (scroller.active) return;
+          recordFormat = format ?? ctx.settings.get().recordFormat;
+          await region.start(true, 'record');
+        }
       });
       engine.onCaptureSaved = (capture) => quickbar.show(capture);
 
@@ -100,7 +176,11 @@ export function createScreenshotMainModule(): MainToolModule {
         fullscreen: () => void engine.take('fullscreen'),
         region: () => void engine.take('region'),
         window: () => void engine.take('window'),
-        delayed: () => void engine.take('delayed')
+        delayed: () => void engine.take('delayed'),
+        lastRegion: () => void engine.take('lastRegion'),
+        scrolling: () => void engine.take('scrolling'),
+        record: () => void engine.take('record'),
+        pin: () => void engine.take('pin')
       };
       for (const id of SHORTCUT_IDS) {
         ctx.shortcuts.register({
@@ -115,6 +195,29 @@ export function createScreenshotMainModule(): MainToolModule {
       ctx.registerLocalCommand('capture.region', () => engine.take('region'));
       ctx.registerLocalCommand('capture.window', () => engine.take('window'));
       ctx.registerLocalCommand('capture.delayed', () => engine.take('delayed'));
+      ctx.registerLocalCommand('capture.lastRegion', () => engine.take('lastRegion'));
+      ctx.registerLocalCommand('capture.scrolling', () => engine.take('scrolling'));
+      ctx.registerLocalCommand('capture.record', () => engine.take('record'));
+      ctx.registerLocalCommand('capture.recordGif', () => engine.take('record', { format: 'gif' }));
+      ctx.registerLocalCommand('capture.recordVideo', () => engine.take('record', { format: 'video' }));
+      ctx.registerLocalCommand('capture.pin', () => engine.take('pin'));
+      ctx.registerLocalCommand('capture.pinLast', () => pinLast());
+      ctx.registerLocalCommand('capture.unpinAll', () => pins.closeAll());
+
+      /** Épingle la dernière capture de la galerie. */
+      const pinLast = (): void => {
+        const capture = repo.latest();
+        if (!capture) {
+          ctx.notify(ctx.i18n.t('notif.noCapture'));
+          return;
+        }
+        pinCapture(capture.id);
+      };
+      const pinCapture = (id: string): void => {
+        const capture = repo.get(id);
+        if (!capture || !fs.existsSync(capture.path)) return;
+        pins.open(nativeImage.createFromPath(capture.path), { captureId: capture.id });
+      };
       ctx.registerLocalCommand('library.open', () =>
         ctx.showMainWindow({ view: 'tool', toolId: 'screenshot' })
       );
@@ -181,6 +284,10 @@ export function createScreenshotMainModule(): MainToolModule {
               quickbar.closeNow();
               await remote.sendMany([captureId]);
               break;
+            case 'pin':
+              quickbar.closeNow();
+              pinCapture(captureId);
+              break;
             case 'translate':
               // la feuille « Traduire (IA) » s'ouvre dans la fenêtre principale
               quickbar.closeNow();
@@ -225,6 +332,9 @@ export function createScreenshotMainModule(): MainToolModule {
             break;
           case 'saveAs':
             await engine.saveCopyAs(update.id);
+            break;
+          case 'pin':
+            pinCapture(update.id);
             break;
           case 'reveal': {
             const capture = repo.get(update.id);
@@ -475,6 +585,48 @@ export function createScreenshotMainModule(): MainToolModule {
           accelerator: settings.shortcuts.delayed,
           registerAccelerator: false,
           click: () => void engine.take('delayed')
+        },
+        {
+          label: t('tray.capture.more'),
+          submenu: [
+            {
+              label: t('tray.capture.lastRegion'),
+              accelerator: settings.shortcuts.lastRegion || undefined,
+              registerAccelerator: false,
+              enabled: settings.lastRegion !== null,
+              click: () => void engine.take('lastRegion')
+            },
+            {
+              label: t('tray.capture.scrolling'),
+              accelerator: settings.shortcuts.scrolling || undefined,
+              registerAccelerator: false,
+              click: () => void engine.take('scrolling')
+            },
+            recorder.active
+              ? { label: t('tray.capture.recordStop'), click: () => recorder.stop() }
+              : {
+                  label: t('tray.capture.recordGif'),
+                  click: () => void engine.take('record', { format: 'gif' })
+                },
+            ...(recorder.active
+              ? []
+              : [
+                  {
+                    label: t('tray.capture.recordVideo'),
+                    click: () => void engine.take('record', { format: 'video' })
+                  }
+                ]),
+            { type: 'separator' },
+            {
+              label: t('tray.capture.pin'),
+              accelerator: settings.shortcuts.pin || undefined,
+              registerAccelerator: false,
+              click: () => void engine.take('pin')
+            },
+            ...(pins.count > 0
+              ? [{ label: t('tray.capture.unpinAll'), click: () => pins.closeAll() }]
+              : [])
+          ]
         }
       ];
 

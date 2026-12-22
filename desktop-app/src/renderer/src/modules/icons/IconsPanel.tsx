@@ -7,6 +7,7 @@ import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { designUrl, refsOf, requestArts, useArtVersion } from './art';
 import { IconEditor, ThemeGroups, copyDesign, exportMenu } from './IconEditor';
+import { SeriesSheet } from './SeriesSheet';
 import './icons.css';
 
 type View = 'all' | 'fav' | string;
@@ -24,6 +25,7 @@ export function IconsPanel(): ReactNode {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deck, setDeck] = useState(false);
   const [batchTheme, setBatchTheme] = useState(false);
+  const [series, setSeries] = useState(false);
   const saveTimer = useRef<number | null>(null);
   const pending = useRef<IconDesign | null>(null);
 
@@ -227,6 +229,9 @@ export function IconsPanel(): ReactNode {
           <button type="button" className={`btn sm${deck ? ' pri' : ''}`} onClick={() => setDeck(!deck)} title={t('icons.deckPreview')}>
             <Icon name="grid" size={15} /> {t('icons.deck')}
           </button>
+          <button type="button" className="btn sm" onClick={() => { flush(); setSeries(true); }} title={t('icons.series.hint')}>
+            <Icon name="layers" size={15} /> {t('icons.series.button')}
+          </button>
           <button type="button" className="btn sm pri" onClick={() => void create()}>
             <Icon name="plus" size={15} /> {t('icons.newIcon')}
           </button>
@@ -341,6 +346,24 @@ export function IconsPanel(): ReactNode {
           </aside>
         )}
       </div>
+
+      {series && (
+        <SeriesSheet
+          state={state}
+          open={draft}
+          folder={folderOf(null)}
+          onClose={() => setSeries(false)}
+          onDone={(folder, created) => {
+            setSeries(false);
+            setOpenId(null);
+            setQ('');
+            setView(folder ?? 'none');
+            // la série reste sélectionnée : on peut l'exporter tout de suite
+            setSelected(new Set(created.map((d) => d.id)));
+            ui.toast(t('icons.series.created', { n: created.length }));
+          }}
+        />
+      )}
 
       {batchTheme && (
         <Feuille titre={t('icons.applyThemeTo', { n: String(sel.length) })} onClose={() => setBatchTheme(false)}>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minuteur</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <div class="row">
+    <label><span class="lbl-mono">Minutes</span><input class="input" id="minutes" type="number" min="0" max="1440" step="1" inputmode="numeric"></label>
+    <label><span class="lbl-mono">Secondes</span><input class="input" id="secondes" type="number" min="0" max="59" step="1" inputmode="numeric"></label>
+  </div>
+  <label><span class="lbl-mono">Nom (sur la touche)</span><input class="input" id="nom" type="text" maxlength="40" placeholder="Par exemple : Pâtes"></label>
+  <label class="check"><input type="checkbox" id="prevenir"> <span>Prévenir aussi dans MultiOutils quand c'est fini</span></label>
+  <p class="muted">Appui : lancer, mettre en pause ou reprendre. Quand c'est fini, la touche clignote : un appui l'arrête. Appui long : remettre à zéro. Le minuteur continue si tu changes de page.</p>
+</main>
+<script src="extras-pi.js"></script>
+<script>
+const el = (id) => document.getElementById(id);
+const panel = moPanel((s) => {
+  el('minutes').value = s.minutes ?? (s.secondes ? 0 : 5);
+  el('secondes').value = s.secondes ?? 0;
+  el('nom').value = s.nom ?? '';
+  el('prevenir').checked = s.prevenir !== false;
+});
+const whole = (v, max) => Math.min(max, Math.max(0, Math.floor(Number(v) || 0)));
+el('minutes').onchange = () => { el('minutes').value = whole(el('minutes').value, 1440); panel.save({ minutes: Number(el('minutes').value), secondes: whole(el('secondes').value, 59) }); };
+el('secondes').onchange = () => { el('secondes').value = whole(el('secondes').value, 59); panel.save({ minutes: whole(el('minutes').value, 1440), secondes: Number(el('secondes').value) }); };
+el('nom').oninput = () => panel.save({ nom: el('nom').value.slice(0, 40) });
+el('prevenir').onchange = () => panel.save({ prevenir: el('prevenir').checked });
+</script>
