@@ -139,6 +139,9 @@ interface Entry {
   kind: 'profile' | 'toggle';
   profileId?: string;
   customIcon?: boolean;
+  /** Dernier dessin envoyé : rien n'est renvoyé au Deck tant qu'il ne change pas. */
+  lastTitle?: string;
+  lastImage?: string;
 }
 
 const entries = new Map<string, Entry>();
@@ -215,6 +218,22 @@ async function appPost(path: string): Promise<boolean> {
   }
 }
 
+async function sendTitle(e: Entry, title: string): Promise<void> {
+  if (title === e.lastTitle) return;
+  e.lastTitle = title;
+  await e.action.setTitle(title);
+}
+
+async function sendImage(e: Entry, image: string): Promise<void> {
+  if (e.customIcon) {
+    e.lastImage = undefined; // l'image est celle de Stream Deck
+    return;
+  }
+  if (image === e.lastImage) return;
+  e.lastImage = image;
+  await e.action.setImage(image);
+}
+
 /** Efface seulement les anciens dessins du plugin, pour chacun des deux états. */
 async function resetCustomImages(key: SdKey): Promise<void> {
   await key.setImage(undefined, { state: 0 });
@@ -225,29 +244,40 @@ async function resetCustomImages(key: SdKey): Promise<void> {
 async function renderEntry(e: Entry): Promise<void> {
   await e.action.setState(isLive(e) ? 1 : 0);
   if (e.kind === 'toggle') {
-    await e.action.setTitle(selectedId ? (names.get(selectedId) ?? '') : '');
-    if (!e.customIcon) await e.action.setImage(toggleImage(runningId != null, glow, theme.accent));
+    await sendTitle(e, selectedId ? (names.get(selectedId) ?? '') : '');
+    await sendImage(e, toggleImage(runningId != null, glow, theme.accent));
     return;
   }
-  await e.action.setTitle(e.profileId ? (names.get(e.profileId) ?? '?') : '—');
+  await sendTitle(e, e.profileId ? (names.get(e.profileId) ?? '?') : '—');
   const state =
     e.profileId != null && runningId === e.profileId
       ? 'running'
       : e.profileId != null && selectedId === e.profileId
         ? 'selected'
         : 'classic';
-  if (!e.customIcon) await e.action.setImage(mouseImage(state, glow, theme.accent));
+  await sendImage(e, mouseImage(state, glow, theme.accent));
 }
 
 /** Interroge l'app : profils (liste live), profil sélectionné et profil en
  *  cours, puis rafraîchit toutes les touches. */
+let polls = 0;
+let missed = 0;
 async function poll(): Promise<void> {
+  const turn = ++polls;
   const data = await appGet<{
     profiles: Array<{ id: string; name: string }>;
     runningProfileId: string | null;
     selectedId: string | null;
   }>('/autoclick/profiles');
-  if (!data) return;
+  if (turn !== polls) return; // une lecture plus récente est partie
+  if (!data) {
+    // App fermée : au 2e échec, la touche n'est plus « en cours ».
+    if (++missed < 2 || runningId === null) return;
+    runningId = null;
+    for (const e of entries.values()) await renderEntry(e);
+    return;
+  }
+  missed = 0;
   names = new Map(data.profiles.map((p) => [p.id, p.name]));
   selectedId = data.selectedId;
   runningId = data.runningProfileId;

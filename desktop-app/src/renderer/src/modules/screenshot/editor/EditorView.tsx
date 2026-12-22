@@ -12,6 +12,7 @@ import { Icon } from '../../../host/Icon';
 import { useI18n } from '../../../i18n';
 import { CanvasStage, type StageHandle } from './CanvasStage';
 import { ExportDialog, type ExportFormat } from './ExportDialog';
+import { draftOf, dropDraft, keepDraft } from './drafts';
 import { useHistory } from './history';
 import {
   DEFAULT_STYLE,
@@ -56,7 +57,7 @@ export function EditorView({
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const history = useHistory(parseDoc(capture.annotations));
+  const history = useHistory(draftOf(capture.id) ?? parseDoc(capture.annotations));
   const { doc } = history;
   const [tool, setToolState] = useState<ToolId>('select');
   const [style, setStyle] = useState<StyleState>(loadStyle);
@@ -225,6 +226,13 @@ export function EditorView({
 
   const dirty = JSON.stringify(doc) !== savedJson.current;
 
+  // Passer à un autre outil démonte l'éditeur : les annotations pas encore
+  // enregistrées sont gardées de côté et reviennent à la réouverture.
+  useEffect(() => {
+    if (dirty) keepDraft(capture, doc);
+    else dropDraft(capture.id);
+  }, [capture, dirty, doc]);
+
   const flatten = (format: ExportFormat = 'png', quality = 90): string | null =>
     stageHandle.current?.flatten(MIME[format], quality / 100) ?? null;
 
@@ -241,6 +249,7 @@ export function EditorView({
       return;
     }
     savedJson.current = JSON.stringify(doc);
+    dropDraft(capture.id);
     host.notify(t('editor.saved'));
   };
 
@@ -266,6 +275,7 @@ export function EditorView({
       });
       if (!ok) return;
     }
+    dropDraft(capture.id);
     onClose();
   };
 

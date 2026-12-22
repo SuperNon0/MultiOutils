@@ -59,6 +59,8 @@ const RAFRAICHIR_MS = 2 * 60_000;
 const PRECHARGE_MS = 60_000;
 /** Après une page du hub (mise à jour lancée, site ajouté…), la liste se relit, au plus toutes les 20 s. */
 const RELIRE_APRES_HUB_MS = 20_000;
+/** Le hub ne répond pas : on abandonne, la liste sera relue au prochain passage. */
+const DELAI_HUB_MS = 15_000;
 /** Durée gardée des cookies du domaine sans date (connexion gardée un mois). */
 const UN_MOIS_S = 30 * 24 * 3600;
 
@@ -78,6 +80,8 @@ interface Vue {
   view: WebContentsView;
   etat: EtatVue;
   pretMinuteur: NodeJS.Timeout | null;
+  /** La page affichée est celle d'une erreur de chargement (Chromium la « charge » comme une autre). */
+  echec: boolean;
 }
 
 export interface SitesDeps {
@@ -227,7 +231,8 @@ export class MesSites {
     try {
       const r = await this.ses.fetch(`${this.hub}/api/lanceur/sites`, {
         headers: { Accept: 'application/json' },
-        redirect: 'manual'
+        redirect: 'manual',
+        signal: AbortSignal.timeout(DELAI_HUB_MS)
       });
       this.horsLigne = false;
       if (r.status === 401 || r.status === 302 || r.status === 303 || r.type === 'opaqueredirect') {
@@ -269,7 +274,7 @@ export class MesSites {
     for (const s of sites) {
       if (!logoAReprendre(this.cache, s)) continue;
       try {
-        const r = await this.ses.fetch(s.logo, { redirect: 'manual' });
+        const r = await this.ses.fetch(s.logo, { redirect: 'manual', signal: AbortSignal.timeout(DELAI_HUB_MS) });
         const type = r.headers.get('content-type') ?? '';
         if (!r.ok || !/^image\/(png|jpeg|webp|svg\+xml|x-icon|vnd\.microsoft\.icon)/.test(type)) continue;
         const b = Buffer.from(await r.arrayBuffer());
@@ -330,6 +335,7 @@ export class MesSites {
     const site = this.trouver(id);
     const win = this.deps.fenetre();
     if (!site || !win) return;
+    this.suivreFenetre(win);
     let v = this.vues.get(id);
     if (!v) {
       v = this.creerVue(win, site);
@@ -355,6 +361,18 @@ export class MesSites {
     this.placer();
     v.view.webContents.focus();
     this.diffuser();
+  }
+
+  /** Fenêtre fermée puis rouverte : les vues de l'ancienne ne s'afficheraient plus, on les ferme avec elle. */
+  private hote: BrowserWindow | null = null;
+  private suivreFenetre(win: BrowserWindow): void {
+    if (this.hote === win) return;
+    this.hote = win;
+    win.once('closed', () => {
+      if (this.hote === win) this.hote = null;
+      this.fermerTout();
+      this.couvert = false;
+    });
   }
 
   /** Chemin du site (/x) ou adresse complète du même site → adresse complète. */
@@ -418,7 +436,11 @@ export class MesSites {
     this.vues.delete(id);
     this.ordre = this.ordre.filter((x) => x !== id);
     if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
-    this.deps.fenetre()?.contentView.removeChildView(v.view);
+    try {
+      this.deps.fenetre()?.contentView.removeChildView(v.view);
+    } catch {
+      // fenêtre déjà fermée
+    }
     try {
       v.view.webContents.close();
     } catch {
@@ -450,16 +472,22 @@ export class MesSites {
    * Une feuille de la fenêtre (Ctrl K, Paramètres…) passe au-dessus : la vue
    * se cache le temps qu'elle est ouverte, et sa dernière image la remplace.
    */
+  private demandeCouvrir = 0;
   async couvrir(oui: boolean): Promise<string | null> {
+    const demande = ++this.demandeCouvrir;
     let image: string | null = null;
     const v = this.actif !== null ? this.vues.get(this.actif) : undefined;
     if (oui && !this.couvert && v && v.etat.etat !== 'erreur' && this.zone) {
       try {
-        image = (await v.view.webContents.capturePage()).toDataURL();
+        // JPEG : trois fois plus rapide que le PNG, et ce n'est qu'un fond.
+        const photo = await v.view.webContents.capturePage();
+        image = `data:image/jpeg;base64,${photo.toJPEG(85).toString('base64')}`;
       } catch {
         image = null;
       }
     }
+    // Feuille refermée pendant la photo : la demande la plus récente gagne.
+    if (demande !== this.demandeCouvrir) return image;
     this.couvert = oui;
     this.placer();
     return image;
@@ -496,7 +524,8 @@ export class MesSites {
       site,
       view,
       etat: { siteId: site.id, etat: 'chargement', titre: site.nom, adresse: site.adresse },
-      pretMinuteur: null
+      pretMinuteur: null,
+      echec: false
     };
     this.brancher(v);
     return v;
@@ -536,10 +565,11 @@ export class MesSites {
       if (!d.isMainFrame || d.isSameDocument) return;
       if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
       v.pretMinuteur = null;
+      v.echec = false;
       if (v.etat.etat === 'pret') v.etat = { ...v.etat, etat: 'chargement' };
     });
     wc.on('dom-ready', () => {
-      if (!dansLeDomaine(wc.getURL(), this.domaine)) return;
+      if (v.echec || !dansLeDomaine(wc.getURL(), this.domaine)) return;
       this.envoyerAuSite(v, { passerelle: 'integre', hote: 'multioutils', v: HOTE_VERSION });
       if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
       v.pretMinuteur = setTimeout(() => {
@@ -557,6 +587,7 @@ export class MesSites {
       }, PRET_DELAI_MS);
     });
     wc.on('did-finish-load', () => {
+      if (v.echec) return; // la page d'erreur : l'écran « ne répond pas » reste
       if (v.etat.etat === 'chargement' && !memeSite(wc.getURL(), v.site.adresse)) majEtat({ etat: 'brut' });
       else if (v.etat.etat === 'erreur') majEtat({ etat: 'chargement' });
       // de retour d'une connexion sur le hub : la liste se relit
@@ -571,6 +602,7 @@ export class MesSites {
     wc.on('did-fail-load', (_e, code, description, url, cadrePrincipal) => {
       // -3 : chargement interrompu (nouvelle navigation) ; ce n'est pas une panne
       if (!cadrePrincipal || code === -3) return;
+      v.echec = true;
       majEtat({ etat: 'erreur', erreur: `${description} (${code})`, adresse: url });
     });
     wc.on('render-process-gone', (_e, d) => {

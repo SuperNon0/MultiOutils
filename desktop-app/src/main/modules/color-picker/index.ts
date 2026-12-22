@@ -7,9 +7,9 @@ import {
   upsertById,
   type ColorLibrary
 } from '../../../common/colors';
-import type { RegionShot } from '../../../common/types';
+import type { ColorShot } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
-import { captureDisplay, hideAppWindows } from '../../screen-utils';
+import { captureDisplays, hideAppWindows } from '../../screen-utils';
 import { loadRenderer, preloadPath } from '../../windows';
 
 export interface PickedColor {
@@ -37,6 +37,8 @@ export function createColorPickerMainModule(): MainToolModule {
   let overlays: BrowserWindow[] = [];
   const shots = new Map<string, { image: NativeImage; display: Display }>();
   let restoreWindows: (() => void) | null = null;
+  /** Entre l'appui et l'affichage : un second appui est ignoré (sinon l'app restait masquée). */
+  let starting = false;
 
   const kvGet = (key: string): string | null => {
     const row = ctx.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
@@ -92,18 +94,21 @@ export function createColorPickerMainModule(): MainToolModule {
   };
 
   const start = async (): Promise<void> => {
-    if (overlays.length > 0) return;
-    restoreWindows = await hideAppWindows();
-    // Captures en parallèle (une par écran) → lancement plus rapide.
+    if (overlays.length > 0 || starting) return;
+    starting = true;
     try {
-      await Promise.all(
-        screen.getAllDisplays().map(async (display) => {
-          shots.set(String(display.id), {
-            image: await captureDisplay(display),
-            display
-          });
-        })
-      );
+      await open();
+    } finally {
+      starting = false;
+    }
+  };
+
+  const open = async (): Promise<void> => {
+    restoreWindows = await hideAppWindows();
+    try {
+      for (const shot of await captureDisplays(screen.getAllDisplays())) {
+        shots.set(String(shot.display.id), shot);
+      }
     } catch (err) {
       // Capture impossible : on réaffiche l'app au lieu de la laisser masquée.
       finish();
@@ -155,12 +160,12 @@ export function createColorPickerMainModule(): MainToolModule {
       ipcMain.handle('colorpicker:start', () => start());
       ipcMain.on('colorpicker:cancel', () => finish());
 
-      ipcMain.handle('colorpicker:shot', (_event, displayId: string): RegionShot | null => {
+      ipcMain.handle('colorpicker:shot', (_event, displayId: string): ColorShot | null => {
         const entry = shots.get(displayId);
         if (!entry) return null;
         const { width, height } = entry.image.getSize();
         return {
-          dataUrl: entry.image.toDataURL(),
+          pixels: entry.image.toBitmap(),
           width,
           height,
           scale: width / entry.display.bounds.width
@@ -234,7 +239,14 @@ export function createColorPickerMainModule(): MainToolModule {
       return [
         {
           label: hostCtx.i18n.t('colorpicker.tray'),
-          click: () => void start()
+          click: () =>
+            void start().catch((err) =>
+              hostCtx.notify(
+                hostCtx.i18n.t('notif.captureError', { msg: err instanceof Error ? err.message : String(err) }),
+                undefined,
+                { error: true }
+              )
+            )
         }
       ];
     },

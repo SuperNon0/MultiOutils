@@ -19,6 +19,7 @@ import {
 const STORE_KEY = 'autoclick.store';
 const LEGACY_KEY = 'autoclick.config'; // v0.4.0 : config unique
 const SHORTCUT_ID = 'autoclick.toggle';
+const PROGRESS_MS = 100;
 
 /** Intervalle total (ms) entre deux clics, plancher à 1 ms. */
 function intervalMs(cfg: AutoclickConfig): number {
@@ -116,7 +117,15 @@ export function createAutoclickerMainModule(): MainToolModule {
     available: clickerAvailable()
   });
 
-  const broadcastState = (): void => ctx.broadcast('autoclick:state', getState());
+  let lastBroadcast = 0;
+  const broadcastState = (): void => {
+    lastBroadcast = Date.now();
+    ctx.broadcast('autoclick:state', getState());
+  };
+  /** Compteur pendant les clics : 10 fois par seconde au plus, même à 1 ms d'intervalle. */
+  const broadcastProgress = (): void => {
+    if (Date.now() - lastBroadcast >= PROGRESS_MS) broadcastState();
+  };
   const broadcastStore = (): void => ctx.broadcast('autoclick:store', getStore());
 
   const stop = (notify: boolean): void => {
@@ -147,7 +156,7 @@ export function createAutoclickerMainModule(): MainToolModule {
         return;
       }
     }
-    broadcastState();
+    broadcastProgress();
     timer = setTimeout(() => tick(profile, interval), interval);
   };
 

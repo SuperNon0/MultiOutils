@@ -127,6 +127,33 @@ describe('Jeton mo_ et pages', () => {
     assert.equal((await fetch(`${B}/api/clips/${id}/raw`, { headers: auth() })).status, 200);
   });
 
+  test('filtre par étiquette entière, numéro de page farfelu, long texte collé, images gardées', async () => {
+    const moi = { 'X-Passerelle-Cle': CLE, 'X-Authentik-Email': 'essai@exemple.fr', 'X-Authentik-Username': 'essai' };
+    db.prepare(
+      'INSERT INTO captures (id, filename, path, created_at, tags) VALUES (?, ?, ?, ?, ?)'
+    ).run('srv_eeeeeeeeeeee', 'projet.png', path.join(uploadsDir, 'srv_aaaaaaaaaaaa.png'), '2026-12-02T10:00:00.000Z', '["projet"]');
+    const page = async (q: string): Promise<string> => {
+      const r = await fetch(`${B}/${q}`, { headers: moi });
+      assert.equal(r.status, 200, q);
+      return r.text();
+    };
+    assert.ok((await page('?tag=projet')).includes('srv_eeeeeeeeeeee'));
+    assert.ok(!(await page('?tag=pro')).includes('srv_eeeeeeeeeeee'), '« pro » ne trouve pas « projet »');
+    for (const q of ['?page=abc', '?page=1.5', '?page=-3']) await page(q);
+
+    const texte = 'é'.repeat(200_000);
+    const depot = await fetch(`${B}/clips/deposer`, {
+      method: 'POST', redirect: 'manual',
+      headers: { ...moi, 'Sec-Fetch-Site': 'same-origin' }, body: new URLSearchParams({ text: texte })
+    });
+    assert.equal(depot.status, 302);
+    assert.ok(db.prepare("SELECT 1 FROM clips WHERE source = 'web' AND length(content) = 200000").get());
+
+    const image = await fetch(`${B}/media/srv_eeeeeeeeeeee`, { headers: moi });
+    assert.equal(image.headers.get('cache-control'), 'private, max-age=2592000, immutable');
+    assert.equal((await fetch(`${B}/media/srv_eeeeeeeeeeee`)).ok, false, 'toujours refusée sans personne vérifiée');
+  });
+
   test('sans jeton ou avec un faux : 401, sauf /api/health', async () => {
     for (const u of ['/api/captures?page=1', '/api/clips?since=', '/api/clips/clip_bbbbbbbbbbbb/raw', '/api/nouvelle-route']) {
       assert.equal((await fetch(`${B}${u}`)).status, 401, u);

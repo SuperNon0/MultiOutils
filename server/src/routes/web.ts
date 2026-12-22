@@ -8,6 +8,7 @@ import { aide, dateFr, e, filtersBlock, ic, layout, messagePage, selectField } f
 import { getMaxUploadMb, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
 import {
   ALLOWED_MIME,
+  CACHE_IMAGE,
   insertFileClip,
   insertImageClip,
   insertTextClip,
@@ -33,6 +34,7 @@ webRouter.get('/', (req, res) => {
     tag: req.query.tag ? String(req.query.tag) : undefined,
     from: req.query.from ? String(req.query.from) : undefined,
     to: req.query.to ? String(req.query.to) : undefined,
+    tagExact: true,
     page: Number(req.query.page ?? 1)
   };
   const { items, total, page, pages } = queryCaptures(filters);
@@ -426,6 +428,6 @@ webRouter.get('/media/:id', (req, res) => {
   if ('download' in req.query) {
     res.download(row.path, row.filename);
   } else {
-    res.sendFile(row.path);
+    res.sendFile(row.path, CACHE_IMAGE);
   }
 });

@@ -18,6 +18,7 @@ import type {
   PickerItem,
   QuickbarAction,
   RegionRect,
+  ColorShot,
   RegionShot,
   ShortcutStatus
 } from './types';
@@ -237,7 +238,7 @@ export interface PreloadApi {
   colorpicker: {
     start(): Promise<void>;
     cancel(): void;
-    shot(displayId: string): Promise<RegionShot | null>;
+    shot(displayId: string): Promise<ColorShot | null>;
     pick(payload: {
       r: number;
       g: number;

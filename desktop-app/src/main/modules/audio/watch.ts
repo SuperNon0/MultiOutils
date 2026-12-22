@@ -9,18 +9,24 @@ interface Waiter<T> {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** Environ 10 s sans changement avant de ralentir. */
+const QUIET_READS = 25;
+
 export class AudioWatch<T extends { revision: number }> {
   private current: T | null = null;
   private revision = 0;
   private signature = '';
   private watchedUntil = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Relevés de suite sans changement : on ralentit quand rien ne bouge. */
+  private quiet = 0;
   private readonly waiters = new Set<Waiter<T>>();
 
   constructor(
     private readonly read: () => Promise<Omit<T, 'revision'>>,
     private readonly sign: (value: Omit<T, 'revision'>) => string,
-    private readonly options = { interval: 400, linger: 5000, maxWait: 25000 }
+    private readonly options: { interval: number; linger: number; maxWait: number; slow?: number } =
+      { interval: 400, linger: 5000, maxWait: 25000, slow: 1000 }
   ) {}
 
   /** Relit Windows maintenant et réveille les clients si quelque chose a changé. */
@@ -30,7 +36,8 @@ export class AudioWatch<T extends { revision: number }> {
     if (!this.current || signature !== this.signature) {
       this.signature = signature;
       this.revision++;
-    }
+      this.quiet = 0;
+    } else this.quiet++;
     this.current = { ...value, revision: this.revision } as T;
     for (const waiter of this.waiters) {
       if (this.revision > waiter.since) this.settle(waiter);
@@ -73,7 +80,8 @@ export class AudioWatch<T extends { revision: number }> {
         return;
       }
       void this.refresh().catch(() => undefined).finally(() => {
-        if (this.timer) this.timer = setTimeout(tick, this.options.interval);
+        const { interval, slow } = this.options;
+        if (this.timer) this.timer = setTimeout(tick, slow && this.quiet >= QUIET_READS ? slow : interval);
       });
     };
     this.timer = setTimeout(tick, this.options.interval);

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.8.2",
+    "date": "2026-12-22",
+    "titre": "Petites corrections",
+    "points": [
+      "Galerie : filtrer par une étiquette ne montre plus les captures d'une étiquette au nom plus long (« pro » et « projet »).",
+      "Déposer : un long texte collé passe, au lieu d'être refusé.",
+      "Les images déjà vues ne sont plus téléchargées à chaque visite.",
+      "Un numéro de page faux dans l'adresse ne donne plus d'erreur.",
+      "Composants du site mis à jour pour la sécurité."
+    ]
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-16",
     "titre": "Passage au panel : le site lit la clé de l'agent",

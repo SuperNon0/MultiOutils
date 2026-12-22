@@ -9354,13 +9354,15 @@ async function appFetch(path, init = {}) {
     const res = await fetch(APP + path, {
         ...init,
         headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
-        signal: AbortSignal.timeout(init.timeout ?? 5000)
+        signal: init.signal ?? AbortSignal.timeout(init.timeout ?? 5000)
     });
     const data = (await res.json().catch(() => null));
     if (!res.ok)
         throw new Error((data && typeof data.error === 'string' && data.error) || `HTTP ${res.status}`);
     return data;
 }
+/** Repère pendant une attente : reste tel quel si aucune touche n'a été ajoutée. */
+const NOT_ASKED = -2;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class HaHub {
     log;
@@ -9375,6 +9377,9 @@ class HaHub {
     iconTimer = null;
     status = { mode: 'off', state: 'off', app: false };
     running = false;
+    /** Attente longue en cours : coupée quand une nouvelle entité doit être suivie. */
+    waiting = null;
+    wakeTimer = null;
     constructor(log = () => undefined) {
         this.log = log;
     }
@@ -9395,8 +9400,12 @@ class HaHub {
             return;
         const n = this.watched.get(id) ?? 0;
         this.watched.set(id, n + 1);
-        if (n === 0)
-            void this.fetchNow([id]);
+        if (n === 0) {
+            if (this.status.mode === 'direct')
+                this.readDirect([id]);
+            else
+                this.askAgain();
+        }
         this.start();
     }
     unwatch(id) {
@@ -9429,30 +9438,65 @@ class HaHub {
         if (changed)
             this.emit(null);
     }
+    /** Redemande tous les états suivis ; un changement de page (15 touches) fait une seule demande. */
+    askAgain() {
+        this.version = -1;
+        if (this.wakeTimer)
+            return;
+        this.wakeTimer = setTimeout(() => {
+            this.wakeTimer = null;
+            this.version = -1;
+            this.waiting?.abort();
+        }, 30);
+    }
     async loop() {
+        // Vrai tant que l'app répond aux attentes : inutile de redemander son état entre deux.
+        let linked = false;
         for (;;) {
-            let app = null;
-            try {
-                app = await appFetch('/ha/status', { timeout: 2500 });
+            let app = linked ? { configured: true, state: this.status.state } : null;
+            if (!linked) {
+                try {
+                    app = await appFetch('/ha/status', { timeout: 2500 });
+                }
+                catch {
+                    app = null;
+                }
             }
-            catch {
-                app = null;
-            }
+            linked = false;
             if (app && app.configured) {
                 this.stopDirect();
                 this.setStatus({ mode: 'app', state: app.state, app: true });
+                const waiting = new AbortController();
+                const timer = setTimeout(() => waiting.abort(), 30_000);
+                this.waiting = waiting;
+                const since = this.version;
+                this.version = NOT_ASKED;
                 try {
                     const ids = [...this.watched.keys()].join(',');
-                    const r = await appFetch(`/ha/wait?since=${this.version}&ids=${encodeURIComponent(ids)}`, { timeout: 30_000 });
-                    this.version = r.version;
+                    const r = await appFetch(`/ha/wait?since=${since}&only=1&ids=${encodeURIComponent(ids)}`, { signal: waiting.signal });
+                    // une touche ajoutée entre-temps a remis le repère à -1 : on le garde
+                    if (this.version === NOT_ASKED)
+                        this.version = r.version;
+                    linked = r.state === 'connected';
                     this.setStatus({ mode: 'app', state: r.state, app: true });
                     this.applyStates(r.states);
                     if (r.state !== 'connected')
                         await sleep(1500);
                 }
                 catch (e) {
-                    this.log('[ha] attente', e);
-                    await sleep(1500);
+                    const asked = this.version !== NOT_ASKED;
+                    // App fermée ou relancée : son compteur repart de zéro, on redemande tout.
+                    this.version = -1;
+                    if (asked && waiting.signal.aborted)
+                        linked = true;
+                    else {
+                        this.log('[ha] attente', e);
+                        await sleep(1500);
+                    }
+                }
+                finally {
+                    clearTimeout(timer);
+                    this.waiting = null;
                 }
                 continue;
             }
@@ -9480,24 +9524,15 @@ class HaHub {
         if (changed.length)
             this.emit(changed);
     }
-    async fetchNow(ids) {
-        if (this.status.mode === 'direct' && this.direct) {
-            const out = {};
-            for (const id of ids) {
-                const s = this.direct.getState(id);
-                if (s)
-                    out[id] = s;
-            }
-            this.applyStates(out);
-            return;
+    /** Connexion directe : les états sont déjà là. */
+    readDirect(ids) {
+        const out = {};
+        for (const id of ids) {
+            const s = this.direct?.getState(id);
+            if (s)
+                out[id] = s;
         }
-        try {
-            const r = await appFetch(`/ha/states?ids=${encodeURIComponent(ids.join(','))}`);
-            this.applyStates(r.states);
-        }
-        catch {
-            /* la boucle s'en chargera */
-        }
+        this.applyStates(out);
     }
     ensureDirect() {
         if (!this.direct) {
@@ -10248,6 +10283,13 @@ function registerHaActions(env) {
         return { colors, last: typeof data.last === 'string' ? data.last : null, library: { colors: named, folders } };
     };
     /* ───────── dessin ───────── */
+    /** N'envoie le titre que s'il a changé. */
+    const sendTitle = async (e, text) => {
+        if (e.lastTitle && e.lastTitle.text === text)
+            return;
+        e.lastTitle = { text };
+        await e.key.setTitle(text);
+    };
     const draw = async (e) => {
         const revision = e.drawRevision = (e.drawRevision ?? 0) + 1;
         const t = env.theme();
@@ -10297,7 +10339,7 @@ function registerHaActions(env) {
         if (domain === 'media_player' && s.art !== false && st?.state === 'playing' && e.image)
             image = e.image;
         const confirming = !!e.confirmUntil && e.confirmUntil > Date.now();
-        await e.key.setTitle(confirming ? 'Confirmer ?' : s.customIcon ? [title, value].filter(Boolean).join('\n') : undefined);
+        await sendTitle(e, confirming ? 'Confirmer ?' : s.customIcon ? [title, value].filter(Boolean).join('\n') : undefined);
         if (s.customIcon) {
             if (confirming)
                 await e.key.showAlert();
@@ -10313,9 +10355,11 @@ function registerHaActions(env) {
                 if (revision !== e.drawRevision)
                     return;
                 e.libraryFailed = false;
-                await e.key.setTitle([title, value].filter(Boolean).join('\n'));
-                e.lastSvg = img;
-                await e.key.setImage(img);
+                await sendTitle(e, [title, value].filter(Boolean).join('\n'));
+                if (img !== e.lastSvg) {
+                    e.lastSvg = img;
+                    await e.key.setImage(img);
+                }
                 return;
             }
             catch {
@@ -10560,6 +10604,7 @@ function registerHaActions(env) {
         }
         e.s = s;
         e.lastSvg = undefined;
+        e.lastTitle = undefined;
         e.libraryFailed = false;
         e.confirmUntil = 0;
         e.templateAt = 0;
@@ -10820,6 +10865,8 @@ function registerHaActions(env) {
                     hub.unwatch(e.watching);
                 if (e)
                     e.drawRevision = (e.drawRevision ?? 0) + 1;
+                // Page changée pendant l'appui : l'appui long ne doit plus ouvrir le panneau.
+                clearTimeout(e?.holdTimer);
                 if (e?.editorToken) {
                     void editorRequest('close', { token: e.editorToken }).catch(() => undefined);
                     e.editorToken = undefined;
@@ -11932,6 +11979,22 @@ async function appPost(path) {
         return false;
     }
 }
+async function sendTitle(e, title) {
+    if (title === e.lastTitle)
+        return;
+    e.lastTitle = title;
+    await e.action.setTitle(title);
+}
+async function sendImage(e, image) {
+    if (e.customIcon) {
+        e.lastImage = undefined; // l'image est celle de Stream Deck
+        return;
+    }
+    if (image === e.lastImage)
+        return;
+    e.lastImage = image;
+    await e.action.setImage(image);
+}
 /** Efface seulement les anciens dessins du plugin, pour chacun des deux états. */
 async function resetCustomImages(key) {
     await key.setImage(undefined, { state: 0 });
@@ -11941,26 +12004,37 @@ async function resetCustomImages(key) {
 async function renderEntry(e) {
     await e.action.setState(isLive(e) ? 1 : 0);
     if (e.kind === 'toggle') {
-        await e.action.setTitle(selectedId ? (names.get(selectedId) ?? '') : '');
-        if (!e.customIcon)
-            await e.action.setImage(toggleImage(runningId != null, glow, theme.accent));
+        await sendTitle(e, selectedId ? (names.get(selectedId) ?? '') : '');
+        await sendImage(e, toggleImage(runningId != null, glow, theme.accent));
         return;
     }
-    await e.action.setTitle(e.profileId ? (names.get(e.profileId) ?? '?') : '—');
+    await sendTitle(e, e.profileId ? (names.get(e.profileId) ?? '?') : '—');
     const state = e.profileId != null && runningId === e.profileId
         ? 'running'
         : e.profileId != null && selectedId === e.profileId
             ? 'selected'
             : 'classic';
-    if (!e.customIcon)
-        await e.action.setImage(mouseImage(state, glow, theme.accent));
+    await sendImage(e, mouseImage(state, glow, theme.accent));
 }
 /** Interroge l'app : profils (liste live), profil sélectionné et profil en
  *  cours, puis rafraîchit toutes les touches. */
+let polls = 0;
+let missed = 0;
 async function poll() {
+    const turn = ++polls;
     const data = await appGet('/autoclick/profiles');
-    if (!data)
+    if (turn !== polls)
+        return; // une lecture plus récente est partie
+    if (!data) {
+        // App fermée : au 2e échec, la touche n'est plus « en cours ».
+        if (++missed < 2 || runningId === null)
+            return;
+        runningId = null;
+        for (const e of entries.values())
+            await renderEntry(e);
         return;
+    }
+    missed = 0;
     names = new Map(data.profiles.map((p) => [p.id, p.name]));
     selectedId = data.selectedId;
     runningId = data.runningProfileId;

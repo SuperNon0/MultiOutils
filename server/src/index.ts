@@ -86,7 +86,9 @@ async function main(): Promise<void> {
     if (kit && (kit.hub(req) || kit.estAdmin(req))) jsonGros(req, res, next);
     else next();
   });
-  app.use(express.urlencoded({ extended: false }));
+  // Page « Déposer » : un texte collé peut être long (256 000 caractères au plus,
+  // et un accent en prend six une fois encodé).
+  app.use(express.urlencoded({ extended: false, limit: '2mb' }));
   // clips texte envoyés en JSON par le Raccourci iOS et l'app (docs/00 §9.4)
   app.use(express.json({ limit: '1mb' }));
 
