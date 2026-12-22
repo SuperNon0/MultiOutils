@@ -3,6 +3,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type {
   AutoclickConfig,
+  AutoclickPoint,
   AutoclickProfile,
   AutoclickState,
   AutoclickStore
@@ -12,9 +13,13 @@ import type { MainHostContext, MainToolModule } from '../../module-registry';
 import {
   clickerAvailable,
   clickerError,
+  cursorControlAvailable,
   ensureClicker,
-  performClick
+  moveCursor,
+  performClick,
+  readCursor
 } from './clicker';
+import { missingPoints, movedByHand, plannedClicks, targetPoints } from './sequence';
 
 const STORE_KEY = 'autoclick.store';
 const LEGACY_KEY = 'autoclick.config'; // v0.4.0 : config unique
@@ -33,7 +38,8 @@ function intervalMs(cfg: AutoclickConfig): number {
 
 /**
  * Module « Autoclic » (docs/00 §9.5) : clique automatiquement à la position du
- * curseur selon des PROFILS nommés. Pilotable depuis l'app, un raccourci global
+ * curseur, ou à plusieurs endroits enregistrés dans l'ordre, selon des PROFILS
+ * nommés. Option : s'arrêter dès que la souris est bougée à la main. Pilotable depuis l'app, un raccourci global
  * et le Stream Deck (une action « profil » dont la liste se met à jour toute
  * seule via le service localhost). Un seul profil s'exécute à la fois.
  */
@@ -48,6 +54,11 @@ export function createAutoclickerMainModule(): MainToolModule {
   let lastProfileId: string | null = null;
   let runTarget: number | null = null;
   let lastShortcut = '';
+  // Série en cours : endroits à cliquer, prochain endroit, et position où la
+  // souris devrait être (pour voir si elle a été bougée à la main).
+  let runPoints: AutoclickPoint[] = [];
+  let pointIndex = 0;
+  let expectedPos: AutoclickPoint | null = null;
 
   const kvGet = (key: string): string | null => {
     const row = ctx.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
@@ -114,6 +125,7 @@ export function createAutoclickerMainModule(): MainToolModule {
     runningProfileId: runningId,
     remaining: remaining < 0 ? null : remaining,
     done,
+    pointIndex: runningId && runPoints.length > 0 ? pointIndex : null,
     available: clickerAvailable()
   });
 
@@ -140,7 +152,37 @@ export function createAutoclickerMainModule(): MainToolModule {
     broadcastState();
   };
 
+  /** Arrêt parce que la souris a été bougée à la main. */
+  const stopMoved = (name: string): void => {
+    timer = null;
+    runningId = null;
+    stoppedAt = Date.now();
+    ctx.notify(ctx.i18n.t('autoclick.notif.moved', { name, n: done }));
+    ctx.events.emit('tray-refresh');
+    broadcastState();
+  };
+
   const tick = (profile: AutoclickProfile, interval: number): void => {
+    const watch = profile.stopOnMove === true && cursorControlAvailable();
+    if (watch && expectedPos) {
+      const now = readCursor();
+      if (now && movedByHand(expectedPos, now)) {
+        stopMoved(profile.name);
+        return;
+      }
+    }
+    if (runPoints.length > 0) {
+      const point = runPoints[pointIndex];
+      moveCursor(point);
+      // Windows peut ramener le curseur sur un écran existant : on retient
+      // l'endroit où il est vraiment.
+      expectedPos = readCursor() ?? point;
+      pointIndex = (pointIndex + 1) % runPoints.length;
+    } else if (watch && !expectedPos) {
+      // Là où est la souris : la référence est prise au premier clic, après
+      // le délai de démarrage (le temps de placer la souris).
+      expectedPos = readCursor();
+    }
     performClick(profile.button, profile.clickType === 'double');
     done += 1;
     if (remaining > 0) {
@@ -176,6 +218,19 @@ export function createAutoclickerMainModule(): MainToolModule {
       broadcastState();
       return;
     }
+    if (missingPoints(profile)) {
+      ctx.notify(ctx.i18n.t('autoclick.notif.noPoints', { name: profile.name }), undefined, {
+        error: true
+      });
+      broadcastState();
+      return;
+    }
+    const points = targetPoints(profile);
+    if (points.length > 0 && !cursorControlAvailable()) {
+      ctx.notify(ctx.i18n.t('autoclick.notif.unavailable'), undefined, { error: true });
+      broadcastState();
+      return;
+    }
     if (timer) clearTimeout(timer); // stoppe un éventuel profil en cours
     // Mémorise ce profil comme sélection courante (raccourci / Stream Deck).
     if (store.selectedId !== id) {
@@ -183,8 +238,11 @@ export function createAutoclickerMainModule(): MainToolModule {
       saveStore(store);
       broadcastStore();
     }
-    remaining = profile.repeat === 'infinite' ? -1 : Math.max(1, Math.floor(profile.repeatCount));
+    remaining = plannedClicks(profile) ?? -1;
     done = 0;
+    runPoints = points;
+    pointIndex = 0;
+    expectedPos = null;
     runningId = id;
     lastProfileId = id;
     startedAt = Date.now();
@@ -269,7 +327,7 @@ export function createAutoclickerMainModule(): MainToolModule {
           running: runningId != null,
           elapsedMs: hasRun ? Math.max(0, (stoppedAt ?? Date.now()) - startedAt!) : 0,
           done: hasRun ? done : 0,
-          target: runningId && hasRun ? runTarget : profile?.repeat === 'count' ? Math.max(1, Math.floor(profile.repeatCount)) : null
+          target: runningId && hasRun ? runTarget : profile ? plannedClicks(profile) : null
         };
       });
       // Touche « profil » du Stream Deck : SÉLECTIONNE le profil (ne lance pas).
@@ -362,6 +420,11 @@ export function createAutoclickerMainModule(): MainToolModule {
         applyShortcut(shortcut);
         broadcastStore();
         return getStore();
+      });
+      // Enregistrer un endroit : position actuelle du curseur, en pixels réels.
+      ipcMain.handle('autoclick:cursorPos', async (): Promise<AutoclickPoint | null> => {
+        await ensureClicker();
+        return readCursor();
       });
       ipcMain.handle('autoclick:start', (_e, id: string) => startProfile(id));
       ipcMain.handle('autoclick:stop', () => stop(true));

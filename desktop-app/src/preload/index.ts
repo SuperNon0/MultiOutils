@@ -253,6 +253,7 @@ const api: PreloadApi = {
     deleteProfile: (id) => ipcRenderer.invoke('autoclick:deleteProfile', id),
     setSelected: (id) => ipcRenderer.invoke('autoclick:setSelected', id),
     setShortcut: (shortcut) => ipcRenderer.invoke('autoclick:setShortcut', shortcut),
+    cursorPos: () => ipcRenderer.invoke('autoclick:cursorPos'),
     start: (id) => ipcRenderer.invoke('autoclick:start', id),
     stop: () => ipcRenderer.invoke('autoclick:stop'),
     toggle: (id) => ipcRenderer.invoke('autoclick:toggle', id),

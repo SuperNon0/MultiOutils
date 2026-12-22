@@ -471,6 +471,14 @@ export interface ClipsSettings {
 export type AutoclickButton = 'left' | 'right' | 'middle';
 export type AutoclickClick = 'single' | 'double';
 export type AutoclickRepeat = 'infinite' | 'count';
+/** Où cliquer : là où est la souris, ou à plusieurs endroits enregistrés, dans l'ordre. */
+export type AutoclickTarget = 'cursor' | 'points';
+
+/** Un endroit de l'écran, en pixels réels (ceux de Windows, pas ceux d'Electron). */
+export interface AutoclickPoint {
+  x: number;
+  y: number;
+}
 
 /** Réglages d'un clic (indépendants du nom/id de profil). */
 export interface AutoclickConfig {
@@ -486,6 +494,12 @@ export interface AutoclickConfig {
   repeatCount: number;
   /** Délai avant le tout premier clic (ms). */
   startDelayMs: number;
+  /** Absent dans les profils d'avant la 0.24.0 : 'cursor'. */
+  target?: AutoclickTarget;
+  /** Endroits cliqués l'un après l'autre quand target = 'points'. */
+  points?: AutoclickPoint[];
+  /** S'arrête dès que la souris est bougée à la main. Absent : non. */
+  stopOnMove?: boolean;
 }
 
 /** Un profil d'autoclic nommé : des réglages + une identité. */
@@ -512,7 +526,10 @@ export const DEFAULT_AUTOCLICK: AutoclickConfig = {
   clickType: 'single',
   repeat: 'infinite',
   repeatCount: 50,
-  startDelayMs: 0
+  startDelayMs: 0,
+  target: 'cursor',
+  points: [],
+  stopOnMove: true
 };
 
 export interface AutoclickState {
@@ -522,6 +539,8 @@ export interface AutoclickState {
   remaining: number | null;
   /** Clics déjà effectués dans la série courante. */
   done: number;
+  /** Mode « plusieurs endroits » : numéro (à partir de 0) du prochain endroit cliqué. */
+  pointIndex: number | null;
   /** Clic système disponible (faux hors Windows ou si le natif manque). */
   available: boolean;
 }
