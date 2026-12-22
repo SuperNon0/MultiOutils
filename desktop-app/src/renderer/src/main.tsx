@@ -26,6 +26,11 @@ const HaDashboardBar = lazy(() =>
 // Grand sélecteur d'entités HA (ouvert depuis le Stream Deck).
 const HaPicker = lazy(() => import('./modules/launcher/ha/HaPicker').then((m) => ({ default: m.HaPicker })));
 
+// Capture : épingles et enregistrement d'une zone (encodeur GIF), chargés à part.
+const PinWindow = lazy(() => import('./windows/PinWindow').then((m) => ({ default: m.PinWindow })));
+const Recorder = lazy(() => import('./windows/Recorder').then((m) => ({ default: m.Recorder })));
+const RecordBar = lazy(() => import('./windows/RecordBar').then((m) => ({ default: m.RecordBar })));
+
 // Lanceur : chargé à part (son code et launcher.css ne pèsent pas sur la fenêtre principale).
 const Launcher = lazy(() => import('./windows/Launcher'));
 
@@ -55,7 +60,7 @@ function Root(): ReactNode {
 
 function SatelliteOrApp(): ReactNode {
   const match = window.location.hash.match(
-    /^#\/(region|quickbar|picker|eyedropper|ha-toasts|ha-dashboard|ha-picker|zone|zone-draw|zone-peek|zone-pages)(?:\/(.+))?$/
+    /^#\/(region|quickbar|picker|eyedropper|pin|recorder|record-bar|ha-toasts|ha-dashboard|ha-picker|zone|zone-draw|zone-peek|zone-pages)(?:\/(.+))?$/
   );
   const [lang, setLang] = useState<Language | null>(null);
 
@@ -78,6 +83,18 @@ function SatelliteOrApp(): ReactNode {
         <RegionOverlay displayId={param} />
       ) : route === 'eyedropper' && param ? (
         <Eyedropper displayId={param} />
+      ) : route === 'pin' ? (
+        <Suspense fallback={null}>
+          <PinWindow />
+        </Suspense>
+      ) : route === 'recorder' ? (
+        <Suspense fallback={null}>
+          <Recorder />
+        </Suspense>
+      ) : route === 'record-bar' ? (
+        <Suspense fallback={null}>
+          <RecordBar />
+        </Suspense>
       ) : route === 'quickbar' && param ? (
         <QuickBar captureId={param} />
       ) : route === 'picker' ? (

@@ -179,7 +179,7 @@ export function RegionOverlay({ displayId }: { displayId: string }): ReactNode {
       {!drag && (
         <div className="region-hint">
           <svg className="i s18" aria-hidden="true"><use href="#i-region" /></svg>
-          {t('region.hint')}
+          {t(shot && shot.purpose !== 'capture' ? `region.hint.${shot.purpose}` : 'region.hint')}
         </div>
       )}
 

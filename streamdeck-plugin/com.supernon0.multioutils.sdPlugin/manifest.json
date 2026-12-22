@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "MultiOutils",
-  "Version": "0.13.4.0",
+  "Version": "0.14.0.0",
   "Author": "SuperNon0",
   "UUID": "com.supernon0.multioutils",
   "Description": "Pilote MultiOutils (captures, presse-papiers, bureau, autoclic) et Home Assistant : entités, services, états en direct, touches PC. Nécessite l'application MultiOutils lancée (Home Assistant peut aussi se connecter directement).",
@@ -65,6 +65,61 @@
       "States": [
         {
           "Image": "imgs/key-delayed"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.capture-last-region",
+      "Name": "Refaire la dernière zone",
+      "Tooltip": "Capture à nouveau la dernière zone tracée, au même endroit",
+      "Icon": "imgs/last-region",
+      "States": [
+        {
+          "Image": "imgs/key-last-region"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.capture-scrolling",
+      "Name": "Capture d'une page qui défile",
+      "Tooltip": "Trace une zone : MultiOutils fait défiler la page et colle le tout",
+      "Icon": "imgs/scrolling",
+      "States": [
+        {
+          "Image": "imgs/key-scrolling"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.record-gif",
+      "Name": "Enregistrer une zone en GIF",
+      "Tooltip": "Trace une zone et l'enregistre en GIF ; rappuie pour arrêter",
+      "Icon": "imgs/record-gif",
+      "States": [
+        {
+          "Image": "imgs/key-record-gif"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.record-video",
+      "Name": "Enregistrer une zone en vidéo",
+      "Tooltip": "Trace une zone et l'enregistre en vidéo ; rappuie pour arrêter",
+      "Icon": "imgs/record-video",
+      "States": [
+        {
+          "Image": "imgs/key-record-video"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.capture-pin",
+      "Name": "Épingler une zone à l'écran",
+      "Tooltip": "Trace une zone qui reste affichée au-dessus des fenêtres",
+      "Icon": "imgs/pin",
+      "States": [
+        {
+          "Image": "imgs/key-pin"
         }
       ]
     },

@@ -81,6 +81,31 @@ class CaptureDelayed extends IconKey {
   protected readonly command = 'capture.delayed';
 }
 
+@action({ UUID: 'com.supernon0.multioutils.capture-last-region' })
+class CaptureLastRegion extends IconKey {
+  protected readonly command = 'capture.lastRegion';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.capture-scrolling' })
+class CaptureScrolling extends IconKey {
+  protected readonly command = 'capture.scrolling';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.record-gif' })
+class RecordGif extends IconKey {
+  protected readonly command = 'capture.recordGif';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.record-video' })
+class RecordVideo extends IconKey {
+  protected readonly command = 'capture.recordVideo';
+}
+
+@action({ UUID: 'com.supernon0.multioutils.capture-pin' })
+class CapturePin extends IconKey {
+  protected readonly command = 'capture.pin';
+}
+
 @action({ UUID: 'com.supernon0.multioutils.open-library' })
 class OpenLibrary extends IconKey {
   protected readonly command = 'library.open';
@@ -392,6 +417,11 @@ streamDeck.actions.registerAction(new CaptureFullscreen());
 streamDeck.actions.registerAction(new CaptureRegion());
 streamDeck.actions.registerAction(new CaptureWindow());
 streamDeck.actions.registerAction(new CaptureDelayed());
+streamDeck.actions.registerAction(new CaptureLastRegion());
+streamDeck.actions.registerAction(new CaptureScrolling());
+streamDeck.actions.registerAction(new RecordGif());
+streamDeck.actions.registerAction(new RecordVideo());
+streamDeck.actions.registerAction(new CapturePin());
 streamDeck.actions.registerAction(new OpenLibrary());
 streamDeck.actions.registerAction(new CopyLast());
 streamDeck.actions.registerAction(new ClipsOpen());

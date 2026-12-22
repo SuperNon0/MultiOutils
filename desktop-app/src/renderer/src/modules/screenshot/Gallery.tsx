@@ -395,6 +395,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             null,
             { icone: 'download', texte: t('gallery.saveAs'), action: () => void window.api.library.update({ action: 'saveAs', id: capture.id }) },
             { icone: 'folderopen', texte: t('gallery.reveal'), action: () => void window.api.library.update({ action: 'reveal', id: capture.id }) },
+            { icone: 'pin', texte: t('gallery.pin'), action: () => void window.api.library.update({ action: 'pin', id: capture.id }) },
             ...(remoteReady
               ? [{ icone: 'send', texte: t('library.send'), action: () => void window.api.library.update({ action: 'send', ids: [capture.id] }) }]
               : []),

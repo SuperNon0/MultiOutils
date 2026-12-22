@@ -135,7 +135,11 @@ export function settingsSections(modules: ToolModule[], agent = false): SectionD
         'settings.shortcuts.fullscreen',
         'settings.shortcuts.region',
         'settings.shortcuts.window',
-        'settings.shortcuts.delayed'
+        'settings.shortcuts.delayed',
+        'settings.shortcuts.lastRegion',
+        'settings.shortcuts.scrolling',
+        'settings.shortcuts.record',
+        'settings.shortcuts.pin'
       ]
     },
     {
@@ -855,7 +859,7 @@ function GeneralSection({
 }
 
 /** Raccourcis qui ont une bulle « ? » (les autres parlent d'eux-mêmes). */
-const SHORTCUT_HELP = ['region', 'delayed'];
+const SHORTCUT_HELP = ['region', 'delayed', 'lastRegion', 'scrolling', 'record', 'pin'];
 
 function ShortcutsSection({ onSaved }: { onSaved(): void }): ReactNode {
   const { t } = useI18n();
@@ -895,7 +899,7 @@ function ShortcutsSection({ onSaved }: { onSaved(): void }): ReactNode {
                 ) : undefined
               }
               sous={
-                !status.ok ? (
+                !status.ok && status.accelerator ? (
                   <span className="dan">{t('settings.shortcuts.conflict')}</span>
                 ) : undefined
               }
@@ -911,9 +915,15 @@ function ShortcutsSection({ onSaved }: { onSaved(): void }): ReactNode {
                     {t('settings.shortcuts.reset')}
                   </button>
                 )}
+                {def === '' && status.accelerator && (
+                  <button type="button" className="btn gh xs" onClick={() => void setShortcut(status.id, '')}>
+                    <Icon name="close" size={16} />
+                    {t('settings.shortcuts.clear')}
+                  </button>
+                )}
                 <ShortcutRecorder
                   accelerator={status.accelerator}
-                  ok={status.ok}
+                  ok={status.ok || !status.accelerator}
                   onSet={(acc) => setShortcut(status.id, acc)}
                 />
               </div>
@@ -961,8 +971,10 @@ function ShortcutRecorder({
     >
       {recording ? (
         t('settings.shortcuts.recording')
-      ) : (
+      ) : accelerator ? (
         <span className="kbd">{displayAccelerator(accelerator, lang)}</span>
+      ) : (
+        <span className="muted">{t('settings.shortcuts.none')}</span>
       )}
     </button>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { OCR_LANGS, type AppSettings, type OcrLang } from '../../../../common/types';
+import { OCR_LANGS, type AppSettings, type OcrLang, type RecordFormat } from '../../../../common/types';
+import { Aide } from '../../encre/ui';
 import { RegLigne, RegSec, RegSwitch } from '../../host/reglages';
 import { useI18n } from '../../i18n';
 
@@ -96,6 +97,27 @@ export function CaptureSettings(): ReactNode {
               </option>
             ))}
           </select>
+        </RegLigne>
+      </RegSec>
+
+      <RegSec>
+        <RegLigne
+          titre={t('settings.capture.recordFormat')}
+          aide={<Aide titre={t('settings.capture.recordFormat')} texte={t('settings.capture.recordFormat.help')} />}
+        >
+          <div className="seg reg-seg" role="group" aria-label={t('settings.capture.recordFormat')}>
+            {(['gif', 'video'] as RecordFormat[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={settings.recordFormat === f ? 'on' : ''}
+                aria-pressed={settings.recordFormat === f}
+                onClick={() => update({ recordFormat: f })}
+              >
+                {t(`settings.capture.recordFormat.${f}`)}
+              </button>
+            ))}
+          </div>
         </RegLigne>
       </RegSec>
 
