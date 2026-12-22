@@ -149,6 +149,9 @@ export class HaHub {
         const waiting = new AbortController();
         const timer = setTimeout(() => waiting.abort(), 30_000);
         this.waiting = waiting;
+        // Cette demande part avec toutes les touches connues : le rappel prévu ferait doublon.
+        if (this.wakeTimer) clearTimeout(this.wakeTimer);
+        this.wakeTimer = null;
         const since = this.version;
         this.version = NOT_ASKED;
         try {
