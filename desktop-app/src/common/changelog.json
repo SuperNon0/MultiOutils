@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Des séries d’icônes assorties en un clic",
+    "nouveautes": [
+      "Atelier d’icônes : le nouveau bouton « Série » crée d’un coup plusieurs icônes du même style, par exemple toute une page de ton Stream Deck.",
+      "Choisis les symboles un par un ou prends une série prête (Médias, Ordinateur, Lumières…). Toutes les icônes ont le même style, les mêmes couleurs et le même trait.",
+      "Couleurs au choix : celles du style, un thème, ou une couleur différente par icône.",
+      "L’aperçu montre la série comme sur le Stream Deck. Tu peux renommer chaque icône et changer l’ordre avant de la créer.",
+      "La série est rangée dans un dossier et reste sélectionnée : tu peux l’exporter tout de suite."
+    ]
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",
