@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>État d'un site</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <label><span class="lbl-mono">Site</span><select class="select" id="site"><option value="">Choisir un site</option></select></label>
+  <p class="muted" id="err" hidden>Le logiciel MultiOutils ne répond pas. Ouvre-le, la liste revient toute seule.</p>
+  <p class="muted" id="vide" hidden>Aucun site pour l'instant : connecte-toi à la Passerelle dans « Mes sites » du logiciel.</p>
+  <p class="muted">La touche montre si le site est en ligne, en panne ou en maintenance, et « MAJ » quand une nouvelle version l'attend. Appui : ouvrir le site dans MultiOutils. Appui long : relire l'état tout de suite.</p>
+</main>
+<script src="extras-pi.js"></script>
+<script>
+const el = (id) => document.getElementById(id);
+let sites = [];
+function fill(s) {
+  const current = s.siteId == null ? '' : String(s.siteId);
+  const select = el('site');
+  select.replaceChildren(new Option('Choisir un site', ''));
+  for (const site of sites) select.add(new Option(site.nom, String(site.id)));
+  if (current && !sites.some((x) => String(x.id) === current)) select.add(new Option('Site retiré', current));
+  select.value = current;
+}
+const panel = moPanel(fill);
+async function load() {
+  try {
+    const r = await fetch('http://127.0.0.1:41320/passerelle/sites', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    sites = (data.sites || []).filter((s) => Number.isInteger(s.id) && typeof s.nom === 'string');
+    el('err').hidden = true;
+    el('vide').hidden = sites.length > 0;
+  } catch {
+    el('err').hidden = false;
+    el('vide').hidden = true;
+  }
+  fill(panel.settings);
+}
+el('site').onchange = () => panel.save({ siteId: el('site').value === '' ? null : Number(el('site').value) });
+load();
+setInterval(load, 5000);
+</script>

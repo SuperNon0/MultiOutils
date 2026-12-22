@@ -148,6 +148,35 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
     });
   });
 
+  // ── Touche Stream Deck « État d'un site » ─────────────────────────────
+  ctx.registerLocalRoute('GET', /^\/passerelle\/sites$/, async (url) => {
+    if (url.searchParams.get('relire') === '1') await sites.rafraichir();
+    const e = sites.etat();
+    return {
+      horsLigne: e.horsLigne,
+      connexion: e.connexion,
+      sites: e.tous.map((s) => ({
+        id: s.id,
+        nom: s.nom,
+        etat: s.etat,
+        version: s.version,
+        nouvelleVersion: s.nouvelle_version,
+        logo: sites.logos()[s.id] ?? ''
+      }))
+    };
+  });
+  ctx.registerLocalRoute(
+    'POST',
+    /^\/passerelle\/ouvrir$/,
+    (url) => {
+      const id = Number(url.searchParams.get('id'));
+      if (!Number.isInteger(id) || id < 0 || (id !== 0 && !sites.etat().tous.some((s) => s.id === id))) return { ok: false };
+      ctx.showMainWindow({ view: 'site', siteId: id });
+      return { ok: true };
+    },
+    { nativeOnly: true }
+  );
+
   // L'agent relève les erreurs dans ce dossier : il doit exister dès qu'il est installé.
   if (fs.existsSync(fichier('agent.json'))) fs.mkdirSync(dossierPasserelle(), { recursive: true });
 

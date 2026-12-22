@@ -5383,7 +5383,7 @@ function freeze(value) {
  * @param source Source object that is being read from.
  * @returns Value of the property.
  */
-function get$1(path, source) {
+function get$2(path, source) {
     const props = path.split(".");
     return props.reduce((obj, prop) => obj && obj[prop], source);
 }
@@ -5431,11 +5431,11 @@ class I18nProvider {
     translate(key, language = this.language) {
         // When the language and default are the same, only check the language.
         if (language === I18nProvider.DEFAULT_LANGUAGE) {
-            return get$1(key, this.getTranslations(language))?.toString() || key;
+            return get$2(key, this.getTranslations(language))?.toString() || key;
         }
         // Otherwise check the language and default.
-        return (get$1(key, this.getTranslations(language))?.toString() ||
-            get$1(key, this.getTranslations(I18nProvider.DEFAULT_LANGUAGE))?.toString() ||
+        return (get$2(key, this.getTranslations(language))?.toString() ||
+            get$2(key, this.getTranslations(I18nProvider.DEFAULT_LANGUAGE))?.toString() ||
             key);
     }
     /**
@@ -8887,7 +8887,7 @@ function normalizeFields(fields, advanced = false) {
         const cfg = (sel[kind] ?? {});
         const base = { key, name: f.name || key.replace(/_/g, ' '), description: f.description, required: !!f.required, example: f.example, advanced: advanced || !!f.advanced };
         if (kind === 'number') {
-            out.push({ ...base, kind: 'number', min: num(cfg.min), max: num(cfg.max), step: typeof cfg.step === 'number' ? cfg.step : undefined, unit: typeof cfg.unit_of_measurement === 'string' ? cfg.unit_of_measurement : undefined });
+            out.push({ ...base, kind: 'number', min: num$1(cfg.min), max: num$1(cfg.max), step: typeof cfg.step === 'number' ? cfg.step : undefined, unit: typeof cfg.unit_of_measurement === 'string' ? cfg.unit_of_measurement : undefined });
         }
         else if (kind === 'boolean' || kind === 'constant') {
             out.push({ ...base, kind: 'boolean' });
@@ -8904,7 +8904,7 @@ function normalizeFields(fields, advanced = false) {
             out.push({ ...base, kind: 'color' });
         }
         else if (kind === 'color_temp') {
-            out.push({ ...base, kind: 'kelvin', min: num(cfg.min) ?? num(cfg.min_mireds) ?? 2000, max: num(cfg.max) ?? 6500, unit: 'K' });
+            out.push({ ...base, kind: 'kelvin', min: num$1(cfg.min) ?? num$1(cfg.min_mireds) ?? 2000, max: num$1(cfg.max) ?? 6500, unit: 'K' });
         }
         else if (kind === 'entity') {
             out.push({ ...base, kind: 'entity' });
@@ -8921,7 +8921,7 @@ function normalizeFields(fields, advanced = false) {
     }
     return out;
 }
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const num$1 = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 /* ───────── données de service saisies à la main ───────── */
 /**
  * Lit les données d'un service écrites en JSON ou en YAML simple
@@ -9349,9 +9349,9 @@ class HaSocket {
  *     HA, avec l'adresse et le jeton saisis dans le panneau « Connexion »
  *     (réglages globaux du plugin, gardés par le logiciel Stream Deck).
  */
-const APP = 'http://127.0.0.1:41320';
+const APP$1 = 'http://127.0.0.1:41320';
 async function appFetch(path, init = {}) {
-    const res = await fetch(APP + path, {
+    const res = await fetch(APP$1 + path, {
         ...init,
         headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
         signal: init.signal ?? AbortSignal.timeout(init.timeout ?? 5000)
@@ -9689,7 +9689,7 @@ const HA_KINDS = [
  * l'état, nom, valeur, jauge, indicateur de connexion, image (caméra,
  * pochette). Même allure que les autres touches MultiOutils.
  */
-const esc$1 = (s) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc$2 = (s) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]);
 function hexToRgb$1(hex) {
     const n = parseInt(hex.slice(1, 7), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -9703,7 +9703,7 @@ function luminance(hex) {
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 }
 /** Texte tronqué pour tenir sur la touche. */
-function fit$1(text, max) {
+function fit$2(text, max) {
     const t = text.trim();
     return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
 }
@@ -9751,7 +9751,7 @@ function renderKey(k) {
     let icon = '';
     if (!k.image) {
         if (k.iconPath)
-            icon = `<path transform="translate(${ix} ${iconTop}) scale(${scale})" d="${esc$1(k.iconPath)}" fill="${glyph}"/>`;
+            icon = `<path transform="translate(${ix} ${iconTop}) scale(${scale})" d="${esc$2(k.iconPath)}" fill="${glyph}"/>`;
         else if (k.fallback)
             icon = `<g transform="translate(${ix} ${iconTop}) scale(${scale})" fill="none" stroke="${glyph}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${k.fallback}</g>`;
     }
@@ -9773,15 +9773,15 @@ function renderKey(k) {
         parts.push(`<rect x="2" y="2" width="140" height="140" rx="20" fill="none" stroke="${alpha(k.color, 0.75)}" stroke-width="3"/>`);
     parts.push(icon);
     if (hasValue) {
-        const v = fit$1(k.value, 11);
+        const v = fit$2(k.value, 11);
         const size = v.length <= 5 ? 30 : v.length <= 8 ? 24 : 19;
         const y = k.image ? 30 : 34;
-        parts.push(`<text x="72" y="${y}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="700" fill="${text}">${esc$1(v)}</text>`);
+        parts.push(`<text x="72" y="${y}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="700" fill="${text}">${esc$2(v)}</text>`);
     }
     if (hasTitle) {
-        const t = fit$1(k.title, 14);
+        const t = fit$2(k.title, 14);
         const size = t.length <= 9 ? 21 : t.length <= 12 ? 18 : 16;
-        parts.push(`<text x="72" y="${k.gauge != null ? 122 : 128}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="600" fill="${text}" opacity="${k.unavailable ? 0.6 : 0.95}">${esc$1(t)}</text>`);
+        parts.push(`<text x="72" y="${k.gauge != null ? 122 : 128}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="600" fill="${text}" opacity="${k.unavailable ? 0.6 : 0.95}">${esc$2(t)}</text>`);
     }
     if (k.gauge != null && Number.isFinite(k.gauge)) {
         const w = Math.round((Math.max(0, Math.min(100, k.gauge)) / 100) * 104);
@@ -9795,7 +9795,7 @@ function renderKey(k) {
         parts.push(`<circle cx="18" cy="18" r="8" fill="#ef7d6b" stroke="${bg}" stroke-width="3"/>`);
     if (k.confirm) {
         parts.push(`<rect width="144" height="144" rx="22" fill="rgba(191,63,44,.92)"/>`);
-        parts.push(`<text x="72" y="66" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="${k.textColor && /^#[0-9a-f]{6}$/i.test(k.textColor) ? k.textColor : '#ffffff'}">${esc$1(fit$1(k.confirm, 12))}</text>`);
+        parts.push(`<text x="72" y="66" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="${k.textColor && /^#[0-9a-f]{6}$/i.test(k.textColor) ? k.textColor : '#ffffff'}">${esc$2(fit$2(k.confirm, 12))}</text>`);
         parts.push(`<text x="72" y="96" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="${k.textColor && /^#[0-9a-f]{6}$/i.test(k.textColor) ? k.textColor : '#ffffff'}" opacity=".9">Rappuie</text>`);
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"${k.dimmed ? ' opacity="0.35"' : ''}>${parts.join('')}</svg>`;
@@ -10047,7 +10047,7 @@ function gaugeByDefault(entity) {
  */
 const PANEL_PROFILE = 'profiles/multioutils-lumiere';
 const PANEL_ACTION = 'com.supernon0.multioutils.ha.light-panel';
-const LONG_PRESS_MS = 450;
+const LONG_PRESS_MS$1 = 450;
 const SLOTS_PER_PAGE = 8;
 const PAGES = 2;
 const SLOT_COUNT = SLOTS_PER_PAGE * PAGES;
@@ -10178,13 +10178,13 @@ function slotActive(s, st) {
         return Math.abs(s.k - a.color_temp_kelvin) <= 60;
     return false;
 }
-const esc = (s) => s.replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]);
-const fit = (t, max) => (t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t);
+const esc$1 = (s) => s.replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]);
+const fit$1 = (t, max) => (t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t);
 const lum = (hex) => {
     const [r, g, b] = hexRgb(hex);
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
-const FONT = 'font-family="Segoe UI, Arial, sans-serif"';
+const FONT$1 = 'font-family="Segoe UI, Arial, sans-serif"';
 const wrap = (body, dim = false) => `data:image/svg+xml;charset=utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"${dim ? ' opacity="0.4"' : ''}>${body}</svg>`)}`;
 function textOn(bg) {
     return lum(bg) > 0.6 ? '#15161a' : '#ffffff';
@@ -10197,7 +10197,7 @@ function renderSlot(look, s, active) {
     }
     const hex = slotHex(s);
     const ink = textOn(hex);
-    const label = s.k ? `<text x="72" y="124" text-anchor="middle" ${FONT} font-size="21" font-weight="700" fill="${ink}" opacity=".85">${s.k} K</text>` : '';
+    const label = s.k ? `<text x="72" y="124" text-anchor="middle" ${FONT$1} font-size="21" font-weight="700" fill="${ink}" opacity=".85">${s.k} K</text>` : '';
     const ring = active ? `<rect x="5" y="5" width="134" height="134" rx="19" fill="none" stroke="${ink}" stroke-width="6"/>` : '';
     const check = active ? `<path d="M50 70l15 15 30-32" fill="none" stroke="${ink}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>` : '';
     return wrap(`<rect width="144" height="144" rx="22" fill="${hex}"/>${ring}${check}${label}`);
@@ -10213,14 +10213,14 @@ function renderLevel(look, pct, index, active, lampHex) {
         const on = i <= index;
         return `<rect x="${31 + i * 17}" y="${74 - h}" width="12" height="${h}" rx="3" fill="${on ? (active ? ink : color) : ink}" opacity="${on ? 1 : 0.22}"/>`;
     }).join('');
-    return wrap(`<rect width="144" height="144" rx="22" fill="${bg}"/>${bars}<text x="72" y="118" text-anchor="middle" ${FONT} font-size="32" font-weight="700" fill="${ink}">${pct} %</text>`);
+    return wrap(`<rect width="144" height="144" rx="22" fill="${bg}"/>${bars}<text x="72" y="118" text-anchor="middle" ${FONT$1} font-size="32" font-weight="700" fill="${ink}">${pct} %</text>`);
 }
 /** Touche « Retour ». */
 function renderBack(look, name) {
     const fg = look.dark ? '#f0ede6' : '#1b1d22';
     return wrap(`<rect width="144" height="144" rx="22" fill="${look.background}"/>` +
         `<path d="M62 34 38 56l24 22M40 56h44a22 22 0 0 1 0 44h-8" fill="none" stroke="${look.accent}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>` +
-        `<text x="72" y="130" text-anchor="middle" ${FONT} font-size="19" font-weight="600" fill="${fg}">${esc(fit(name || 'Retour', 13))}</text>`);
+        `<text x="72" y="130" text-anchor="middle" ${FONT$1} font-size="19" font-weight="600" fill="${fg}">${esc$1(fit$1(name || 'Retour', 13))}</text>`);
 }
 /** Touche « Page » : 1/2 ou 2/2, avec ce que contient la page suivante. */
 function renderPage(look, page, caps, lampHex, offline) {
@@ -10228,8 +10228,8 @@ function renderPage(look, page, caps, lampHex, offline) {
     const dot = lampHex ? `<circle cx="72" cy="40" r="16" fill="${lampHex}"/>` : `<circle cx="72" cy="40" r="15" fill="none" stroke="${fg}" stroke-opacity=".35" stroke-width="3"/>`;
     const warn = offline ? `<circle cx="18" cy="18" r="8" fill="#efb36b" stroke="${look.background}" stroke-width="3"/>` : '';
     return wrap(`<rect width="144" height="144" rx="22" fill="${look.background}"/>${dot}` +
-        `<text x="72" y="94" text-anchor="middle" ${FONT} font-size="30" font-weight="700" fill="${fg}">${page + 1} / ${PAGES}</text>` +
-        `<text x="72" y="124" text-anchor="middle" ${FONT} font-size="17" fill="${fg}" opacity=".7">${esc(capsLabel(caps) === 'luminosité seule' ? 'Page' : 'Teintes')}</text>${warn}`);
+        `<text x="72" y="94" text-anchor="middle" ${FONT$1} font-size="30" font-weight="700" fill="${fg}">${page + 1} / ${PAGES}</text>` +
+        `<text x="72" y="124" text-anchor="middle" ${FONT$1} font-size="17" fill="${fg}" opacity=".7">${esc$1(capsLabel(caps) === 'luminosité seule' ? 'Page' : 'Teintes')}</text>${warn}`);
 }
 
 /**
@@ -10890,7 +10890,7 @@ function registerHaActions(env) {
                         e.holdTimer = undefined;
                         e.held = true;
                         void openPanel(e);
-                    }, LONG_PRESS_MS);
+                    }, LONG_PRESS_MS$1);
                     return;
                 }
                 await press(e);
@@ -11203,7 +11203,7 @@ function designFor(id) {
         return designs.get(id) ?? null;
     if (!loadingDesigns.has(id)) {
         loadingDesigns.add(id);
-        void get('/icons/render?id=' + encodeURIComponent(id))
+        void get$1('/icons/render?id=' + encodeURIComponent(id))
             .then((data) => designs.set(id, designMarkup(data.image)))
             // MultiOutils fermé : on réessaiera dans 10 s, sans boucle de requêtes
             .catch(() => { designs.set(id, null); setTimeout(() => designs.get(id) === null && designs.delete(id), 10000); })
@@ -11211,10 +11211,10 @@ function designFor(id) {
     }
     return null;
 }
-const text = (value) => typeof value === 'string' && value ? value : undefined;
+const text$1 = (value) => typeof value === 'string' && value ? value : undefined;
 function newPage(settings = {}, forced) {
     const { mode, bank, step, masterColumn } = settings;
-    const icon = (nav) => ({ design: text(settings[nav + 'Design']), image: text(settings[nav + 'Icon']) });
+    const icon = (nav) => ({ design: text$1(settings[nav + 'Design']), image: text$1(settings[nav + 'Icon']) });
     return {
         mode: forced ?? (mode === 'soundboards' ? mode : 'mix'),
         bank: typeof bank === 'string' ? bank : undefined,
@@ -11270,7 +11270,7 @@ function draw() {
         });
     }
 }
-async function get(path, timeout = 2200) {
+async function get$1(path, timeout = 2200) {
     const response = await fetch(BASE + path, { signal: AbortSignal.timeout(timeout) });
     if (!response.ok)
         throw new Error('HTTP ' + response.status);
@@ -11296,7 +11296,7 @@ async function listen() {
     let since = -1;
     while (watched()) {
         try {
-            const next = await get('/audio/state?since=' + since, 30000);
+            const next = await get$1('/audio/state?since=' + since, 30000);
             accept(next, since);
             since = next.revision;
         }
@@ -11314,7 +11314,7 @@ async function listen() {
 async function refreshTheme() {
     if (!watched())
         return;
-    const next = await get('/theme').catch(() => null);
+    const next = await get$1('/theme').catch(() => null);
     if (!next || ![next.accent, next.background, next.live].every((value) => /^#[0-9a-f]{6}$/i.test(value)))
         return;
     if (JSON.stringify(next) === JSON.stringify(look))
@@ -11695,6 +11695,584 @@ let AutoclickCount = (() => {
     });
     return _classThis;
 })();
+
+/**
+ * Dessins des touches « Minuteur », « État d'un site » et « Dernière couleur ».
+ * Fonctions pures (testées) : elles rendent une image data:image/svg+xml.
+ */
+const LOOK = {
+    background: '#16181c',
+    accent: '#e8c547',
+    text: '#f0ede6',
+    muted: '#9aa0a6',
+    live: '#4fc3a1',
+    warn: '#f0a04b',
+    danger: '#e85c47'
+};
+const FONT = 'Segoe UI, Arial, sans-serif';
+function esc(value) {
+    return value.replace(/[<>&"'\u0000-\u001f]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] ?? ' ');
+}
+/** Coupe un texte trop long pour une touche (avec « … »). */
+function fit(value, max) {
+    const chars = Array.from(value.trim());
+    return chars.length <= max ? chars.join('') : chars.slice(0, max - 1).join('').trimEnd() + '…';
+}
+function svg(inner, background = LOOK.background) {
+    const s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">' +
+        `<rect width="144" height="144" rx="20" fill="${background}"/>` +
+        inner +
+        '</svg>';
+    return `data:image/svg+xml;charset=utf8,${encodeURIComponent(s)}`;
+}
+function text(x, y, size, value, fill, weight = 600, opacity = 1) {
+    return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${esc(value)}</text>`;
+}
+// ── Minuteur ────────────────────────────────────────────────────────────
+/** 65 s → « 1:05 », 3725 s → « 1:02:05 ». Arrondi à la seconde supérieure. */
+function clock(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor(total / 60) % 60;
+    const s = total % 60;
+    return h
+        ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        : `${m}:${String(s).padStart(2, '0')}`;
+}
+function timerImage(v) {
+    if (v.state === 'done') {
+        const bg = v.flash ? LOOK.accent : LOOK.background;
+        const fg = v.flash ? '#16181c' : LOOK.accent;
+        return svg(text(72, 70, 30, 'Fini', fg, 700) +
+            text(72, 98, 14, 'Appuie : arrêter', fg, 500, 0.85) +
+            (v.name ? text(72, 128, 17, fit(v.name, 13), fg, 600) : ''), bg);
+    }
+    // Anneau : la part qui reste.
+    const r = 46;
+    const c = 2 * Math.PI * r;
+    const part = v.durationMs > 0 ? Math.min(1, Math.max(0, v.remainingMs / v.durationMs)) : 0;
+    const color = v.state === 'running' ? LOOK.accent : v.state === 'paused' ? LOOK.muted : LOOK.accent;
+    const ring = `<circle cx="72" cy="60" r="${r}" fill="none" stroke="#2a2d35" stroke-width="7"/>` +
+        (part > 0
+            ? `<circle cx="72" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" ` +
+                `stroke-dasharray="${(c * part).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 72 60)"/>`
+            : '');
+    const label = clock(v.state === 'idle' ? v.durationMs : v.remainingMs);
+    const size = label.length > 5 ? 21 : 29;
+    const sub = v.state === 'paused' ? 'En pause' : v.state === 'idle' ? 'Prêt' : '';
+    return svg(ring +
+        text(72, 60 + size * 0.35, size, label, LOOK.text, 700) +
+        (sub ? text(72, 84, 12, sub, LOOK.muted, 500) : '') +
+        (v.name ? text(72, 136, 16, fit(v.name, 13), LOOK.text, 600, 0.95) : ''));
+}
+/** Logo utilisable dans la touche : une image matricielle en data: seulement. */
+function rasterLogo(logo) {
+    return /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(logo) && logo.length < 280_000 ? logo : null;
+}
+function siteStatus(v) {
+    switch (v.kind) {
+        case 'site':
+            return v.site.etat === 'panne'
+                ? { label: 'En panne', color: LOOK.danger }
+                : v.site.etat === 'maintenance'
+                    ? { label: 'Maintenance', color: LOOK.warn }
+                    : { label: 'En ligne', color: LOOK.live };
+        case 'offline':
+            return { label: 'Hors ligne', color: LOOK.muted };
+        case 'login':
+            return { label: 'À reconnecter', color: LOOK.warn };
+        case 'app':
+            return { label: 'Logiciel fermé', color: LOOK.muted };
+        case 'missing':
+            return { label: 'Site retiré', color: LOOK.muted };
+        default:
+            return { label: 'Choisir un site', color: LOOK.muted };
+    }
+}
+function hasUpdate(site) {
+    return !!site.nouvelleVersion && site.nouvelleVersion !== site.version;
+}
+function siteImage(v) {
+    const { label, color } = siteStatus(v);
+    const site = 'site' in v ? v.site : undefined;
+    const name = site ? fit(site.nom, 12) : 'Site';
+    const logo = site ? rasterLogo(site.logo) : null;
+    const mark = logo
+        ? `<image x="46" y="18" width="52" height="52" xlink:href="${logo}" href="${logo}" preserveAspectRatio="xMidYMid meet"/>`
+        : `<circle cx="72" cy="44" r="26" fill="#2a2d35"/>` +
+            text(72, 54, 28, Array.from(site?.nom.trim() || '?')[0].toUpperCase(), LOOK.text, 700);
+    const dot = `<circle cx="112" cy="22" r="10" fill="${color}" stroke="${LOOK.background}" stroke-width="4"/>`;
+    const update = site && hasUpdate(site)
+        ? `<rect x="10" y="12" width="38" height="20" rx="10" fill="${LOOK.accent}"/>` + text(29, 27, 13, 'MAJ', '#16181c', 700)
+        : '';
+    return svg(mark + dot + update + text(72, 98, 19, name, LOOK.text, 700) + text(72, 124, 15, label, color, 600));
+}
+// ── Dernière couleur ────────────────────────────────────────────────────
+/** Texte lisible (noir ou blanc) sur une couleur #rrggbb. */
+function inkOn(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const lin = (v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    return l > 0.179 ? '#16181c' : '#ffffff';
+}
+function colorImage(hex) {
+    if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
+        // Pas encore de couleur : une pipette, appuyer en prend une.
+        return svg(`<g fill="none" stroke="${LOOK.accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">` +
+            '<path d="M84 34 l26 26"/><path d="M96 48 L54 90 l-14 4 4 -14 L86 38"/></g>' +
+            `<circle cx="104" cy="40" r="13" fill="${LOOK.accent}"/>` +
+            text(72, 128, 15, 'Aucune couleur', LOOK.muted, 600));
+    }
+    const value = hex.toUpperCase();
+    return svg(`<rect x="10" y="10" width="124" height="124" rx="16" fill="${value}"/>` +
+        text(72, 82, 24, value, inkOn(hex), 700), LOOK.background);
+}
+
+/**
+ * Logique du minuteur (sans Stream Deck, testée).
+ * Appui court : démarre, met en pause, reprend, ou arrête la sonnerie.
+ * Appui long : remet à zéro.
+ */
+const MAX_MS = 24 * 3600_000;
+const DEFAULT_MS = 5 * 60_000;
+function num(value) {
+    const n = typeof value === 'string' ? Number(value.replace(',', '.')) : typeof value === 'number' ? value : NaN;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+}
+/** Durée réglée, entre 1 s et 24 h (5 min si rien n'est réglé). */
+function durationOf(s) {
+    const ms = Math.round((num(s.minutes) * 60 + num(s.secondes)) * 1000);
+    if (ms <= 0)
+        return DEFAULT_MS;
+    return Math.min(MAX_MS, Math.max(1000, ms));
+}
+function newTimer(durationMs) {
+    return { state: 'idle', durationMs, endsAt: 0, leftMs: durationMs };
+}
+function remaining(t, now) {
+    if (t.state === 'running')
+        return Math.max(0, t.endsAt - now);
+    if (t.state === 'done')
+        return 0;
+    return t.leftMs;
+}
+/** Appui court. */
+function press(t, now) {
+    switch (t.state) {
+        case 'idle':
+            return { ...t, state: 'running', endsAt: now + t.durationMs };
+        case 'running':
+            return { ...t, state: 'paused', leftMs: Math.max(0, t.endsAt - now) };
+        case 'paused':
+            return { ...t, state: 'running', endsAt: now + t.leftMs };
+        default:
+            return newTimer(t.durationMs);
+    }
+}
+/** Appui long. */
+function reset(t) {
+    return newTimer(t.durationMs);
+}
+/** Avance le temps : true si le minuteur vient de sonner. */
+function tick(t, now) {
+    if (t.state === 'running' && now >= t.endsAt)
+        return { timer: { ...t, state: 'done', leftMs: 0 }, rang: true };
+    return { timer: t, rang: false };
+}
+/** Nouvelle durée réglée : prise en compte tout de suite si le minuteur est arrêté. */
+function withDuration(t, durationMs) {
+    if (t.durationMs === durationMs)
+        return t;
+    return t.state === 'idle' ? newTimer(durationMs) : { ...t, durationMs };
+}
+
+const APP = 'http://127.0.0.1:41320';
+const LONG_PRESS_MS = 450;
+async function get(path, ms = 2500) {
+    try {
+        const r = await fetch(APP + path, { signal: AbortSignal.timeout(ms) });
+        return r.ok ? (await r.json()) : null;
+    }
+    catch {
+        return null;
+    }
+}
+async function post(path) {
+    try {
+        const r = await fetch(APP + path, { method: 'POST', signal: AbortSignal.timeout(3000) });
+        return r.ok ? (await r.json().catch(() => ({}))) : null;
+    }
+    catch {
+        return null;
+    }
+}
+/** N'envoie l'image au Deck que si elle a changé. */
+class Painter {
+    last = new Map();
+    async paint(key, image) {
+        if (this.last.get(key.id) === image)
+            return;
+        this.last.set(key.id, image);
+        await key.setImage(image);
+    }
+    forget(id) {
+        this.last.delete(id);
+    }
+}
+/** Appui court / appui long sur une touche. */
+class Hold {
+    timers = new Map();
+    down(id, onLong) {
+        const h = { held: false, timer: undefined };
+        h.timer = setTimeout(() => {
+            h.timer = undefined;
+            h.held = true;
+            onLong();
+        }, LONG_PRESS_MS);
+        this.timers.set(id, h);
+    }
+    /** true si c'était un appui court. */
+    up(id) {
+        const h = this.timers.get(id);
+        this.timers.delete(id);
+        if (!h)
+            return false;
+        if (h.timer)
+            clearTimeout(h.timer);
+        return !h.held;
+    }
+}
+const timers = new Map();
+/** Gardé quand la touche disparaît (changement de page) : le minuteur continue. */
+const timerMemory = new Map();
+const timerPaint = new Painter();
+const timerHold = new Hold();
+let flash = false;
+let timerLoop = null;
+function timerName(s) {
+    return typeof s.nom === 'string' ? s.nom.slice(0, 40) : '';
+}
+function remember(e) {
+    timerMemory.set(e.key.id, { timer: e.timer, settings: e.settings });
+}
+async function drawTimer(e) {
+    const now = Date.now();
+    await timerPaint.paint(e.key, timerImage({
+        state: e.timer.state,
+        remainingMs: remaining(e.timer, now),
+        durationMs: e.timer.durationMs,
+        name: timerName(e.settings),
+        flash
+    }));
+}
+function onRang(settings) {
+    if (settings.prevenir === false)
+        return;
+    const nom = timerName(settings);
+    void post(`/streamdeck/minuteur?nom=${encodeURIComponent(nom)}`);
+}
+/** Boucle des minuteurs : tourne tant qu'un minuteur est en marche ou sonne. */
+function ensureLoop() {
+    if (timerLoop)
+        return;
+    timerLoop = setInterval(() => {
+        const now = Date.now();
+        flash = !flash;
+        let active = false;
+        // minuteurs dont la touche n'est pas affichée : ils sonnent quand même
+        for (const [id, m] of timerMemory) {
+            if (timers.has(id))
+                continue;
+            const r = tick(m.timer, now);
+            if (r.rang) {
+                m.timer = r.timer;
+                onRang(m.settings);
+            }
+            if (r.timer.state === 'running')
+                active = true;
+        }
+        for (const e of timers.values()) {
+            const r = tick(e.timer, now);
+            if (r.rang) {
+                e.timer = r.timer;
+                remember(e);
+                onRang(e.settings);
+            }
+            if (e.timer.state === 'running' || e.timer.state === 'done')
+                active = true;
+            void drawTimer(e);
+        }
+        if (!active && timerLoop) {
+            clearInterval(timerLoop);
+            timerLoop = null;
+        }
+    }, 500);
+}
+let TimerKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.timer' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        async onWillAppear(ev) {
+            const key = ev.action;
+            const settings = (ev.payload.settings ?? {});
+            const known = timerMemory.get(key.id)?.timer;
+            const timer = known ? withDuration(known, durationOf(settings)) : newTimer(durationOf(settings));
+            const e = { key, settings, timer };
+            timers.set(key.id, e);
+            timerPaint.forget(key.id);
+            await key.setTitle('');
+            await drawTimer(e);
+            if (timer.state === 'running' || timer.state === 'done')
+                ensureLoop();
+        }
+        onWillDisappear(ev) {
+            const id = ev.action.id;
+            const e = timers.get(id);
+            if (e)
+                remember(e);
+            timers.delete(id);
+        }
+        async onDidReceiveSettings(ev) {
+            const e = timers.get(ev.action.id);
+            if (!e)
+                return;
+            e.settings = (ev.payload.settings ?? {});
+            e.timer = withDuration(e.timer, durationOf(e.settings));
+            remember(e);
+            await drawTimer(e);
+        }
+        onKeyDown(ev) {
+            const id = ev.action.id;
+            timerHold.down(id, () => {
+                const e = timers.get(id);
+                if (!e)
+                    return;
+                e.timer = reset(e.timer);
+                remember(e);
+                void drawTimer(e);
+            });
+        }
+        async onKeyUp(ev) {
+            const id = ev.action.id;
+            if (!timerHold.up(id))
+                return;
+            const e = timers.get(id);
+            if (!e)
+                return;
+            e.timer = press(e.timer, Date.now());
+            remember(e);
+            await drawTimer(e);
+            if (e.timer.state === 'running')
+                ensureLoop();
+        }
+    });
+    return _classThis;
+})();
+const siteKeys = new Map();
+const sitePaint = new Painter();
+const siteHold = new Hold();
+let sitesData = null;
+let sitesLoop = null;
+let sitesTurn = 0;
+function siteIdOf(settings) {
+    const v = settings?.siteId;
+    const n = typeof v === 'string' ? Number(v) : v;
+    return typeof n === 'number' && Number.isInteger(n) && n >= 0 && v !== '' ? n : null;
+}
+function siteView(data, siteId) {
+    if (siteId == null)
+        return { kind: 'none' };
+    if (!data)
+        return { kind: 'app' };
+    const site = data.sites.find((s) => s.id === siteId);
+    if (data.connexion)
+        return { kind: 'login', site };
+    if (data.horsLigne)
+        return { kind: 'offline', site };
+    return site ? { kind: 'site', site } : { kind: 'missing' };
+}
+async function drawSites() {
+    for (const s of siteKeys.values())
+        await sitePaint.paint(s.key, siteImage(siteView(sitesData, s.siteId)));
+}
+async function readSites(relire = false) {
+    const turn = ++sitesTurn;
+    const data = await get(`/passerelle/sites${relire ? '?relire=1' : ''}`, relire ? 12000 : 2500);
+    if (turn !== sitesTurn)
+        return;
+    sitesData = data && Array.isArray(data.sites) ? data : null;
+    await drawSites();
+}
+let sitesTicks = 0;
+function startSitesLoop() {
+    if (sitesLoop)
+        return;
+    // Toutes les 15 s ; une fois par minute, le logiciel relit la liste du hub.
+    sitesLoop = setInterval(() => {
+        if (!siteKeys.size) {
+            if (sitesLoop)
+                clearInterval(sitesLoop);
+            sitesLoop = null;
+            return;
+        }
+        sitesTicks = (sitesTicks + 1) % 4;
+        void readSites(sitesTicks === 0);
+    }, 15_000);
+}
+let SiteStatusKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.site-status' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        async onWillAppear(ev) {
+            const key = ev.action;
+            siteKeys.set(key.id, { key, siteId: siteIdOf(ev.payload.settings) });
+            sitePaint.forget(key.id);
+            await key.setTitle('');
+            await drawSites();
+            startSitesLoop();
+            void readSites();
+        }
+        onWillDisappear(ev) {
+            siteKeys.delete(ev.action.id);
+        }
+        async onDidReceiveSettings(ev) {
+            const s = siteKeys.get(ev.action.id);
+            if (!s)
+                return;
+            s.siteId = siteIdOf(ev.payload.settings);
+            await drawSites();
+        }
+        onKeyDown(ev) {
+            const key = ev.action;
+            // appui long : relire l'état tout de suite
+            siteHold.down(key.id, () => {
+                void readSites(true).then(() => (sitesData ? key.showOk() : key.showAlert()));
+            });
+        }
+        async onKeyUp(ev) {
+            const key = ev.action;
+            if (!siteHold.up(key.id))
+                return;
+            const id = siteKeys.get(key.id)?.siteId;
+            if (id == null)
+                return key.showAlert();
+            const r = await post(`/passerelle/ouvrir?id=${id}`);
+            if (!r?.ok)
+                await key.showAlert();
+        }
+    });
+    return _classThis;
+})();
+// ── Dernière couleur prise ──────────────────────────────────────────────
+const colorKeys = new Map();
+const colorPaint = new Painter();
+const colorHold = new Hold();
+let lastHex = null;
+let colorLoop = null;
+let colorsRead = false;
+async function readColor() {
+    const data = await get('/colorpicker/colors');
+    colorsRead = data != null;
+    lastHex = data?.colors?.[0] ?? null;
+    for (const key of colorKeys.values())
+        await colorPaint.paint(key, colorImage(lastHex));
+}
+async function startPipette(key) {
+    if (!(await post('/command/colorpicker.start')))
+        await key.showAlert();
+}
+let ColorLastKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.color-last' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        async onWillAppear(ev) {
+            const key = ev.action;
+            colorKeys.set(key.id, key);
+            colorPaint.forget(key.id);
+            await colorPaint.paint(key, colorImage(lastHex));
+            if (!colorLoop) {
+                colorLoop = setInterval(() => {
+                    if (!colorKeys.size) {
+                        if (colorLoop)
+                            clearInterval(colorLoop);
+                        colorLoop = null;
+                        return;
+                    }
+                    void readColor();
+                }, 2000);
+            }
+            void readColor();
+        }
+        onWillDisappear(ev) {
+            colorKeys.delete(ev.action.id);
+        }
+        onKeyDown(ev) {
+            const key = ev.action;
+            // appui long : prendre une nouvelle couleur
+            colorHold.down(key.id, () => void startPipette(key));
+        }
+        async onKeyUp(ev) {
+            const key = ev.action;
+            if (!colorHold.up(key.id))
+                return;
+            if (colorsRead && !lastHex)
+                return startPipette(key);
+            const r = await post('/colorpicker/copy-last');
+            if (r?.ok) {
+                await key.showOk();
+                void readColor();
+            }
+            else if (r) {
+                await startPipette(key); // aucune couleur encore : on en prend une
+            }
+            else {
+                await key.showAlert(); // logiciel fermé
+            }
+        }
+    });
+    return _classThis;
+})();
+function registerExtraActions() {
+    streamDeck.actions.registerAction(new TimerKey());
+    streamDeck.actions.registerAction(new SiteStatusKey());
+    streamDeck.actions.registerAction(new ColorLastKey());
+}
 
 /**
  * Plugin Stream Deck MultiOutils (docs/00 §8) : chaque touche appelle le
@@ -12253,6 +12831,8 @@ streamDeck.actions.registerAction(new DesktopShow());
 // Home Assistant (une touche par modèle) + touches PC.
 registerHaActions({ theme: () => theme });
 registerAudioActions();
+// Minuteur, état d'un site de la Passerelle, dernière couleur prise.
+registerExtraActions();
 void streamDeck.connect();
 // Animation des touches « en cours » : alterne le halo ~toutes les 500 ms.
 setInterval(() => {

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Trois nouvelles touches Stream Deck",
+    "nouveautes": [
+      "Stream Deck : touche « Minuteur ». Tu règles la durée et un nom dans le panneau de la touche. Un appui lance, met en pause ou reprend, et le temps qui reste s’affiche sur la touche avec un anneau. Quand c’est fini, la touche clignote et MultiOutils te prévient. Un appui long remet à zéro. Le minuteur continue si tu changes de page.",
+      "Stream Deck : touche « État d’un site ». Tu choisis un site de la Passerelle : la touche montre son logo et s’il est en ligne, en panne ou en maintenance, avec « MAJ » quand une nouvelle version l’attend. Un appui ouvre le site dans MultiOutils, un appui long relit l’état tout de suite.",
+      "Stream Deck : touche « Dernière couleur ». Elle prend la couleur de ta dernière prise à la pipette, avec son code. Un appui recopie le code, un appui long ouvre la pipette pour en prendre une autre.",
+      "Le plugin Stream Deck 0.14.0.0 est disponible dans Paramètres → Mises à jour."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",

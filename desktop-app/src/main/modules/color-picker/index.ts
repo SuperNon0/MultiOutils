@@ -233,6 +233,19 @@ export function createColorPickerMainModule(): MainToolModule {
         const history = getHistory().filter((c) => typeof c?.hex === 'string' && /^#[0-9a-f]{6}$/i.test(c.hex));
         return { colors: history.map((c) => c.hex.toLowerCase()), last: history[0]?.pickedAt ?? null, library: getLibrary() };
       });
+      // Touche « Dernière couleur » : recopie la dernière couleur prise, au format choisi alors.
+      ctx.registerLocalRoute(
+        'POST',
+        /^\/colorpicker\/copy-last$/,
+        () => {
+          const last = getHistory().find((c) => typeof c?.hex === 'string' && /^#[0-9a-f]{6}$/i.test(c.hex));
+          if (!last) return { ok: false };
+          const text = typeof last.formatted === 'string' && last.formatted.trim() ? last.formatted : last.hex;
+          clipboard.writeText(text);
+          return { ok: true, hex: last.hex.toLowerCase(), formatted: text };
+        },
+        { nativeOnly: true }
+      );
     },
 
     trayMenuItems(hostCtx: MainHostContext) {

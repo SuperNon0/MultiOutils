@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "MultiOutils",
-  "Version": "0.13.3.0",
+  "Version": "0.14.0.0",
   "Author": "SuperNon0",
   "UUID": "com.supernon0.multioutils",
   "Description": "Pilote MultiOutils (captures, presse-papiers, bureau, autoclic) et Home Assistant : entités, services, états en direct, touches PC. Nécessite l'application MultiOutils lancée (Home Assistant peut aussi se connecter directement).",
@@ -132,6 +132,21 @@
         {
           "Image": "imgs/key-pipette"
         }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.color-last",
+      "Name": "Dernière couleur",
+      "Tooltip": "Montre la dernière couleur prise à la pipette ; appui pour la recopier, appui long pour en prendre une autre",
+      "Icon": "imgs/color-last",
+      "PropertyInspectorPath": "ui/color-last.html",
+      "States": [
+        {
+          "Image": "imgs/key-color-last"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
       ]
     },
     {
@@ -268,6 +283,36 @@
         {
           "Image": "imgs/key-desktop-show"
         }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.timer",
+      "Name": "Minuteur",
+      "Tooltip": "Compte à rebours sur la touche ; appui pour lancer ou mettre en pause, appui long pour remettre à zéro",
+      "Icon": "imgs/timer",
+      "PropertyInspectorPath": "ui/timer.html",
+      "States": [
+        {
+          "Image": "imgs/key-timer"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.site-status",
+      "Name": "État d'un site",
+      "Tooltip": "Montre si un site de la Passerelle répond ; appui pour l'ouvrir dans MultiOutils",
+      "Icon": "imgs/site-status",
+      "PropertyInspectorPath": "ui/site-status.html",
+      "States": [
+        {
+          "Image": "imgs/key-site-status"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
       ]
     },
     {

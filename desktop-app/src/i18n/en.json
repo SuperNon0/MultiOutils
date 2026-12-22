@@ -270,6 +270,7 @@
   "colorpicker.history": "Recent colors",
   "colorpicker.historyEmpty": "No color picked yet.",
   "colorpicker.copyTooltip": "Copy this code",
+  "streamdeck.timerDone": "Timer finished",
   "colorpicker.copied": "{code} copied to clipboard",
   "colorpicker.clear": "Clear history",
   "colorpicker.mine": "My colours",

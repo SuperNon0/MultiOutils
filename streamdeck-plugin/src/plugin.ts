@@ -11,6 +11,7 @@ import { registerHaActions } from './ha/actions';
 import { registerAudioActions } from './audio/actions';
 import { DesktopToggleHide, DesktopPeek } from './desktop-visibility';
 import { AutoclickTime, AutoclickCount } from './autoclick-progress';
+import { registerExtraActions } from './extras/actions';
 
 /**
  * Plugin Stream Deck MultiOutils (docs/00 §8) : chaque touche appelle le
@@ -412,6 +413,8 @@ streamDeck.actions.registerAction(new DesktopShow());
 // Home Assistant (une touche par modèle) + touches PC.
 registerHaActions({ theme: () => theme });
 registerAudioActions();
+// Minuteur, état d'un site de la Passerelle, dernière couleur prise.
+registerExtraActions();
 
 void streamDeck.connect();
 
