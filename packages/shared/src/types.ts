@@ -7,7 +7,20 @@
 export type RemoteState = 'none' | 'sent' | 'error';
 
 /** Types de capture proposés par le module screenshot. */
-export type CaptureType = 'fullscreen' | 'region' | 'window' | 'screen' | 'delayed';
+export type CaptureType =
+  | 'fullscreen'
+  | 'region'
+  | 'window'
+  | 'screen'
+  | 'delayed'
+  /** Refait la dernière zone capturée, sans la retracer. */
+  | 'lastRegion'
+  /** Page qui défile : une zone, puis défilement et collage automatiques. */
+  | 'scrolling'
+  /** Enregistre une zone en GIF ou en vidéo (un second appui arrête). */
+  | 'record'
+  /** Épingle une zone de l'écran au-dessus des fenêtres. */
+  | 'pin';
 
 /** Formats d'export supportés. WebP arrivera avec l'éditeur (voir docs/06). */
 export type ImageFormat = 'png' | 'jpg' | 'webp';

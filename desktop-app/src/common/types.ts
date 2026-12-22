@@ -7,15 +7,42 @@ import type { NotifSettings } from './notifications';
 
 export type Language = 'fr' | 'en';
 
-export type ShortcutId = 'fullscreen' | 'region' | 'window' | 'delayed';
+export type ShortcutId =
+  | 'fullscreen'
+  | 'region'
+  | 'window'
+  | 'delayed'
+  | 'lastRegion'
+  | 'scrolling'
+  | 'record'
+  | 'pin';
 
-/** Raccourcis par défaut (docs/00 §1.2). */
+/**
+ * Raccourcis par défaut (docs/00 §1.2). Les outils ajoutés en 0.24 n'en ont
+ * pas : un raccourci global prendrait la combinaison aux autres logiciels.
+ */
 export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   fullscreen: 'PrintScreen',
   region: 'CommandOrControl+Shift+S',
   window: 'CommandOrControl+Shift+W',
-  delayed: 'CommandOrControl+Shift+D'
+  delayed: 'CommandOrControl+Shift+D',
+  lastRegion: '',
+  scrolling: '',
+  record: '',
+  pin: ''
 };
+
+/** Format d'un enregistrement de zone. */
+export type RecordFormat = 'gif' | 'video';
+
+/** Dernière zone capturée (coordonnées de l'écran, en points, pas en pixels). */
+export interface LastRegion {
+  displayId: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /**
  * Couleurs d'accent d'Encre (interface commune du hub). Depuis Encre 1.4 la
@@ -74,6 +101,10 @@ export interface AppSettings {
   hideAppDuringCapture: boolean;
   captureAllScreens: boolean;
   delayedSeconds: number;
+  /** Enregistrement d'une zone : GIF ou vidéo. */
+  recordFormat: RecordFormat;
+  /** Dernière zone capturée, refaite par « Refaire la dernière zone ». */
+  lastRegion: LastRegion | null;
   /** Compteur pour la variable {counter} du modèle de nom. */
   counter: number;
   /** Vidage auto de la corbeille après N jours (0 = jamais, docs/03 §7). */
@@ -236,6 +267,8 @@ export interface DisplayInfo {
 
 export interface CaptureTakeOptions {
   displayId?: number;
+  /** Enregistrement : format voulu (sinon celui des réglages). */
+  format?: RecordFormat;
 }
 
 export type LibraryView = 'library' | 'trash';
@@ -272,6 +305,7 @@ export type LibraryAction =
   | { action: 'copy'; id: string }
   | { action: 'saveAs'; id: string }
   | { action: 'reveal'; id: string }
+  | { action: 'pin'; id: string }
   | { action: 'setFolder'; ids: string[]; folderId: string | null }
   | { action: 'favorite'; ids: string[]; value: boolean }
   | { action: 'addTag'; ids: string[]; tagId: string }
@@ -281,10 +315,14 @@ export type LibraryAction =
 
 export type { Folder, Tag };
 
-export type QuickbarAction = 'edit' | 'copy' | 'saveAs' | 'send' | 'delete' | 'translate';
+export type QuickbarAction = 'edit' | 'copy' | 'saveAs' | 'send' | 'delete' | 'translate' | 'pin';
+
+/** Ce que deviendra la zone tracée. */
+export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin';
 
 export interface RegionShot {
   dataUrl: string;
+  purpose: RegionPurpose;
   /** Ratio px physiques / px CSS de l'overlay (mise à l'échelle DPI). */
   scale: number;
   width: number;
@@ -305,6 +343,39 @@ export interface RegionRect {
   y: number;
   width: number;
   height: number;
+}
+
+/** Image d'une capture épinglée, demandée par sa fenêtre. */
+export interface PinImage {
+  dataUrl: string;
+  /** Vient-elle de la galerie ? (sinon « Garder dans la galerie » est proposé) */
+  saved: boolean;
+}
+
+/** Réglages d'un enregistrement de zone, lus par la fenêtre qui enregistre. */
+export interface RecordConfig {
+  sourceId: string;
+  format: RecordFormat;
+  /** Taille de l'écran en points (la vidéo reçue peut être en pixels). */
+  displayWidth: number;
+  displayHeight: number;
+  /** Taille de l'écran en pixels réels. */
+  physicalWidth: number;
+  physicalHeight: number;
+  /** Zone, en points, depuis le coin de l'écran. */
+  rect: RegionRect;
+  fps: number;
+  /** Durée maximale (s) : l'enregistrement s'arrête seul. */
+  maxSeconds: number;
+}
+
+/** État affiché par la petite barre d'enregistrement. */
+export interface RecordState {
+  format: RecordFormat;
+  startedAt: number;
+  maxSeconds: number;
+  /** Enregistrement terminé, fichier en cours d'écriture. */
+  saving: boolean;
 }
 
 export interface PickerItem {

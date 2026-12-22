@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 
 /**
  * Barre d'actions rapides post-capture (docs/00 §1.1) :
- * Éditer · Copier · Enregistrer sous… · Envoyer au serveur · Traduire (IA) · Supprimer.
+ * Éditer · Copier · Enregistrer sous… · Envoyer au serveur · Traduire (IA) · Épingler · Supprimer.
  */
 export function QuickBar({ captureId }: { captureId: string }): ReactNode {
   const { t } = useI18n();
@@ -59,6 +59,10 @@ export function QuickBar({ captureId }: { captureId: string }): ReactNode {
       >
         <Icon name="sparkle" size={20} />
         <span>{t('quickbar.translate')}</span>
+      </button>
+      <button type="button" className="quickbar-btn" title={t('quickbar.pinHint')} onClick={() => act('pin')}>
+        <Icon name="pin" size={20} />
+        <span>{t('quickbar.pin')}</span>
       </button>
       <button
         type="button"

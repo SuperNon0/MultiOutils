@@ -372,6 +372,30 @@ export interface PreloadApi {
     action(captureId: string, action: QuickbarAction): Promise<void>;
     hover(hovering: boolean): void;
   };
+  /** Fenêtre d'une capture épinglée (pin.ts). */
+  pin: {
+    image(): Promise<import('./types').PinImage | null>;
+    move(dx: number, dy: number): void;
+    /** steps > 0 agrandit ; (fx, fy) : point fixe dans la fenêtre, de 0 à 1. */
+    zoom(steps: number, fx: number, fy: number): void;
+    opacity(steps: number): void;
+    menu(): void;
+    close(): void;
+  };
+  /** Enregistrement d'une zone (record.ts) : fenêtre cachée et petite barre. */
+  record: {
+    config(): Promise<import('./types').RecordConfig | null>;
+    started(): void;
+    chunk(data: Uint8Array): void;
+    done(ext: string): void;
+    failed(message: string): void;
+    state(): Promise<import('./types').RecordState | null>;
+    onState(cb: (state: import('./types').RecordState | null) => void): Unsubscribe;
+    stop(): void;
+    cancel(): void;
+    /** Fenêtre cachée : la barre a demandé l'arrêt. */
+    onStop(cb: () => void): Unsubscribe;
+  };
   remote: {
     getConfig(): Promise<import('./types').RemoteConfig>;
     /** token : undefined = inchangé · '' = effacé · sinon remplacé. */

@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import type { Display, NativeImage } from 'electron';
-import type { RegionRect, RegionShot } from '../../../common/types';
+import type { RegionPurpose, RegionRect, RegionShot } from '../../../common/types';
 import { loadRenderer, preloadPath } from '../../windows';
 import { captureDisplays, clamp, hideAppWindows } from './utils';
 
@@ -8,6 +8,24 @@ interface Shot {
   image: NativeImage;
   display: Display;
 }
+
+/** Zone tracée, avec l'écran figé déjà rogné. */
+export interface RegionSelection {
+  purpose: RegionPurpose;
+  image: NativeImage;
+  display: Display;
+  /** Zone en points, depuis le coin de l'écran. */
+  rect: RegionRect;
+  /**
+   * Réaffiche les fenêtres de MultiOutils. Déjà fait pour une capture ou une
+   * épingle ; à appeler à la fin pour une page qui défile ou un enregistrement
+   * (les fenêtres restent cachées pendant ce temps).
+   */
+  restore(): void;
+}
+
+/** Ces usages gardent MultiOutils caché après le tracé. */
+const KEEP_HIDDEN: RegionPurpose[] = ['scroll', 'record'];
 
 /**
  * Capture de zone (docs/00 §1.1) : gèle chaque écran, affiche un overlay
@@ -20,16 +38,18 @@ export class RegionFlow {
   private restoreWindows: (() => void) | null = null;
   /** Entre l'appui et l'affichage : un second appui est ignoré (sinon l'app restait masquée). */
   private starting = false;
+  private purpose: RegionPurpose = 'capture';
 
-  constructor(private onSelect: (image: NativeImage) => void) {}
+  constructor(private onSelect: (selection: RegionSelection) => void) {}
 
   isActive(): boolean {
     return this.overlays.length > 0;
   }
 
-  async start(hideAppDuringCapture = true): Promise<void> {
+  async start(hideAppDuringCapture = true, purpose: RegionPurpose = 'capture'): Promise<void> {
     if (this.isActive() || this.starting) return;
     this.starting = true;
+    this.purpose = purpose;
     try {
       await this.open(hideAppDuringCapture);
     } finally {
@@ -105,6 +125,7 @@ export class RegionFlow {
       dataUrl: `data:image/jpeg;base64,${entry.image.toJPEG(90).toString('base64')}`,
       width,
       height,
+      purpose: this.purpose,
       scale: width / entry.display.bounds.width
     };
   }
@@ -120,21 +141,41 @@ export class RegionFlow {
     const w = clamp(Math.round(rect.width * scale), 1, imgW - x);
     const h = clamp(Math.round(rect.height * scale), 1, imgH - y);
     const cropped = entry.image.crop({ x, y, width: w, height: h });
-    this.finish();
-    this.onSelect(cropped);
+    const purpose = this.purpose;
+    const keep = KEEP_HIDDEN.includes(purpose);
+    const restore = this.finish(!keep);
+    this.onSelect({
+      purpose,
+      image: cropped,
+      display: entry.display,
+      // Zone ramenée aux pixels réellement rognés, puis en points.
+      rect: { x: x / scale, y: y / scale, width: w / scale, height: h / scale },
+      restore: keep ? restore : () => {}
+    });
   }
 
   cancel(): void {
-    this.finish();
+    this.finish(true);
   }
 
-  private finish(): void {
+  /** Ferme les overlays ; rend la fonction qui réaffiche l'app si on ne l'a pas fait. */
+  private finish(restoreNow: boolean): () => void {
     for (const win of this.overlays) {
       if (!win.isDestroyed()) win.destroy();
     }
     this.overlays = [];
     this.shots.clear();
-    this.restoreWindows?.();
+    const restore = this.restoreWindows ?? (() => {});
     this.restoreWindows = null;
+    if (restoreNow) {
+      restore();
+      return () => {};
+    }
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      restore();
+    };
   }
 }

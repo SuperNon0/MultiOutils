@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Capture, CaptureType } from '@multioutils/shared';
-import type { AppSettings, DisplayInfo } from '../../../../common/types';
+import type { AppSettings, CaptureTakeOptions, DisplayInfo } from '../../../../common/types';
 import { ui } from '../../encre/ui';
 import { useHost } from '../../host/context';
 import { Icon } from '../../host/Icon';
@@ -37,8 +37,32 @@ export function ScreenshotPanel(): ReactNode {
     return window.api.settings.onChanged(setSettings);
   }, []);
 
-  const take = (type: CaptureType, displayId?: number): void => {
-    void window.api.capture.take(type, displayId != null ? { displayId } : undefined);
+  const take = (type: CaptureType, opts?: CaptureTakeOptions): void => {
+    void window.api.capture.take(type, opts);
+  };
+
+  /** Les autres façons de capturer, dans le menu « ⋯ ». */
+  const more = (anchor: HTMLElement): void => {
+    const key = (id: keyof AppSettings['shortcuts']): string | undefined =>
+      settings?.shortcuts[id] ? displayAccelerator(settings.shortcuts[id], lang) : undefined;
+    ui.menu(
+      anchor,
+      [
+        {
+          icone: 'refresh',
+          texte: t('screenshot.more.lastRegion'),
+          touche: key('lastRegion'),
+          action: () => take('lastRegion')
+        },
+        { icone: 'rows', texte: t('screenshot.more.scrolling'), touche: key('scrolling'), action: () => take('scrolling') },
+        null,
+        { icone: 'film', texte: t('screenshot.more.recordGif'), action: () => take('record', { format: 'gif' }) },
+        { icone: 'play', texte: t('screenshot.more.recordVideo'), action: () => take('record', { format: 'video' }) },
+        null,
+        { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') }
+      ],
+      { titre: t('screenshot.more.title') }
+    );
   };
 
   if (editing) {
@@ -91,7 +115,7 @@ export function ScreenshotPanel(): ReactNode {
                       w: display.width,
                       h: display.height
                     }),
-                    action: () => take('screen', display.id)
+                    action: () => take('screen', { displayId: display.id })
                   })),
                   { titre: t('tray.capture.screenMenu') }
                 )
@@ -106,6 +130,16 @@ export function ScreenshotPanel(): ReactNode {
             <Icon name="clock" />
             {t('screenshot.actions.delayed')}
             {settings ? <span className="mono muted">{settings.delayedSeconds} s</span> : null}
+          </button>
+          <button
+            type="button"
+            className="btn ico"
+            aria-haspopup="menu"
+            title={t('screenshot.more.title')}
+            aria-label={t('screenshot.more.title')}
+            onClick={(e) => more(e.currentTarget)}
+          >
+            <Icon name="dots" />
           </button>
         </div>
       </div>

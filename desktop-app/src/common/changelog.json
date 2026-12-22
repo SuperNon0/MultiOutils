@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Capture : quatre nouvelles façons de capturer",
+    "nouveautes": [
+      "Refaire la dernière zone : une nouvelle capture au même endroit que la dernière zone tracée, en un appui, sans la retracer.",
+      "Page qui défile : trace la zone, MultiOutils fait défiler la page tout seul et colle les morceaux en une seule grande image. Un en-tête qui reste en haut n’est gardé qu’une fois. Échap arrête plus tôt.",
+      "Enregistrer une zone en GIF ou en vidéo : trace la zone, une petite barre montre le temps et le bouton « Arrêter ». Le GIF dure 1 minute au plus, la vidéo 10 minutes. Les fichiers vont dans le dossier « Enregistrements », à côté de tes captures. Le format par défaut se choisit dans Paramètres → Capture.",
+      "Épingler à l’écran : une zone ou une capture de la galerie reste affichée au-dessus de toutes les fenêtres. Glisse-la pour la déplacer, molette pour la taille, Ctrl + molette pour la transparence, double-clic pour la fermer. Clic droit : copier, garder dans la galerie, taille réelle.",
+      "Tout se trouve dans le bouton « ⋯ » à côté des boutons de capture, dans le menu de l’icône près de l’horloge, et « Épingler » dans la barre qui suit une capture.",
+      "Chaque nouveauté peut avoir son raccourci (Paramètres → Raccourcis). Il n’y en a pas au départ, pour ne pas prendre une combinaison à un autre logiciel.",
+      "Le plugin Stream Deck 0.14.0.0 ajoute cinq touches : Refaire la dernière zone, Page qui défile, Enregistrer en GIF, Enregistrer en vidéo et Épingler une zone. Il est disponible dans Paramètres → Mises à jour."
+    ]
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",

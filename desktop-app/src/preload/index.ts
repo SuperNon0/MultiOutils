@@ -311,6 +311,26 @@ const api: PreloadApi = {
       ipcRenderer.invoke('quickbar:action', captureId, action),
     hover: (hovering: boolean) => ipcRenderer.send('quickbar:hover', hovering)
   },
+  pin: {
+    image: () => ipcRenderer.invoke('pin:image'),
+    move: (dx, dy) => ipcRenderer.send('pin:move', dx, dy),
+    zoom: (steps, fx, fy) => ipcRenderer.send('pin:zoom', steps, fx, fy),
+    opacity: (steps) => ipcRenderer.send('pin:opacity', steps),
+    menu: () => ipcRenderer.send('pin:menu'),
+    close: () => ipcRenderer.send('pin:close')
+  },
+  record: {
+    config: () => ipcRenderer.invoke('record:config'),
+    started: () => ipcRenderer.send('record:started'),
+    chunk: (data) => ipcRenderer.send('record:chunk', data),
+    done: (ext) => ipcRenderer.send('record:done', ext),
+    failed: (message) => ipcRenderer.send('record:failed', message),
+    state: () => ipcRenderer.invoke('record:state'),
+    onState: (cb) => subscribe('record:state', cb),
+    stop: () => ipcRenderer.send('record:stop'),
+    cancel: () => ipcRenderer.send('record:cancel'),
+    onStop: (cb) => subscribe<void>('record:stop', () => cb())
+  },
   remote: {
     getConfig: () => ipcRenderer.invoke('remote:getConfig'),
     setConfig: (url: string, token?: string) =>
