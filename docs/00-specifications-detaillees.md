@@ -196,12 +196,16 @@ et que l'organisation survit au redémarrage.
 ### 5.3 Mises à jour (à la demande, bouton)
 
 Flux détaillé :
-1. L'utilisateur clique **« Vérifier les mises à jour »** (Paramètres ou menu tray).
+1. L'utilisateur clique **« Vérifier les mises à jour »** (Paramètres ou menu tray) ; ouvrir
+   Paramètres → Mise à jour lance aussi la recherche.
 2. L'app interroge les **GitHub Releases** du dépôt public (via `electron-updater`).
 3. Si une version plus récente existe : afficher la version + les notes, bouton
    **« Télécharger et installer »**.
 4. Téléchargement → vérification → invite à redémarrer → installation.
 5. Aucune mise à jour forcée ; l'utilisateur décide.
+6. Tout se passe dans le logiciel, jamais par le hub : la page reste utilisable quand la
+   Passerelle est arrêtée (Noë, 22/12/2026). Le hub peut aussi demander la mise à jour
+   par l'agent, en plus.
 
 > Détail « côté serveur » (mise à jour du site) dans `02-demarrage.md` §5.
 

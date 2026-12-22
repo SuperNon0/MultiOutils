@@ -76,7 +76,7 @@ export const GROUPES: Array<[string, string]> = [
 ];
 
 /** Les sections des Paramètres : communes, puis celles du logiciel (MultiOutils). */
-export function settingsSections(modules: ToolModule[], agent = false): SectionDef[] {
+export function settingsSections(modules: ToolModule[]): SectionDef[] {
   return [
     {
       id: 'appearance',
@@ -211,9 +211,10 @@ export function settingsSections(modules: ToolModule[], agent = false): SectionD
       title: 'params.maj',
       sub: 'params.maj.sub',
       icon: 'download',
-      keywords: ['settings.updates.check'],
-      // sans agent du panel, la mise à jour du logiciel reste ici en attendant
-      lien: agent ? '/panel/mises-a-jour' : undefined
+      keywords: ['settings.updates.check', 'params.majSites'],
+      // Toujours ici, jamais un lien vers le hub : le logiciel se met à jour
+      // depuis GitHub, même quand la Passerelle est arrêtée.
+      aide: 'settings.updates.how'
     },
     {
       id: 'erreurs',
@@ -260,7 +261,7 @@ export function SettingsView({ settings, version, section, modules, update, onOu
     lire();
     return window.api.panel.onChange(lire);
   }, []);
-  const sections = useMemo(() => settingsSections(modules, !!panel?.agentInstalle), [modules, panel?.agentInstalle]);
+  const sections = useMemo(() => settingsSections(modules), [modules]);
   const [active, setActive] = useState(section?.id ?? 'appearance');
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(0);
@@ -418,7 +419,7 @@ export function SettingsView({ settings, version, section, modules, update, onOu
             {current.id === 'server' && <ServerSection onSaved={flash} />}
             {current.id === 'ai' && <TraductionSection settings={settings} update={update} />}
             {current.id === 'homeassistant' && <HaSettingsPage />}
-            {current.id === 'updates' && <UpdatesSection version={version} />}
+            {current.id === 'updates' && <UpdatesSection version={version} onOuvrirHub={onOuvrirHub} />}
             {current.id === 'about' && (
               <div className="reg-sec apropos">
                 <div className="apropos-marque">
@@ -656,13 +657,28 @@ function ServerSection({ onSaved }: { onSaved(): void }): ReactNode {
   );
 }
 
-function UpdatesSection({ version }: { version: string }): ReactNode {
+/**
+ * Mise à jour du logiciel, directement depuis GitHub (rien ne passe par le hub).
+ * Ouvrir la page lance la recherche ; les sites, eux, se mettent à jour dans le hub.
+ */
+function UpdatesSection({
+  version,
+  onOuvrirHub
+}: {
+  version: string;
+  onOuvrirHub(chemin: string): void;
+}): ReactNode {
   const { t } = useI18n();
   const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' });
 
   useEffect(() => {
-    void window.api.update.status().then(setStatus);
-    return window.api.update.onStatus(setStatus);
+    const desabonner = window.api.update.onStatus(setStatus);
+    void window.api.update.status().then((s) => {
+      setStatus(s);
+      // Rien en cours ni de prêt : on cherche tout de suite, sans attendre un clic.
+      if (s.state === 'idle' || s.state === 'none' || s.state === 'error') void window.api.update.check();
+    });
+    return desabonner;
   }, []);
 
   return (
@@ -676,7 +692,6 @@ function UpdatesSection({ version }: { version: string }): ReactNode {
           <div className="v">{version}</div>
         </div>
       </div>
-      <p className="intro reg-note">{t('settings.updates.how')}</p>
 
       {status.state === 'available' ? (
         <div className="bloc maj-bloc">
@@ -741,7 +756,14 @@ function UpdatesSection({ version }: { version: string }): ReactNode {
           </div>
         </div>
       )}
-      <p className="muted petit reg-note">{t('params.majLocale')}</p>
+      <RegSec>
+        <RegLigne titre={t('params.majSites')}>
+          <button type="button" className="btn sm" onClick={() => onOuvrirHub('/panel/mises-a-jour')}>
+            <Icon name="external" size={16} />
+            {t('launcher.action.open')}
+          </button>
+        </RegLigne>
+      </RegSec>
     </>
   );
 }

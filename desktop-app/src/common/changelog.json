@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.1",
+    "date": "2026-12-22",
+    "titre": "Mettre à jour MultiOutils depuis ses Paramètres",
+    "corrections": [
+      "Paramètres → Mise à jour : MultiOutils se met à jour ici, sans passer par la Passerelle. Ça marche aussi quand elle est arrêtée.",
+      "La recherche se lance toute seule quand tu ouvres la page. S’il y a une nouvelle version, il reste un seul bouton : « Mettre à jour ».",
+      "Les mises à jour des sites restent dans la Passerelle, avec un bouton en bas de la page."
+    ]
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-22",
     "titre": "Captures, Stream Deck, autoclic, icônes et sites côte à côte",
