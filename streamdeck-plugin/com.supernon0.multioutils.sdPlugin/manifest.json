@@ -190,6 +190,21 @@
       ]
     },
     {
+      "UUID": "com.supernon0.multioutils.color-last",
+      "Name": "Dernière couleur",
+      "Tooltip": "Montre la dernière couleur prise à la pipette ; appui pour la recopier, appui long pour en prendre une autre",
+      "Icon": "imgs/color-last",
+      "PropertyInspectorPath": "ui/color-last.html",
+      "States": [
+        {
+          "Image": "imgs/key-color-last"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
       "UUID": "com.supernon0.multioutils.autoclick-toggle",
       "Name": "Autoclic marche/arrêt",
       "Tooltip": "Démarre ou arrête le profil d'autoclic sélectionné (triangle = arrêté, carré animé = en cours)",
@@ -323,6 +338,36 @@
         {
           "Image": "imgs/key-desktop-show"
         }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.timer",
+      "Name": "Minuteur",
+      "Tooltip": "Compte à rebours sur la touche ; appui pour lancer ou mettre en pause, appui long pour remettre à zéro",
+      "Icon": "imgs/timer",
+      "PropertyInspectorPath": "ui/timer.html",
+      "States": [
+        {
+          "Image": "imgs/key-timer"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.site-status",
+      "Name": "État d'un site",
+      "Tooltip": "Montre si un site de la Passerelle répond ; appui pour l'ouvrir dans MultiOutils",
+      "Icon": "imgs/site-status",
+      "PropertyInspectorPath": "ui/site-status.html",
+      "States": [
+        {
+          "Image": "imgs/key-site-status"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
       ]
     },
     {

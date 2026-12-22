@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dernière couleur</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <p>La touche prend la couleur de ta dernière prise à la pipette, avec son code.</p>
+  <p class="muted">Appui : recopier ce code (au format choisi dans la pipette). Appui long : prendre une nouvelle couleur. Sans couleur encore, un appui ouvre la pipette. MultiOutils doit être ouvert.</p>
+</main>
+<script src="extras-pi.js"></script>
+<script>moPanel(() => {});</script>
