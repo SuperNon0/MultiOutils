@@ -69,12 +69,20 @@ export function SymbolPicker({
   recent,
   onPick,
   onClose,
-  initial
+  initial,
+  picked,
+  titre,
+  actions
 }: {
   current: SymbolRef | null;
   recent: string[];
-  onPick(ref: SymbolRef): void;
+  /** label : nom lisible quand il diffère du nom technique (emoji). */
+  onPick(ref: SymbolRef, label?: string): void;
   onClose(): void;
+  /** Choix de plusieurs symboles (série) : clés déjà choisies, marquées. */
+  picked?: string[];
+  titre?: string;
+  actions?: ReactNode;
   /** Onglet ouvert d'abord (ex. « emoji » depuis les sons). */
   initial?: SymbolLib;
 }): ReactNode {
@@ -167,11 +175,12 @@ export function SymbolPicker({
   ];
 
   const curKey = current ? symbolKey(current) : '';
+  const pickedSet = useMemo(() => new Set(picked ?? []), [picked]);
   // les emojis ont un nom technique (code) et un nom lisible
   const labels = useMemo(() => new Map((catalog?.entries ?? []).filter((e) => e.label).map((e) => [e.name, e.label as string])), [catalog]);
 
   return (
-    <Feuille titre={t('icons.pickSymbol')} onClose={onClose} large className="ic-picker">
+    <Feuille titre={titre ?? t('icons.pickSymbol')} onClose={onClose} large className="ic-picker" actions={actions}>
       <div className="ic-pk-top">
         <div className="chips">
           {sources.map((s) => (
@@ -222,9 +231,11 @@ export function SymbolPicker({
           <div className="ic-pk-grid">
             {list.map((r) => {
               const k = symbolKey(r);
-              const label = r.lib === 'pack' ? r.name.replace(/\.[a-z]+$/i, '').split('/').pop() : labels.get(r.name) ?? r.name;
+              const named = labels.get(r.name);
+              const label = r.lib === 'pack' ? r.name.replace(/\.[a-z]+$/i, '').split('/').pop() : named ?? r.name;
+              const on = picked ? pickedSet.has(k) : k === curKey;
               return (
-                <button key={k} type="button" className={`ic-pk-it${k === curKey ? ' on' : ''}`} title={label} onClick={() => onPick(r)}>
+                <button key={k} type="button" className={`ic-pk-it${on ? ' on' : ''}`} title={label} aria-pressed={picked ? on : undefined} onClick={() => onPick(r, named)}>
                   <SymbolThumb art={artOf(r)} color={color} size={30} />
                   <span>{label}</span>
                 </button>

@@ -682,3 +682,116 @@ export function hubLogosPayload(items: Array<{ id: string; name: string; png: st
 export function hubSignature(designs: IconDesign[]): string {
   return JSON.stringify(hubDesigns(designs).map((d) => [d.id, d.name, d.updatedAt]));
 }
+
+/* ───────── série d'icônes assorties ───────── */
+
+/** Nombre d'icônes au plus dans une série (deux pages de Stream Deck 15 touches, et un peu plus). */
+export const SERIES_MAX = 32;
+
+/** Noms français des symboles de la sélection (le reste garde un nom lisible tiré de l'anglais). */
+export const SYMBOL_LABELS_FR: Record<string, string> = {
+  house: 'Maison', 'house-line': 'Maison', door: 'Porte', 'door-open': 'Porte ouverte', garage: 'Garage', bed: 'Chambre', couch: 'Salon', armchair: 'Fauteuil',
+  bathtub: 'Bain', shower: 'Douche', toilet: 'Toilettes', 'cooking-pot': 'Cuisine', oven: 'Four', coffee: 'Café', 'washing-machine': 'Lave-linge', robot: 'Robot',
+  broom: 'Ménage', plant: 'Plante', flower: 'Fleur', tree: 'Arbre',
+  lightbulb: 'Lampe', 'lightbulb-filament': 'Ampoule', lamp: 'Lampe', 'lamp-pendant': 'Suspension', sun: 'Soleil', 'sun-dim': 'Lumière douce', moon: 'Nuit',
+  'moon-stars': 'Nuit', sparkle: 'Ambiance', 'magic-wand': 'Scène', palette: 'Couleurs',
+  thermometer: 'Température', 'thermometer-hot': 'Chauffage', 'thermometer-cold': 'Froid', snowflake: 'Clim', fire: 'Feu', fan: 'Ventilateur', drop: 'Eau',
+  wind: 'Vent', cloud: 'Nuage', 'cloud-rain': 'Pluie', 'cloud-sun': 'Météo', umbrella: 'Parapluie', plug: 'Prise', plugs: 'Prises', lightning: 'Électricité',
+  'battery-full': 'Batterie', 'battery-charging': 'Recharge', 'solar-panel': 'Solaire', 'charging-station': 'Borne', 'gas-pump': 'Carburant',
+  lock: 'Verrou', 'lock-open': 'Ouvert', 'lock-key': 'Serrure', 'lock-simple': 'Verrouiller', key: 'Clé', 'shield-check': 'Sécurité', bell: 'Sonnette',
+  'bell-ringing': 'Sonnerie', 'bell-slash': 'Silence', siren: 'Alarme', camera: 'Photo', 'security-camera': 'Caméra', 'video-camera': 'Vidéo', warning: 'Attention',
+  play: 'Lecture', pause: 'Pause', stop: 'Stop', 'skip-forward': 'Suivant', 'skip-back': 'Précédent', rewind: 'Retour', 'fast-forward': 'Avance',
+  shuffle: 'Aléatoire', repeat: 'Répéter', 'speaker-high': 'Volume +', 'speaker-low': 'Volume −', 'speaker-x': 'Muet', 'speaker-none': 'Son',
+  'music-note': 'Musique', 'music-notes': 'Notes', playlist: 'Playlist', microphone: 'Micro', 'microphone-slash': 'Micro coupé', 'microphone-stage': 'Chant',
+  headphones: 'Casque', radio: 'Radio', television: 'Télé', record: 'Enregistrer', broadcast: 'Direct', screencast: 'Partage d’écran',
+  power: 'Éteindre', 'sign-out': 'Déconnexion', 'arrows-clockwise': 'Redémarrer', monitor: 'Écran', desktop: 'Ordinateur', laptop: 'Portable', cpu: 'Processeur',
+  memory: 'Mémoire', 'hard-drives': 'Disques', mouse: 'Souris', keyboard: 'Clavier', 'wifi-high': 'Wifi', 'wifi-slash': 'Wifi coupé', bluetooth: 'Bluetooth',
+  terminal: 'Terminal', code: 'Code', browser: 'Navigateur', 'app-window': 'Fenêtre', 'squares-four': 'Applis', gear: 'Réglages', 'gear-six': 'Réglages',
+  sliders: 'Réglages', 'sliders-horizontal': 'Réglages', 'toggle-left': 'Arrêt', 'toggle-right': 'Marche',
+  'spotify-logo': 'Spotify', 'youtube-logo': 'YouTube', 'twitch-logo': 'Twitch', 'discord-logo': 'Discord', 'steam-logo': 'Steam', 'game-controller': 'Manette',
+  joystick: 'Jeu', headset: 'Casque micro', globe: 'Internet', envelope: 'Courriel', 'chat-circle': 'Messages', phone: 'Téléphone', 'phone-call': 'Appel',
+  calendar: 'Calendrier', 'calendar-check': 'Rendez-vous', note: 'Note', notepad: 'Bloc-notes', 'list-checks': 'Tâches', kanban: 'Tableau', rocket: 'Lancer',
+  folder: 'Dossier', 'folder-open': 'Dossier ouvert', file: 'Fichier', 'file-text': 'Document', clipboard: 'Presse-papiers', copy: 'Copier', scissors: 'Couper',
+  trash: 'Corbeille', download: 'Télécharger', upload: 'Envoyer', 'share-network': 'Partager', link: 'Lien', printer: 'Imprimante', image: 'Image', images: 'Images',
+  'camera-rotate': 'Caméra', pencil: 'Crayon', pen: 'Stylo', 'paint-brush': 'Pinceau', eyedropper: 'Pipette',
+  alarm: 'Réveil', clock: 'Horloge', timer: 'Minuteur', hourglass: 'Sablier',
+  car: 'Voiture', 'car-profile': 'Voiture', bicycle: 'Vélo', airplane: 'Avion', 'map-pin': 'Lieu', 'navigation-arrow': 'Itinéraire', buildings: 'Ville',
+  user: 'Moi', users: 'Famille', 'user-circle': 'Profil', baby: 'Bébé', dog: 'Chien', cat: 'Chat', heart: 'Cœur', star: 'Favori', smiley: 'Sourire',
+  check: 'Valider', 'check-circle': 'Valider', x: 'Fermer', 'x-circle': 'Fermer', plus: 'Ajouter', minus: 'Moins', info: 'Info', question: 'Aide',
+  notification: 'Notification', 'arrow-clockwise': 'Rétablir', 'arrow-counter-clockwise': 'Annuler'
+};
+
+/** Nom proposé pour l'icône d'un symbole : français quand on le connaît, sinon le nom du symbole rendu lisible. */
+export function seriesName(ref: SymbolRef, label?: string): string {
+  if (label?.trim()) return label.trim().slice(0, 80);
+  const raw = ref.lib === 'pack' ? (ref.name.split('/').pop() ?? ref.name).replace(/\.[a-z0-9]+$/i, '') : ref.name.replace(/^mdi:/, '');
+  const fr = SYMBOL_LABELS_FR[raw];
+  if (fr) return fr;
+  const words = raw.replace(/[-_]+/g, ' ').replace(/\b(logo|fill|filled|outline)\b/gi, '').replace(/\s+/g, ' ').trim();
+  return words ? (words[0].toUpperCase() + words.slice(1)).slice(0, 80) : 'Icône';
+}
+
+/** Couleurs prises tour à tour quand chaque icône a la sienne (couleurs Apple, sans le gris). */
+export const SERIES_RAINBOW: string[] = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#32ade6', '#007aff', '#5856d6', '#af52de', '#ff2d55', '#a2845e'];
+
+/** Clarté perçue d'une couleur (0 noir, 1 blanc). */
+export function luminance(c: string): number {
+  if (!HEX.test(c)) return 0;
+  const n = (i: number): number => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * n(1) + 0.7152 * n(3) + 0.0722 * n(5);
+}
+
+export interface SeriesItem {
+  symbol: SymbolRef;
+  name: string;
+}
+
+export interface SeriesOptions {
+  /** Apparence commune (un style enregistré, ou celle d'une icône). */
+  look: IconStyle['look'];
+  items: SeriesItem[];
+  folder: string | null;
+  /** Couleurs : celles du style (null), un thème, ou une couleur différente par icône. */
+  colors?: IconColors | 'rainbow' | null;
+  /** Graisse commune des symboles Phosphor (pour que la série ait le même trait). */
+  weight?: string | null;
+  /** Heure de création de la première icône (les suivantes la suivent pour garder l'ordre). */
+  now?: number;
+}
+
+/**
+ * Fabrique les icônes d'une série : même apparence, un symbole chacune.
+ * Les doublons de symbole et ce qui dépasse SERIES_MAX sont laissés de côté.
+ */
+export function buildSeries(o: SeriesOptions): IconDesign[] {
+  const now = o.now ?? Date.now();
+  const seen = new Set<string>();
+  const out: IconDesign[] = [];
+  const darkBg = luminance(o.look.bg) < 0.18;
+  for (const it of o.items) {
+    if (out.length >= SERIES_MAX) break;
+    const sym = sanitizeSymbol(it.symbol);
+    if (!sym) continue;
+    const symbol = o.weight && sym.lib === 'phosphor' ? { ...sym, weight: o.weight } : sym;
+    const key = symbolKey(symbol);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const i = out.length;
+    const at = now + i;
+    let d = applyStyle(defaultDesign({ id: newIconId(), name: (it.name.trim() || seriesName(symbol)).slice(0, 80), folder: o.folder, symbol }), o.look);
+    if (o.colors === 'rainbow') {
+      const c = SERIES_RAINBOW[i % SERIES_RAINBOW.length];
+      // fond sombre : le symbole prend la couleur ; sinon c'est le fond, symbole blanc
+      d = darkBg ? { ...d, fg: c } : { ...d, bg: c, bg2: undefined, fg: '#ffffff' };
+    } else if (o.colors) {
+      d = applyTheme(d, o.colors);
+    }
+    // un texte dans le style devient le nom de chaque icône (pas le même mot partout)
+    if (d.text) d = { ...d, text: { ...d.text, value: d.name.slice(0, 24) } };
+    out.push({ ...d, createdAt: at, updatedAt: at });
+  }
+  return out;
+}
