@@ -389,10 +389,18 @@ export interface PreloadApi {
     ouvrir(id: number, chemin?: string): void;
     /** Revient aux outils (les sites restent chargés). */
     quitter(): void;
-    /** Zone libre à droite de la barre, en px CSS (null : rien à montrer). */
-    zone(rect: { x: number; y: number; width: number; height: number } | null): void;
-    /** Une feuille passe au-dessus : la vue se cache ; rend sa dernière image. */
-    couvrir(oui: boolean): Promise<string | null>;
+    /** Place d'un site affiché, en px CSS (null : il n'est plus affiché). */
+    zone(id: number, rect: { x: number; y: number; width: number; height: number } | null): void;
+    /** Une feuille passe au-dessus : les vues se cachent ; rend leur dernière image (par site). */
+    couvrir(oui: boolean): Promise<Record<number, string>>;
+    /** Ouvre un site à côté du site affiché (deux sites côte à côte). */
+    ouvrirACote(id: number, chemin?: string): void;
+    /** Ferme un des deux côtés ; l'autre reprend toute la place. */
+    fermerCote(id: number): void;
+    /** Échange les deux côtés. */
+    echanger(): void;
+    /** Changement de page : image de la page précédente (null : la nouvelle est là). */
+    onTransition(cb: (t: import('./passerelle').TransitionSite) => void): Unsubscribe;
     recharger(id?: number): void;
     /** Survol d'une page du site ouvert : elle est préchargée pour s'ouvrir plus vite. */
     precharger(id: number, chemin: string): void;

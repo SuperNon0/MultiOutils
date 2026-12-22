@@ -4,8 +4,9 @@
  * pastilles (point rouge : le site ne répond plus ; flèche rose : nouvelle
  * version). La liste vient du hub, rien ne s'ajoute à la main.
  */
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { EtatSites, SiteLanceur } from '../../../../common/passerelle';
+import { ui, type MenuItem } from '../../encre/ui';
 import { useI18n } from '../../i18n';
 import { Icon } from '../Icon';
 import { hubDe, nomSite } from './useSites';
@@ -23,11 +24,38 @@ interface Props {
   logos: Record<number, string>;
   /** Site affiché (null : un outil ou les Paramètres). */
   ouvert: number | null;
+  /** Site ouvert à droite du premier (deux sites côte à côte). */
+  aCote: number | null;
   onOuvrir(id: number, chemin?: string): void;
+  onOuvrirACote(id: number, chemin?: string): void;
 }
 
-export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
+export function SitesNav({ etat, logos, ouvert, aCote, onOuvrir, onOuvrirACote }: Props): ReactNode {
   const { t } = useI18n();
+  // Ctrl + clic : à côté du site affiché ; sinon il prend la place
+  const ouvrirSelon = (e: MouseEvent, id: number, chemin?: string): void => {
+    if ((e.ctrlKey || e.metaKey) && ouvert !== null && id !== ouvert && id !== aCote) onOuvrirACote(id, chemin);
+    else onOuvrir(id, chemin);
+  };
+  const menuSite = (e: MouseEvent, s: SiteLanceur): void => {
+    e.preventDefault();
+    const nom = nomSite(s, t('sites.hub'));
+    const affiche = s.id === ouvert || s.id === aCote;
+    const items: Array<MenuItem | null> = [
+      { icone: 'external', texte: t('sites.ouvrirSite', { nom }), action: () => onOuvrir(s.id) },
+      ouvert !== null && !affiche
+        ? { icone: 'cote', texte: t('sites.ouvrirACote'), touche: 'Ctrl clic', action: () => onOuvrirACote(s.id) }
+        : null,
+      aCote !== null && affiche ? { icone: 'echanger', texte: t('sites.echanger'), action: () => window.api.sites.echanger() } : null,
+      aCote !== null && affiche
+        ? { icone: 'close', texte: t('sites.fermerCote', { nom }), action: () => window.api.sites.fermerCote(s.id) }
+        : null
+    ];
+    ui.menu(
+      { x: e.clientX, y: e.clientY },
+      items.filter((it): it is MenuItem => it !== null)
+    );
+  };
   const hub = hubDe(etat);
   const liste = etat.sites;
   return (
@@ -48,7 +76,7 @@ export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
         )}
         {liste.map((s) => {
           const pages = etat.pages[s.id];
-          const estOuvert = ouvert === s.id;
+          const estOuvert = ouvert === s.id || (aCote !== null && aCote === s.id);
           const menus = estOuvert ? (pages?.menus ?? []) : [];
           const actif = pages?.actif ?? '';
           const vue = etat.vues.find((v) => v.siteId === s.id);
@@ -60,7 +88,8 @@ export function SitesNav({ etat, logos, ouvert, onOuvrir }: Props): ReactNode {
                 className={`side-it${estOuvert && !menus.length ? ' on' : ''}`}
                 aria-current={estOuvert ? 'page' : undefined}
                 aria-expanded={menus.length ? estOuvert : undefined}
-                onClick={() => onOuvrir(s.id)}
+                onClick={(e) => ouvrirSelon(e, s.id)}
+                onContextMenu={(e) => menuSite(e, s)}
               >
                 <LogoSite site={s} logo={logos[s.id]} />
                 <span className="nom">{nomSite(s, t('sites.hub'))}</span>

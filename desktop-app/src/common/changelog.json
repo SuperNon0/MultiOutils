@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-22",
+    "titre": "Mes sites : deux sites côte à côte, plus d’image vide",
+    "nouveautes": [
+      "Mes sites : deux sites côte à côte dans la même fenêtre. Ctrl + clic sur un site l’ouvre à côté de celui affiché (ou clic droit sur le site → « Ouvrir à côté »).",
+      "Côte à côte : la poignée du milieu règle la place de chaque site (double-clic pour revenir à moitié-moitié). La petite barre de chaque côté permet d’échanger les deux sites ou d’en fermer un.",
+      "Mes sites : en changeant de page, l’ancienne page reste affichée jusqu’à ce que la nouvelle soit prête. Fini l’écran vide entre deux pages."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-22",
     "titre": "Grande vérification : moins de lags, moins de bugs",

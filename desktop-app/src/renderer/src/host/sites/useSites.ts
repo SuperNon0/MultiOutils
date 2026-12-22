@@ -14,7 +14,8 @@ const VIDE: EtatSites = {
   horsLigne: false,
   pages: {},
   vues: [],
-  actif: null
+  actif: null,
+  aCote: null
 };
 
 export interface SitesHook {

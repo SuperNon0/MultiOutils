@@ -70,6 +70,15 @@ export function App(): ReactNode {
     window.api.sites.ouvrir(id, chemin);
   }, []);
 
+  /** Deux sites côte à côte : celui-ci s'ouvre à droite du site affiché. */
+  const ouvrirSiteACote = useCallback((id: number, chemin?: string) => {
+    setPlusOpen(false);
+    if (siteOuvertRef.current === null) {
+      setSiteOuvert(id);
+      window.api.sites.ouvrir(id, chemin);
+    } else window.api.sites.ouvrirACote(id, chemin);
+  }, []);
+
   /** Revient à un outil (les sites ouverts restent chargés). */
   const ouvrirOutil = useCallback((id: string) => {
     setSiteOuvert(null);
@@ -261,6 +270,8 @@ export function App(): ReactNode {
     ui.toast(t('pied.sortieFait'));
   };
   const enSite = siteOuvert !== null;
+  // le processus principal a le dernier mot (échange ou fermeture d'un côté)
+  const siteAffiche = siteOuvert !== null ? (sites.etat.actif ?? siteOuvert) : null;
   const tabTools = modules.slice(0, TAB_TOOLS);
   const moreTools = modules.slice(TAB_TOOLS);
   const t = (key: string): string => translate(lang, key);
@@ -279,8 +290,10 @@ export function App(): ReactNode {
                 version={version}
                 onSelect={select}
                 sites={sites}
-                siteOuvert={siteOuvert}
+                siteOuvert={siteAffiche}
+                siteACote={enSite ? sites.etat.aCote : null}
                 onOuvrirSite={ouvrirSite}
+                onOuvrirSiteACote={ouvrirSiteACote}
                 onParametres={parametres}
                 onAide={() => setAideOpen(true)}
                 onSortie={() => void sortie()}
@@ -300,7 +313,7 @@ export function App(): ReactNode {
                   </button>
                 </header>
                 {enSite ? (
-                  <SiteScene etat={sites.etat} siteId={siteOuvert} />
+                  <SiteScene etat={sites.etat} siteId={siteAffiche ?? siteOuvert} />
                 ) : (
                 <main className={`pages${active === 'settings' ? ' p-reglages' : ''}`}>
                   <section className="page on mo-page" key={active} data-page={active}>
@@ -381,6 +394,7 @@ export function App(): ReactNode {
                       ['Ctrl ,', 'aide.ctrlvirgule'],
                       ['Alt Espace', 'aide.altespace'],
                       ['F5', 'aide.f5'],
+                      ['Ctrl clic', 'aide.ctrlclic'],
                       ['Échap', 'aide.echap']
                     ] as const
                   ).map(([touche, cle]) => (

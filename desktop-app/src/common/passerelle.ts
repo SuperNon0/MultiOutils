@@ -15,6 +15,14 @@ export const HOTE_VERSION = 1;
 export const VUES_MAX = 6;
 /** Sans message « pret » après ce délai : site pas encore en mode intégré. */
 export const PRET_DELAI_MS = 5000;
+/** Changement de page : l'image de l'ancienne page reste au plus ce temps-là. */
+export const TRANSITION_MAX_MS = 4000;
+
+/** Image de la page précédente, gardée pendant le chargement de la suivante (null : fini). */
+export interface TransitionSite {
+  siteId: number;
+  image: string | null;
+}
 
 export type EtatSite = 'ok' | 'panne' | 'maintenance';
 
@@ -88,6 +96,8 @@ export interface EtatSites {
   pages: Record<number, PagesSite>;
   vues: EtatVue[];
   actif: number | null;
+  /** Site ouvert à côté (deux sites côte à côte), à droite de `actif`. */
+  aCote: number | null;
   /**
    * La personne connectée, si le hub la donne avec la liste (« moi ») :
    * le bas de barre la montre comme sur les sites.
