@@ -7,7 +7,8 @@
       "Presse-papiers : MultiOutils ne relit ce que tu as copié que lorsque quelque chose a changé. Avant, une grande image copiée était relue presque chaque seconde.",
       "Pipette et captures : l’écran figé arrive plus vite, surtout avec un grand écran ou plusieurs écrans.",
       "Stream Deck : les touches Home Assistant se mettent à jour dès qu’une page s’affiche, et ne se réveillent plus pour des appareils qu’elles n’affichent pas. Une touche dont rien n’a changé n’est plus redessinée.",
-      "Presse-papiers : un long texte est gardé en entier, jusqu’à 2 millions de caractères (avant, il était coupé à 256 000). L’envoi au site reste limité à 256 000."
+      "Presse-papiers : un long texte est gardé en entier, jusqu’à 2 millions de caractères (avant, il était coupé à 256 000). L’envoi au site reste limité à 256 000.",
+      "Le plugin Stream Deck 0.13.3.0 est disponible dans Paramètres → Mises à jour."
     ],
     "corrections": [
       "Appuyer deux fois vite sur le raccourci de capture ou de pipette ne laisse plus MultiOutils masqué.",
