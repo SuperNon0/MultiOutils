@@ -184,7 +184,8 @@ async function bootstrap(): Promise<void> {
   localService.start();
 
   const statuses = shortcuts.applyAll();
-  const conflicts = statuses.filter((s) => !s.ok);
+  // Un raccourci laissé vide (nouvelles captures) n'est pas un conflit.
+  const conflicts = statuses.filter((s) => s.accelerator && !s.ok);
   if (conflicts.length > 0) {
     ctx.notify(
       i18n.t('settings.shortcuts.conflict'),
