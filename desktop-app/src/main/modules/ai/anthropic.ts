@@ -67,7 +67,9 @@ export function buildAnthropicParams(req: TranslateRequest): MessageCreateParams
 /** Lit la réponse : refus et coupure gérés avant le contenu. */
 export function parseAnthropicMessage(message: BetaMessage): AiTranslation {
   if (message.stop_reason === 'refusal') {
-    throw new AiError('refusal', message.stop_details?.explanation ?? undefined);
+    // Selon la version du SDK, les détails d'arrêt n'ont pas tous une explication.
+    const details = message.stop_details;
+    throw new AiError('refusal', (details && 'explanation' in details && details.explanation) || undefined);
   }
   if (message.stop_reason === 'max_tokens') throw new AiError('truncated');
   const text = message.content
