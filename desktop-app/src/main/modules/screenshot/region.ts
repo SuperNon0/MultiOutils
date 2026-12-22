@@ -2,7 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import type { Display, NativeImage } from 'electron';
 import type { RegionRect, RegionShot } from '../../../common/types';
 import { loadRenderer, preloadPath } from '../../windows';
-import { captureDisplay, clamp, hideAppWindows } from './utils';
+import { captureDisplays, clamp, hideAppWindows } from './utils';
 
 interface Shot {
   image: NativeImage;
@@ -18,6 +18,8 @@ export class RegionFlow {
   private overlays: BrowserWindow[] = [];
   private shots = new Map<string, Shot>();
   private restoreWindows: (() => void) | null = null;
+  /** Entre l'appui et l'affichage : un second appui est ignoré (sinon l'app restait masquée). */
+  private starting = false;
 
   constructor(private onSelect: (image: NativeImage) => void) {}
 
@@ -26,21 +28,24 @@ export class RegionFlow {
   }
 
   async start(hideAppDuringCapture = true): Promise<void> {
-    if (this.isActive()) return;
+    if (this.isActive() || this.starting) return;
+    this.starting = true;
+    try {
+      await this.open(hideAppDuringCapture);
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private async open(hideAppDuringCapture: boolean): Promise<void> {
     this.restoreWindows = await hideAppWindows(hideAppDuringCapture);
 
     // On fige TOUS les écrans avant d'ouvrir le moindre overlay, pour que
-    // l'overlay lui-même n'apparaisse jamais dans la capture. Les captures se
-    // font EN PARALLÈLE (une par écran) pour réduire la latence de lancement.
+    // l'overlay lui-même n'apparaisse jamais dans la capture.
     try {
-      await Promise.all(
-        screen.getAllDisplays().map(async (display) => {
-          this.shots.set(String(display.id), {
-            image: await captureDisplay(display),
-            display
-          });
-        })
-      );
+      for (const shot of await captureDisplays(screen.getAllDisplays())) {
+        this.shots.set(String(shot.display.id), shot);
+      }
     } catch (err) {
       // Capture impossible : on réaffiche l'app au lieu de la laisser masquée.
       this.shots.clear();

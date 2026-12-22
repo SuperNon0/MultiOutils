@@ -21,6 +21,8 @@ export class WindowPickerFlow {
   private win: BrowserWindow | null = null;
   private candidates: Candidate[] = [];
   private restoreWindows: (() => void) | null = null;
+  /** Entre l'appui et l'affichage : un second appui est ignoré (sinon l'app restait masquée). */
+  private starting = false;
 
   constructor(private onPick: (image: NativeImage, appName?: string) => void) {}
 
@@ -29,6 +31,16 @@ export class WindowPickerFlow {
       this.win.focus();
       return;
     }
+    if (this.starting) return;
+    this.starting = true;
+    try {
+      await this.open(hideAppDuringCapture);
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private async open(hideAppDuringCapture: boolean): Promise<void> {
     this.restoreWindows = await hideAppWindows(hideAppDuringCapture);
 
     // Une seule passe à pleine résolution : les images servent la vignette

@@ -291,6 +291,15 @@ export interface RegionShot {
   height: number;
 }
 
+/** Écran figé de la pipette : les points bruts (bleu, vert, rouge, alpha), sans
+ *  passer par un PNG, long à fabriquer pour un grand écran. */
+export interface ColorShot {
+  pixels: Uint8Array;
+  scale: number;
+  width: number;
+  height: number;
+}
+
 export interface RegionRect {
   x: number;
   y: number;

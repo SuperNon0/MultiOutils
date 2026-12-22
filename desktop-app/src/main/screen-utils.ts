@@ -14,10 +14,34 @@ export function physicalSize(display: Display): { width: number; height: number 
 
 /** Capture un écran donné à sa résolution native. */
 export async function captureDisplay(display: Display): Promise<NativeImage> {
-  const sources = await desktopCapturer.getSources({
-    types: ['screen'],
-    thumbnailSize: physicalSize(display)
-  });
+  return (await captureDisplays([display]))[0].image;
+}
+
+/**
+ * Capture plusieurs écrans. Windows rend tous les écrans à chaque demande : une
+ * seule demande sert donc pour tous ceux de même taille (avant, deux écrans
+ * étaient photographiés deux fois chacun).
+ */
+export async function captureDisplays(
+  displays: Display[]
+): Promise<Array<{ display: Display; image: NativeImage }>> {
+  const bySize = new Map<string, Promise<Electron.DesktopCapturerSource[]>>();
+  const sourcesFor = (display: Display): Promise<Electron.DesktopCapturerSource[]> => {
+    const thumbnailSize = physicalSize(display);
+    const key = `${thumbnailSize.width}x${thumbnailSize.height}`;
+    let sources = bySize.get(key);
+    if (!sources) {
+      sources = desktopCapturer.getSources({ types: ['screen'], thumbnailSize });
+      bySize.set(key, sources);
+    }
+    return sources;
+  };
+  return Promise.all(
+    displays.map(async (display) => ({ display, image: imageOf(display, await sourcesFor(display)) }))
+  );
+}
+
+function imageOf(display: Display, sources: Electron.DesktopCapturerSource[]): NativeImage {
   const byId = sources.find((s) => s.display_id === String(display.id));
   if (byId) return byId.thumbnail;
   // Repli : certains environnements ne renseignent pas display_id — on

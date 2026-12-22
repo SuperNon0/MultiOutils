@@ -8,7 +8,8 @@
  *   GET  /ha/catalog            entités (nom, pièce, étage), pièces, étages
  *   GET  /ha/services           services et leurs champs (en français si HA les a)
  *   GET  /ha/states?ids=a,b     états courants
- *   GET  /ha/wait?since=n&ids=  attente longue d'un changement (25 s max)
+ *   GET  /ha/wait?since=n&ids=  attente longue d'un changement (25 s max) ; avec only=1,
+ *                               seulement un changement de ces entités
  *   GET  /ha/icons?names=mdi:a  tracés SVG des icônes Material Design
  *   GET  /ha/image?src=…        image HA (caméra, pochette) réduite, en data URL
  *   POST /ha/call               { domain, service, data?, target? }
@@ -19,6 +20,7 @@
  *                               répond { id } (null si fermé sans choisir)
  */
 import { BrowserWindow, ipcMain, nativeImage, screen } from 'electron';
+import { EntityChanges } from './changes';
 import { setupHaKeyEditor } from './key-editor';
 import { loadRenderer, preloadPath } from '../../../windows';
 import WebSocket from 'ws';
@@ -64,10 +66,12 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
   const calls: HaCallLog[] = [];
   let catalogCache: { at: number; value: HaCatalog } | null = null;
   let servicesCache: { at: number; value: HaServiceInfo[] } | null = null;
+  const changes = new EntityChanges();
   const waiters = new Set<() => void>();
   let cameraWin: BrowserWindow | null = null;
 
-  socket.onChange(() => {
+  socket.onChange((changed) => {
+    changes.note(changed.map((s) => s.entity_id), socket.version);
     for (const w of [...waiters]) w();
   });
   socket.onStatus(() => {
@@ -155,8 +159,12 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     socket.start();
     const since = Number(url.searchParams.get('since') ?? '-1');
     const ids = idsOf(url);
+    const only = url.searchParams.get('only') === '1';
     const reply = () => ({ ...status(), states: pick(ids) });
-    if (socket.version !== since && socket.state === 'connected') return Promise.resolve(reply());
+    // since > version : l'app a redémarré, le compteur repart de zéro.
+    const moved = (): boolean =>
+      only && since >= 0 && since <= socket.version ? changes.changedSince(ids, since) : socket.version !== since;
+    if (moved() && socket.state === 'connected') return Promise.resolve(reply());
     return new Promise((resolve) => {
       let done = false;
       const finish = (): void => {
@@ -167,7 +175,7 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
         resolve(reply());
       };
       const check = (): void => {
-        if (socket.version !== since || socket.state !== 'connected') finish();
+        if (moved() || socket.state !== 'connected') finish();
       };
       const timer = setTimeout(finish, WAIT_MAX_MS);
       waiters.add(check);

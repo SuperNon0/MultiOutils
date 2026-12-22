@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.23.1",
+    "date": "2026-12-22",
+    "titre": "Grande vérification : moins de lags, moins de bugs",
+    "nouveautes": [
+      "Presse-papiers : MultiOutils ne relit ce que tu as copié que lorsque quelque chose a changé. Avant, une grande image copiée était relue presque chaque seconde.",
+      "Pipette et captures : l’écran figé arrive plus vite, surtout avec un grand écran ou plusieurs écrans.",
+      "Stream Deck : les touches Home Assistant se mettent à jour dès qu’une page s’affiche, et ne se réveillent plus pour des appareils qu’elles n’affichent pas. Une touche dont rien n’a changé n’est plus redessinée.",
+      "Presse-papiers : un long texte est gardé en entier, jusqu’à 2 millions de caractères (avant, il était coupé à 256 000). L’envoi au site reste limité à 256 000."
+    ],
+    "corrections": [
+      "Appuyer deux fois vite sur le raccourci de capture ou de pipette ne laisse plus MultiOutils masqué.",
+      "Mes sites : l’écran « le site ne répond pas » reste affiché au lieu de laisser la place à une page d’erreur.",
+      "Mes sites : quand le hub ne répond pas, MultiOutils arrête d’attendre au bout de 15 secondes.",
+      "Éditeur de capture : les annotations pas encore enregistrées sont gardées quand tu changes d’outil.",
+      "Presse-papiers : les clips repris depuis le site gardent leur dossier et leurs étiquettes.",
+      "Presse-papiers : ce qu’un gestionnaire de mots de passe marque comme privé n’est plus enregistré, même avec les marques que MultiOutils ne voyait pas.",
+      "Capture différée : si elle échoue, un message le dit.",
+      "Autoclic : la touche du Stream Deck ne reste plus « en cours » quand MultiOutils est fermé, et des clics très rapides ne font plus ramer la fenêtre."
+    ]
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-18",
     "titre": "Tes icônes comme logos de site",

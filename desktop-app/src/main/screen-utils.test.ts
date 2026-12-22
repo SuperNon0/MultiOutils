@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { getAllWindows } = vi.hoisted(() => ({ getAllWindows: vi.fn() }));
+const { getAllWindows, getSources, getAllDisplays } = vi.hoisted(() => ({
+  getAllWindows: vi.fn(),
+  getSources: vi.fn(),
+  getAllDisplays: vi.fn()
+}));
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows },
-  desktopCapturer: {},
-  screen: {}
+  desktopCapturer: { getSources },
+  screen: { getAllDisplays }
 }));
 
-import { hideAppWindows } from './screen-utils';
+import { captureDisplays, hideAppWindows } from './screen-utils';
 
 const window = (visible = true) => ({
   isDestroyed: vi.fn(() => false),
@@ -48,5 +52,17 @@ describe('capture window visibility', () => {
     expect(main.showInactive).toHaveBeenCalledOnce();
     expect(closed.showInactive).not.toHaveBeenCalled();
     expect(hidden.showInactive).not.toHaveBeenCalled();
+  });
+});
+
+describe('captureDisplays', () => {
+  it('une seule demande pour les écrans de même taille, et la bonne image pour chacun', async () => {
+    const display = (id: number, width: number) => ({ id, size: { width, height: 1000 }, scaleFactor: 1 });
+    const displays = [display(1, 1920), display(2, 1920), display(3, 2560)];
+    getAllDisplays.mockReturnValue(displays);
+    getSources.mockResolvedValue([2, 1, 3].map((id) => ({ display_id: String(id), thumbnail: `image ${id}` })));
+    const shots = await captureDisplays(displays as never);
+    expect(getSources).toHaveBeenCalledTimes(2);
+    expect(shots.map((s) => s.image)).toEqual(['image 1', 'image 2', 'image 3']);
   });
 });

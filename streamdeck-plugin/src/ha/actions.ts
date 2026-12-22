@@ -83,6 +83,8 @@ interface Entry {
   templateAt?: number;
   confirmUntil?: number;
   lastSvg?: string;
+  /** Dernier titre envoyé (undefined = celui de Stream Deck). */
+  lastTitle?: { text: string | undefined };
   drawRevision?: number;
   editorToken?: string;
   editorPolling?: string;
@@ -164,6 +166,13 @@ export function registerHaActions(env: Env): void {
 
   /* ───────── dessin ───────── */
 
+  /** N'envoie le titre que s'il a changé. */
+  const sendTitle = async (e: Entry, text: string | undefined): Promise<void> => {
+    if (e.lastTitle && e.lastTitle.text === text) return;
+    e.lastTitle = { text };
+    await e.key.setTitle(text);
+  };
+
   const draw = async (e: Entry): Promise<void> => {
     const revision = e.drawRevision = (e.drawRevision ?? 0) + 1;
     const t = env.theme();
@@ -211,7 +220,7 @@ export function registerHaActions(env: Env): void {
     if (domain === 'media_player' && s.art !== false && st?.state === 'playing' && e.image) image = e.image;
 
     const confirming = !!e.confirmUntil && e.confirmUntil > Date.now();
-    await e.key.setTitle(confirming ? 'Confirmer ?' : s.customIcon ? [title, value].filter(Boolean).join('\n') : undefined);
+    await sendTitle(e, confirming ? 'Confirmer ?' : s.customIcon ? [title, value].filter(Boolean).join('\n') : undefined);
     if (s.customIcon) {
       if (confirming) await e.key.showAlert();
       return;
@@ -226,9 +235,11 @@ export function registerHaActions(env: Env): void {
         const img = await libraryImage(s.libraryIcon, libOn, lamp);
         if (revision !== e.drawRevision) return;
         e.libraryFailed = false;
-        await e.key.setTitle([title, value].filter(Boolean).join('\n'));
-        e.lastSvg = img;
-        await e.key.setImage(img);
+        await sendTitle(e, [title, value].filter(Boolean).join('\n'));
+        if (img !== e.lastSvg) {
+          e.lastSvg = img;
+          await e.key.setImage(img);
+        }
         return;
       } catch {
         if (revision !== e.drawRevision) return;
@@ -449,6 +460,7 @@ export function registerHaActions(env: Env): void {
     }
     e.s = s;
     e.lastSvg = undefined;
+    e.lastTitle = undefined;
     e.libraryFailed = false;
     e.confirmUntil = 0;
     e.templateAt = 0;
@@ -673,6 +685,8 @@ export function registerHaActions(env: Env): void {
         const e = entries.get(id);
         if (e?.watching) hub.unwatch(e.watching);
         if (e) e.drawRevision = (e.drawRevision ?? 0) + 1;
+        // Page changée pendant l'appui : l'appui long ne doit plus ouvrir le panneau.
+        clearTimeout(e?.holdTimer);
         if (e?.editorToken) { void editorRequest('close', { token: e.editorToken }).catch(() => undefined); e.editorToken = undefined; }
         entries.delete(id);
       }

@@ -51,3 +51,49 @@ describe('HaHub en connexion directe', () => {
     expect(cat.entities[0]).toMatchObject({ id: 'light.a', name: 'Lampe' });
   }, 15000);
 });
+
+describe('HaHub par l’app MultiOutils', () => {
+  it('une seule demande pour toute une page, puis attend sans redemander l’état', async () => {
+    const seen: string[] = [];
+    let version = 5;
+    const pending: Array<() => void> = [];
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      seen.push(url.pathname + (url.pathname === '/ha/wait' ? `?${url.searchParams.get('since')}` : ''));
+      res.setHeader('Content-Type', 'application/json');
+      if (url.pathname === '/ha/status') return void res.end(JSON.stringify({ configured: true, state: 'connected' }));
+      const reply = (): void => {
+        const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
+        res.end(JSON.stringify({ configured: true, state: 'connected', version, states: Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: String(version), attributes: {}, last_updated: String(version) }])) }));
+      };
+      if (Number(url.searchParams.get('since')) === version) pending.push(reply);
+      else reply();
+    });
+    await new Promise<void>((r) => server.listen(41320, '127.0.0.1', r));
+    servers.push(() => { server.closeAllConnections(); server.close(); });
+    const until = async (ok: () => boolean): Promise<void> => {
+      const t = Date.now();
+      while (!ok()) {
+        if (Date.now() - t > 4000) throw new Error(`rien : ${seen.join(' ')}`);
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+    const hub = new HaHub();
+    hub.watch('light.a');
+    await until(() => hub.get('light.a')?.state === '5' && pending.length > 0);
+
+    // page suivante du Deck : dix nouvelles entités d'un coup
+    seen.length = 0;
+    pending.length = 0;
+    for (let i = 0; i < 10; i++) hub.watch(`sensor.s${i}`);
+    await until(() => hub.get('sensor.s9')?.state === '5' && pending.length > 0);
+    expect(seen).toEqual(['/ha/wait?-1', '/ha/wait?5']);
+
+    // un changement arrive : pas de nouvelle demande d'état
+    seen.length = 0;
+    version = 6;
+    pending.splice(0).forEach((reply) => reply());
+    await until(() => hub.get('light.a')?.state === '6' && pending.length > 0);
+    expect(seen).toEqual(['/ha/wait?6']);
+  }, 10000);
+});

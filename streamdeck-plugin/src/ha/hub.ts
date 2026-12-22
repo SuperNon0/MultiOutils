@@ -33,12 +33,15 @@ async function appFetch<T>(path: string, init: RequestInit & { timeout?: number 
   const res = await fetch(APP + path, {
     ...init,
     headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
-    signal: AbortSignal.timeout(init.timeout ?? 5000)
+    signal: init.signal ?? AbortSignal.timeout(init.timeout ?? 5000)
   });
   const data = (await res.json().catch(() => null)) as T & { error?: string };
   if (!res.ok) throw new Error((data && typeof data.error === 'string' && data.error) || `HTTP ${res.status}`);
   return data;
 }
+
+/** Repère pendant une attente : reste tel quel si aucune touche n'a été ajoutée. */
+const NOT_ASKED = -2;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -54,6 +57,9 @@ export class HaHub {
   private iconTimer: ReturnType<typeof setTimeout> | null = null;
   status: HubStatus = { mode: 'off', state: 'off', app: false };
   private running = false;
+  /** Attente longue en cours : coupée quand une nouvelle entité doit être suivie. */
+  private waiting: AbortController | null = null;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private log: (...a: unknown[]) => void = () => undefined) {}
 
@@ -75,7 +81,10 @@ export class HaHub {
     if (!id) return;
     const n = this.watched.get(id) ?? 0;
     this.watched.set(id, n + 1);
-    if (n === 0) void this.fetchNow([id]);
+    if (n === 0) {
+      if (this.status.mode === 'direct') this.readDirect([id]);
+      else this.askAgain();
+    }
     this.start();
   }
 
@@ -110,30 +119,62 @@ export class HaHub {
     if (changed) this.emit(null);
   }
 
+  /** Redemande tous les états suivis ; un changement de page (15 touches) fait une seule demande. */
+  private askAgain(): void {
+    this.version = -1;
+    if (this.wakeTimer) return;
+    this.wakeTimer = setTimeout(() => {
+      this.wakeTimer = null;
+      this.version = -1;
+      this.waiting?.abort();
+    }, 30);
+  }
+
   private async loop(): Promise<void> {
+    // Vrai tant que l'app répond aux attentes : inutile de redemander son état entre deux.
+    let linked = false;
     for (;;) {
-      let app: { configured: boolean; state: string } | null = null;
-      try {
-        app = await appFetch('/ha/status', { timeout: 2500 });
-      } catch {
-        app = null;
+      let app: { configured: boolean; state: string } | null = linked ? { configured: true, state: this.status.state } : null;
+      if (!linked) {
+        try {
+          app = await appFetch('/ha/status', { timeout: 2500 });
+        } catch {
+          app = null;
+        }
       }
+      linked = false;
       if (app && app.configured) {
         this.stopDirect();
         this.setStatus({ mode: 'app', state: app.state, app: true });
+        const waiting = new AbortController();
+        const timer = setTimeout(() => waiting.abort(), 30_000);
+        this.waiting = waiting;
+        const since = this.version;
+        this.version = NOT_ASKED;
         try {
           const ids = [...this.watched.keys()].join(',');
           const r = await appFetch<{ version: number; state: string; states: Record<string, HaRawState> }>(
-            `/ha/wait?since=${this.version}&ids=${encodeURIComponent(ids)}`,
-            { timeout: 30_000 }
+            `/ha/wait?since=${since}&only=1&ids=${encodeURIComponent(ids)}`,
+            { signal: waiting.signal }
           );
-          this.version = r.version;
+          // une touche ajoutée entre-temps a remis le repère à -1 : on le garde
+          if (this.version === NOT_ASKED) this.version = r.version;
+          linked = r.state === 'connected';
           this.setStatus({ mode: 'app', state: r.state, app: true });
           this.applyStates(r.states);
           if (r.state !== 'connected') await sleep(1500);
         } catch (e) {
-          this.log('[ha] attente', e);
-          await sleep(1500);
+          const asked = this.version !== NOT_ASKED;
+          // App fermée ou relancée : son compteur repart de zéro, on redemande tout.
+          this.version = -1;
+          if (asked && waiting.signal.aborted) linked = true;
+          else {
+            this.log('[ha] attente', e);
+            await sleep(1500);
+          }
+        } finally {
+          clearTimeout(timer);
+          this.waiting = null;
         }
         continue;
       }
@@ -160,22 +201,14 @@ export class HaHub {
     if (changed.length) this.emit(changed);
   }
 
-  private async fetchNow(ids: string[]): Promise<void> {
-    if (this.status.mode === 'direct' && this.direct) {
-      const out: Record<string, HaRawState> = {};
-      for (const id of ids) {
-        const s = this.direct.getState(id);
-        if (s) out[id] = s;
-      }
-      this.applyStates(out);
-      return;
+  /** Connexion directe : les états sont déjà là. */
+  private readDirect(ids: string[]): void {
+    const out: Record<string, HaRawState> = {};
+    for (const id of ids) {
+      const s = this.direct?.getState(id);
+      if (s) out[id] = s;
     }
-    try {
-      const r = await appFetch<{ states: Record<string, HaRawState> }>(`/ha/states?ids=${encodeURIComponent(ids.join(','))}`);
-      this.applyStates(r.states);
-    } catch {
-      /* la boucle s'en chargera */
-    }
+    this.applyStates(out);
   }
 
   private ensureDirect(): HaSocket {

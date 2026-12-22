@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { RegionShot } from '../../../common/types';
+import type { ColorShot } from '../../../common/types';
 import { useInkColors } from '../encre/appearance';
 import { useI18n } from '../i18n';
-import { formatColor, toHex } from '../lib/color';
+import { bgraToRgba, formatColor, toHex } from '../lib/color';
 
 const LOUPE_SRC = 11;
 const LOUPE_ZOOM = 12;
@@ -15,11 +15,11 @@ const LOUPE_SIZE = LOUPE_SRC * LOUPE_ZOOM;
 export function Eyedropper({ displayId }: { displayId: string }): ReactNode {
   const { t } = useI18n();
   const ink = useInkColors();
-  const [shot, setShot] = useState<RegionShot | null>(null);
+  const [shot, setShot] = useState<ColorShot | null>(null);
   const [format, setFormat] = useState<'hex' | 'rgb' | 'hsl'>('hex');
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [rgb, setRgb] = useState<{ r: number; g: number; b: number } | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  const imgRef = useRef<HTMLCanvasElement | null>(null);
   const loupeRef = useRef<HTMLCanvasElement | null>(null);
   const sampleCtx = useRef<CanvasRenderingContext2D | null>(null);
 
@@ -33,20 +33,12 @@ export function Eyedropper({ displayId }: { displayId: string }): ReactNode {
     return () => window.removeEventListener('keydown', onKey);
   }, [displayId]);
 
-  // canvas d'échantillonnage à la résolution native (lecture de pixel)
+  // Écran figé à la résolution native : affiché, et lu point par point.
   useEffect(() => {
-    if (!shot) return;
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = shot.width;
-      canvas.height = shot.height;
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      if (!context) return;
-      context.drawImage(image, 0, 0);
-      sampleCtx.current = context;
-    };
-    image.src = shot.dataUrl;
+    const context = imgRef.current?.getContext('2d', { willReadFrequently: true });
+    if (!shot || !context) return;
+    context.putImageData(new ImageData(bgraToRgba(shot.pixels), shot.width, shot.height), 0, 0);
+    sampleCtx.current = context;
   }, [shot]);
 
   // loupe + couleur sous le curseur
@@ -127,7 +119,7 @@ export function Eyedropper({ displayId }: { displayId: string }): ReactNode {
       }}
     >
       {shot && (
-        <img ref={imgRef} className="region-shot" src={shot.dataUrl} alt="" draggable={false} />
+        <canvas ref={imgRef} className="region-shot" width={shot.width} height={shot.height} aria-hidden="true" />
       )}
 
       {!cursor && (

@@ -48,3 +48,15 @@ export function readableText(r: number, g: number, b: number): string {
   const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
   return luminance > 0.55 ? '#000000' : '#ffffff';
 }
+
+/** Points bruts d'une capture (bleu, vert, rouge, alpha) → ordre attendu par un canvas. */
+export function bgraToRgba(pixels: Uint8Array): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(pixels.length);
+  for (let i = 0; i < pixels.length; i += 4) {
+    out[i] = pixels[i + 2];
+    out[i + 1] = pixels[i + 1];
+    out[i + 2] = pixels[i];
+    out[i + 3] = 255;
+  }
+  return out;
+}

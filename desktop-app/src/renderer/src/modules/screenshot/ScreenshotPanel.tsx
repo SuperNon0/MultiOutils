@@ -7,6 +7,7 @@ import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { displayAccelerator } from '../../lib/format';
 import { CaptureTextLayer, captureText } from './CaptureTextSheets';
+import { lastDraft } from './editor/drafts';
 import { EditorView } from './editor/EditorView';
 import { Gallery } from './Gallery';
 
@@ -16,8 +17,10 @@ export function ScreenshotPanel(): ReactNode {
   const { t, lang } = useI18n();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
-  const [editing, setEditing] = useState<Capture | null>(null);
   const host = useHost();
+  // Annotations laissées en cours en changeant d'outil : on y revient, sauf si
+  // une autre capture est demandée.
+  const [editing, setEditing] = useState<Capture | null>(() => (host.navCaptureId ? null : lastDraft()));
 
   // « Extraire le texte » / « Traduire (IA) » demandés de l'extérieur (barre
   // rapide post-capture, lanceur) : la feuille s'ouvre par-dessus le panneau.

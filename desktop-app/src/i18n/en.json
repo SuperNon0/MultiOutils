@@ -294,7 +294,7 @@
   "clips.addFileTooltip": "Choose one or more files (PDF, doc, zip…) to add",
   "clips.openTooltip": "Click to open the file",
   "clips.reveal": "Show in file explorer",
-  "clips.tooLarge": "File too large for the server (limit set by the administrator)",
+  "clips.tooLarge": "Too large for the site (its limit is set in its Settings; a text: 256,000 characters at most)",
   "clips.pause": "Pause",
   "clips.resume": "Resume watching",
   "clips.sync": "Fetch",

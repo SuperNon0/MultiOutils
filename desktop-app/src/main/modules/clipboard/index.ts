@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ClipItem, ClipsSettings } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
+import { ClipboardGate, clipboardSequence, prepareClipboardSequence } from './sequence';
 
 /** Extensions reconnues comme image (miniature + copie presse-papiers Windows). */
 const IMAGE_EXT_MIME: Record<string, string> = {
@@ -44,7 +45,8 @@ const REMOTE_TOKEN_KEY = 'remote.tokenEnc';
 const POLL_MS = 900;
 const PURGE_MS = 5 * 60_000;
 const SYNC_MS = 30_000;
-const MAX_TEXT_BYTES = 256_000; // au-delà, le texte est tronqué (copies énormes)
+const MAX_TEXT_CHARS = 2_000_000; // au-delà, le texte est tronqué (copies énormes)
+const MAX_REMOTE_TEXT_CHARS = 256_000; // le site coupe au-delà : on refuse l'envoi plutôt que d'en perdre la fin
 const PREVIEW_CHARS = 240;
 /** Texte envoyé par clips:list (le panneau en affiche au plus 4000 caractères). */
 const LIST_TEXT_CHARS = 4000;
@@ -54,6 +56,23 @@ const DEFAULT_RETENTION_HOURS = 168; // 7 jours
 /** Formats presse-papiers marquant un contenu sensible (gestionnaires de mots
  *  de passe : KeePass, 1Password…) — on ne les enregistre JAMAIS. */
 const SENSITIVE_FORMAT = /excludeclipboard|passwordmanager|keepass|clipboard.?viewer.?ignore/i;
+/** Mêmes marques, demandées par leur nom : Windows ne les donne pas dans la liste
+ *  des formats rendue par Electron. */
+const SENSITIVE_NAMES = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'];
+
+function isSensitive(formats: string[]): boolean {
+  if (formats.some((f) => SENSITIVE_FORMAT.test(f))) return true;
+  try {
+    return SENSITIVE_NAMES.some((name) => clipboard.has(name));
+  } catch {
+    return false;
+  }
+}
+
+const imageSignature = (image: Electron.NativeImage): string => {
+  const { width, height } = image.getSize();
+  return `i:${width}x${height}:${createHash('sha1').update(image.toBitmap()).digest('hex')}`;
+};
 
 interface ClipRow {
   id: string;
@@ -166,7 +185,7 @@ export function createClipboardMainModule(): MainToolModule {
     source: 'local' | 'remote',
     remoteId: string | null
   ): string => {
-    const trimmed = text.length > MAX_TEXT_BYTES ? text.slice(0, MAX_TEXT_BYTES) : text;
+    const trimmed = text.length > MAX_TEXT_CHARS ? text.slice(0, MAX_TEXT_CHARS) : text;
     // Ne collapse que les espaces/tabulations, PAS les sauts de ligne : l'affichage
     // (renderer) doit pouvoir montrer le texte en blocs, comme sur le site.
     const preview = trimmed.replace(/[ \t]+/g, ' ').trim().slice(0, PREVIEW_CHARS);
@@ -270,39 +289,48 @@ export function createClipboardMainModule(): MainToolModule {
 
   // ── Surveillance du presse-papiers ───────────────────────────────────────
 
+  const gate = new ClipboardGate();
+
   const poll = (): void => {
     if (!getSettings().enabled) return;
+    // Rien de nouveau depuis la dernière lecture : on ne relit pas le contenu
+    // (une capture 4K bloquait l'app environ 80 ms à chaque passage).
+    const sequence = clipboardSequence();
+    if (!gate.shouldRead(sequence)) return;
+    gate.done(sequence, readClipboard());
+  };
+
+  /** Enregistre le contenu courant s'il est nouveau ; false = illisible, à réessayer. */
+  const readClipboard = (): boolean => {
     try {
       const formats = clipboard.availableFormats();
-      if (formats.some((f) => SENSITIVE_FORMAT.test(f))) return; // mots de passe
+      if (isSensitive(formats)) return true; // mots de passe
 
       const text = clipboard.readText();
       if (text && text.trim().length > 0) {
         const signature = textSignature(text);
-        if (signature === lastSignature) return;
+        if (signature === lastSignature) return true;
         // Signature retenue APRÈS l'enregistrement : si la base échoue, le
         // même contenu sera retenté au passage suivant.
         insertText(text, 'local', null);
         lastSignature = signature;
         ctx.broadcast('clips:changed');
-        return;
+        return true;
       }
 
       if (formats.some((f) => f.startsWith('image/'))) {
         const image = clipboard.readImage();
-        if (image.isEmpty()) return;
-        // signature bon marché : dimensions + hachage du bitmap brut
-        const { width, height } = image.getSize();
-        const signature = `i:${width}x${height}:${createHash('sha1')
-          .update(image.toBitmap())
-          .digest('hex')}`;
-        if (signature === lastSignature) return;
+        if (image.isEmpty()) return false;
+        const signature = imageSignature(image);
+        if (signature === lastSignature) return true;
         if (insertImage(image, 'local', null)) ctx.broadcast('clips:changed');
         lastSignature = signature;
+        return true;
       }
     } catch {
       // lecture presse-papiers occasionnellement verrouillée par une autre app
     }
+    return false;
   };
 
   /** Recopie un élément dans le presse-papiers (sans le ré-enregistrer). */
@@ -312,10 +340,7 @@ export function createClipboardMainModule(): MainToolModule {
       clipboard.writeText(row.content);
     } else if (row.kind === 'image' && row.path && fs.existsSync(row.path)) {
       const image = nativeImage.createFromPath(row.path);
-      const { width, height } = image.getSize();
-      lastSignature = `i:${width}x${height}:${createHash('sha1')
-        .update(image.toBitmap())
-        .digest('hex')}`;
+      lastSignature = imageSignature(image);
       clipboard.writeImage(image);
     }
   };
@@ -381,6 +406,33 @@ export function createClipboardMainModule(): MainToolModule {
     return rows.map((r) => r.name);
   };
 
+  /** Range un clip reçu du site comme là-bas : dossier et étiquettes créés s'ils manquent. */
+  const organizeRemote = (id: string, folder?: string | null, tags?: string[]): void => {
+    const names = (Array.isArray(tags) ? tags : []).map((n) => String(n).trim()).filter(Boolean);
+    const parts = String(folder ?? '').split(' / ').map((p) => p.trim()).filter(Boolean);
+    if (names.length === 0 && parts.length === 0) return;
+    let folderId: string | null = null;
+    for (const name of parts) {
+      const found = ctx.db
+        .prepare('SELECT id FROM clip_folders WHERE name = ? AND parent_id IS ?')
+        .get(name, folderId) as { id: string } | undefined;
+      const next: string = found?.id ?? randomUUID();
+      if (!found) {
+        ctx.db
+          .prepare('INSERT INTO clip_folders (id, name, parent_id, color, created_at) VALUES (?, ?, ?, NULL, ?)')
+          .run(next, name, folderId, new Date().toISOString());
+      }
+      folderId = next;
+    }
+    const tagIds = [...new Set(names)].map((name) => {
+      ctx.db.prepare('INSERT OR IGNORE INTO clip_tags (id, name, color) VALUES (?, ?, NULL)').run(randomUUID(), name);
+      return (ctx.db.prepare('SELECT id FROM clip_tags WHERE name = ?').get(name) as { id: string }).id;
+    });
+    ctx.db
+      .prepare('UPDATE clips SET folder_id = ?, tags = ? WHERE id = ?')
+      .run(folderId, tagIds.length ? JSON.stringify(tagIds) : null, id);
+  };
+
   const sendOne = async (row: ClipRow): Promise<void> => {
     const remote = remoteConfig();
     if (!remote) throw new Error('notConfigured');
@@ -388,6 +440,7 @@ export function createClipboardMainModule(): MainToolModule {
     const tags = tagNames(parseTagIds(row.tags));
     let res: Response;
     if (row.kind === 'text') {
+      if ((row.content ?? '').length > MAX_REMOTE_TEXT_CHARS) throw new Error('tooLarge');
       res = await fetch(`${remote.url}/api/clips`, {
         method: 'POST',
         headers: {
@@ -442,6 +495,8 @@ export function createClipboardMainModule(): MainToolModule {
         mime: string | null;
         createdAt: string;
         source: string;
+        folder?: string | null;
+        tags?: string[];
     };
     const cursorKey = `${LAST_SYNC_KEY}:${remote.url}`;
     const previous = kvGet(cursorKey)?.split('|');
@@ -453,8 +508,9 @@ export function createClipboardMainModule(): MainToolModule {
       if (exists()) return true;
       // Fichiers envoyés par la zone « Mini cloud » du bureau : déjà sur ce PC.
       if (item.source === 'minicloud') return true;
+      let id: string | null;
       if (item.kind === 'text') {
-        insertText(item.text ?? '', 'remote', item.id);
+        id = insertText(item.text ?? '', 'remote', item.id);
       } else {
         const raw = await fetch(`${remote.url}/api/clips/${item.id}/raw`, {
           headers: { Authorization: `Bearer ${remote.token}` },
@@ -465,14 +521,16 @@ export function createClipboardMainModule(): MainToolModule {
         const buffer = Buffer.from(await raw.arrayBuffer());
         if (exists()) return true;
         const image = item.kind === 'image' ? nativeImage.createFromBuffer(buffer) : null;
-        if (image && insertImage(image, 'remote', item.id, item.filename)) {
+        id = image ? insertImage(image, 'remote', item.id, item.filename) : null;
+        if (image && id) {
           if (item.source === 'iphone' || item.source === 'ipad') {
             ctx.events.emit('import-capture', { image, createdAt: item.createdAt });
           }
         } else {
-          insertFileFromBuffer(buffer, item.filename || item.id, item.mime || 'application/octet-stream', 'remote', item.id);
+          id = insertFileFromBuffer(buffer, item.filename || item.id, item.mime || 'application/octet-stream', 'remote', item.id);
         }
       }
+      organizeRemote(id, item.folder, item.tags);
       imported += 1;
       return true;
     };
@@ -579,6 +637,11 @@ export function createClipboardMainModule(): MainToolModule {
       // ce qui était déjà dans le presse-papiers avant le lancement
       const initial = clipboard.readText();
       if (initial) lastSignature = textSignature(initial);
+      else {
+        const image = clipboard.readImage();
+        if (!image.isEmpty()) lastSignature = imageSignature(image);
+      }
+      void prepareClipboardSequence();
 
       pollTimer = setInterval(poll, POLL_MS);
       purgeTimer = setInterval(purge, PURGE_MS);
@@ -878,10 +941,7 @@ export function createClipboardMainModule(): MainToolModule {
         } else {
           const image = clipboard.readImage();
           if (!image.isEmpty()) {
-            const { width, height } = image.getSize();
-            lastSignature = `i:${width}x${height}:${createHash('sha1')
-              .update(image.toBitmap())
-              .digest('hex')}`;
+            lastSignature = imageSignature(image);
             id = insertImage(image, 'local', null);
           }
         }

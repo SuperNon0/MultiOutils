@@ -130,6 +130,8 @@ const PAGE_SIZE = 60;
 export interface CaptureFilters {
   folder?: string;
   tag?: string;
+  /** Pages du site : l'étiquette entière (« pro » ne trouve pas « projet »). */
+  tagExact?: boolean;
   from?: string;
   to?: string;
   page: number;
@@ -149,8 +151,13 @@ export function queryCaptures(filters: CaptureFilters): {
     params.push(filters.folder);
   }
   if (filters.tag) {
-    where.push("tags LIKE '%' || ? || '%'");
-    params.push(JSON.stringify(filters.tag).slice(1, -1));
+    if (filters.tagExact) {
+      where.push('EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(captures.tags) THEN captures.tags ELSE \'[]\' END) WHERE value = ?)');
+      params.push(filters.tag);
+    } else {
+      where.push("tags LIKE '%' || ? || '%'");
+      params.push(JSON.stringify(filters.tag).slice(1, -1));
+    }
   }
   if (filters.from) {
     where.push('created_at >= ?');
@@ -167,7 +174,7 @@ export function queryCaptures(filters: CaptureFilters): {
     }
   ).n;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(Math.max(1, filters.page), pages);
+  const page = Math.min(Math.max(1, Math.trunc(filters.page) || 1), pages);
   const items = getDb()
     .prepare(
       `SELECT * FROM captures ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`
@@ -394,6 +401,12 @@ apiRouter.get('/clips', (req, res) => {
 });
 
 /**
+ * Une image envoyée ne change jamais (une nouvelle a un nouveau numéro) : le
+ * navigateur de la personne la garde (pages du site seulement). « private » : jamais un cache partagé.
+ */
+export const CACHE_IMAGE = { cacheControl: false, headers: { 'Cache-Control': 'private, max-age=2592000, immutable' } };
+
+/**
  * Contenu brut d'un clip : image, fichier (ou texte). Partagé entre
  * GET /api/clips/:id/raw (jeton, pour le logiciel PC) et GET /clips/:id/raw
  * (pages web, derrière Authentik). ?download=1 force le téléchargement avec le
@@ -423,7 +436,9 @@ export function sendClipRaw(req: Request, res: Response): void {
     return;
   }
   if (clip.mime) res.type(clip.mime);
-  res.sendFile(clip.path);
+  // Les réponses de l'API ne changent pas : en-têtes habituels sous /api.
+  if (req.baseUrl === '/api') res.sendFile(clip.path);
+  else res.sendFile(clip.path, CACHE_IMAGE);
 }
 
 // Jeton seulement (garde-fou ci-dessus) : plus de session sous /api.
