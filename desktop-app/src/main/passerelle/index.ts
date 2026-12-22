@@ -109,7 +109,16 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
     if (typeof id === 'number') sites.ouvrir(id, typeof chemin === 'string' ? chemin : undefined);
   });
   ipcMain.on('sites:quitter', () => sites.quitter());
-  ipcMain.on('sites:zone', (_e, zone: Rectangle | null) => sites.reglerZone(zone));
+  ipcMain.on('sites:zone', (_e, id: unknown, zone: Rectangle | null) => {
+    if (typeof id === 'number') sites.reglerZone(id, zone && typeof zone === 'object' ? zone : null);
+  });
+  ipcMain.on('sites:ouvrir-a-cote', (_e, id: unknown, chemin: unknown) => {
+    if (typeof id === 'number') sites.ouvrirACote(id, typeof chemin === 'string' ? chemin : undefined);
+  });
+  ipcMain.on('sites:fermer-cote', (_e, id: unknown) => {
+    if (typeof id === 'number') sites.fermerCote(id);
+  });
+  ipcMain.on('sites:echanger', () => sites.echanger());
   ipcMain.handle('sites:couvrir', (_e, oui: boolean) => sites.couvrir(Boolean(oui)));
   ipcMain.on('sites:precharger', (_e, id: unknown, chemin: unknown) => {
     if (typeof id === 'number' && typeof chemin === 'string') sites.precharger(id, chemin);

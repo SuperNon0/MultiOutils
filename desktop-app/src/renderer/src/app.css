@@ -2114,11 +2114,70 @@ body[data-fenetre='launcher'] #root {
 }
 
 /* La place du site ouvert : la vue du site est posée exactement dessus. */
+/* Un site, ou deux côte à côte (chacun dans son volet). */
+.mo-scenes {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.mo-volet {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 0;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.mo-volet + .mo-volet {
+  border-left: 1px solid var(--line);
+}
+.mo-volet-barre {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(12.5px * var(--tt, 1));
+}
+.mo-volet-barre .nom {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+.mo-volet-barre .btn.ico {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+}
+.mo-scenes-poignee {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 10px;
+  margin-left: -5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.mo-scenes-poignee:hover,
+.mo-scenes-poignee:focus-visible {
+  outline: none;
+  background: linear-gradient(to right, transparent 4px, var(--accent) 4px, var(--accent) 6px, transparent 6px);
+}
 .mo-scene {
   position: relative;
   flex: 1;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 0;
   background: var(--bg);
 }
 .mo-scene-image {

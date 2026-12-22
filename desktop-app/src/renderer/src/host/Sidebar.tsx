@@ -14,7 +14,10 @@ interface Props {
   sites: SitesHook;
   /** Site affiché à droite (null : un outil ou les Paramètres). */
   siteOuvert: number | null;
+  /** Site ouvert à droite du premier (deux sites côte à côte). */
+  siteACote: number | null;
   onOuvrirSite(id: number, chemin?: string): void;
+  onOuvrirSiteACote(id: number, chemin?: string): void;
   /** Bas de barre : Paramètres (du site ouvert, sinon du logiciel), Aide, Se déconnecter. */
   onParametres(): void;
   onAide(): void;
@@ -64,7 +67,9 @@ export function Sidebar({
   onSelect,
   sites,
   siteOuvert,
+  siteACote,
   onOuvrirSite,
+  onOuvrirSiteACote,
   onParametres,
   onAide,
   onSortie
@@ -102,7 +107,14 @@ export function Sidebar({
         ))}
       </nav>
 
-      <SitesNav etat={sites.etat} logos={sites.logos} ouvert={siteOuvert} onOuvrir={onOuvrirSite} />
+      <SitesNav
+        etat={sites.etat}
+        logos={sites.logos}
+        ouvert={siteOuvert}
+        aCote={siteACote}
+        onOuvrir={onOuvrirSite}
+        onOuvrirACote={onOuvrirSiteACote}
+      />
 
       <div className="side-foot" data-commun-pied>
         {moi && (moi.nom || moi.email) && (
