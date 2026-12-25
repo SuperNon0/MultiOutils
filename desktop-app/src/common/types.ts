@@ -512,6 +512,31 @@ export interface AutoclickPoint {
   y: number;
 }
 
+/** Ce que fait un profil : cliquer, appuyer sur une touche, ou refaire des gestes enregistrés. */
+export type AutoclickAction = 'mouse' | 'key' | 'gestures';
+
+/** Touche répétée : sa place sur le clavier (`code`) et son nom affiché. */
+export interface AutoclickKey {
+  code: string;
+  /** Comme un raccourci : « Control+C », « E ». */
+  label: string;
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+}
+
+/** Un geste enregistré : une touche (code virtuel Windows) ou un bouton de souris. */
+export interface AutoclickGesture {
+  /** Millisecondes depuis le premier geste. */
+  at: number;
+  down: boolean;
+  key?: number;
+  button?: AutoclickButton;
+  /** Endroit du clic, en pixels réels. */
+  x?: number;
+  y?: number;
+}
+
 /** Réglages d'un clic (indépendants du nom/id de profil). */
 export interface AutoclickConfig {
   /** Intervalle entre deux clics : décomposé pour l'UI (h/m/s/ms). */
@@ -532,6 +557,12 @@ export interface AutoclickConfig {
   points?: AutoclickPoint[];
   /** S'arrête dès que la souris est bougée à la main. Absent : non. */
   stopOnMove?: boolean;
+  /** Absent dans les profils d'avant la 0.25.0 : 'mouse'. */
+  action?: AutoclickAction;
+  /** Touche appuyée quand action = 'key'. */
+  key?: AutoclickKey | null;
+  /** Gestes refaits quand action = 'gestures'. */
+  gestures?: AutoclickGesture[];
 }
 
 /** Un profil d'autoclic nommé : des réglages + une identité. */
@@ -561,7 +592,10 @@ export const DEFAULT_AUTOCLICK: AutoclickConfig = {
   startDelayMs: 0,
   target: 'cursor',
   points: [],
-  stopOnMove: true
+  stopOnMove: true,
+  action: 'mouse',
+  key: null,
+  gestures: []
 };
 
 export interface AutoclickState {
@@ -573,6 +607,8 @@ export interface AutoclickState {
   done: number;
   /** Mode « plusieurs endroits » : numéro (à partir de 0) du prochain endroit cliqué. */
   pointIndex: number | null;
+  /** Enregistrement de gestes en cours : profil, départ, nombre de gestes. */
+  recording: { profileId: string; startedAt: number; count: number } | null;
   /** Clic système disponible (faux hors Windows ou si le natif manque). */
   available: boolean;
 }

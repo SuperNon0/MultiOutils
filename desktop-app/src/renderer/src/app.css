@@ -1345,6 +1345,50 @@ input[type='radio'] {
     filter: drop-shadow(0 0 12px var(--acc-line));
   }
 }
+/* touche ou gestes : à la place de la grande souris */
+.ac-big {
+  display: grid;
+  place-items: center;
+  width: 210px;
+  min-height: 180px;
+  border-radius: 20px;
+  color: var(--muted);
+}
+.ac-big.running {
+  animation: ac-mouse-pulse 1.3s var(--ease) infinite;
+}
+.ac-keycap {
+  display: grid;
+  place-items: center;
+  min-width: 104px;
+  max-width: 210px;
+  min-height: 104px;
+  padding: 0 18px;
+  border: 1px solid var(--line2);
+  border-bottom-width: 5px;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  font: 600 26px/1.2 var(--f-mono);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ac-label-aide {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ac-key {
+  align-self: center;
+  font-size: 14px;
+}
+.ac-seg button {
+  padding-inline: 14px;
+}
+.ac-recording {
+  color: var(--danger);
+  font-weight: 600;
+}
 .ac-zone {
   cursor: pointer;
   transition: fill 0.12s;

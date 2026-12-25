@@ -1,4 +1,4 @@
-import type { AutoclickConfig, AutoclickPoint } from '../../../common/types';
+import type { AutoclickAction, AutoclickConfig, AutoclickPoint } from '../../../common/types';
 
 /**
  * Règles de l'autoclic sans rien de Windows, pour pouvoir les tester :
@@ -11,6 +11,11 @@ export const MOVE_TOLERANCE = 6;
 /** Nombre maximum d'endroits dans un profil. */
 export const MAX_POINTS = 50;
 
+/** Ce que fait le profil ; un ancien profil clique. */
+export function actionOf(cfg: AutoclickConfig): AutoclickAction {
+  return cfg.action === 'key' || cfg.action === 'gestures' ? cfg.action : 'mouse';
+}
+
 function validPoint(p: unknown): p is AutoclickPoint {
   if (!p || typeof p !== 'object') return false;
   const { x, y } = p as { x: unknown; y: unknown };
@@ -19,7 +24,7 @@ function validPoint(p: unknown): p is AutoclickPoint {
 
 /** Endroits à cliquer dans l'ordre ; vide en mode « là où est la souris ». */
 export function targetPoints(cfg: AutoclickConfig): AutoclickPoint[] {
-  if (cfg.target !== 'points' || !Array.isArray(cfg.points)) return [];
+  if (actionOf(cfg) !== 'mouse' || cfg.target !== 'points' || !Array.isArray(cfg.points)) return [];
   return cfg.points
     .filter(validPoint)
     .slice(0, MAX_POINTS)
@@ -28,13 +33,14 @@ export function targetPoints(cfg: AutoclickConfig): AutoclickPoint[] {
 
 /** Vrai si le profil veut cliquer à plusieurs endroits mais n'en a aucun. */
 export function missingPoints(cfg: AutoclickConfig): boolean {
-  return cfg.target === 'points' && targetPoints(cfg).length === 0;
+  return actionOf(cfg) === 'mouse' && cfg.target === 'points' && targetPoints(cfg).length === 0;
 }
 
 /**
  * Clics prévus pour une série, ou null si elle tourne jusqu'à l'arrêt.
  * En mode « plusieurs endroits », le nombre choisi compte des tours :
- * 3 tours de 4 endroits font 12 clics.
+ * 3 tours de 4 endroits font 12 clics. Pour une touche, ce sont des appuis ;
+ * pour des gestes enregistrés, des tours.
  */
 export function plannedClicks(cfg: AutoclickConfig): number | null {
   if (cfg.repeat === 'infinite') return null;

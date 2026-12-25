@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
+  AutoclickAction,
   AutoclickButton,
   AutoclickPoint,
   AutoclickProfile,
@@ -8,24 +9,8 @@ import type {
 } from '../../../../common/types';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
-
-/** Construit un accélérateur Electron (« Control+Shift+K », « F6 ») depuis un
- *  évènement clavier, ou null (modificateur seul / Échap). */
-function accelFromEvent(e: KeyboardEvent): string | null {
-  if (e.key === 'Escape') return null;
-  if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return null;
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push('Control');
-  if (e.altKey) parts.push('Alt');
-  if (e.shiftKey) parts.push('Shift');
-  if (e.metaKey) parts.push('Super');
-  let key = e.key;
-  if (key === ' ') key = 'Space';
-  else if (/^Arrow/.test(key)) key = key.replace('Arrow', '');
-  else if (key.length === 1) key = key.toUpperCase();
-  parts.push(key);
-  return parts.join('+');
-}
+import { accelFromEvent } from './accel';
+import { GesturesField, KeyField, keyName, useGestureSummary } from './ActionEditors';
 
 const EMPTY_STORE: AutoclickStore = { profiles: [], selectedId: null, shortcut: 'F6' };
 
@@ -229,7 +214,7 @@ function MouseGraphic({
   );
 }
 
-/** Petit sélecteur segmenté (2 options). */
+/** Petit sélecteur segmenté. */
 function Segmented<T extends string>({
   value,
   options,
@@ -266,6 +251,7 @@ export function AutoclickerPanel(): ReactNode {
     remaining: null,
     done: 0,
     pointIndex: null,
+    recording: null,
     available: true
   });
   const [capturing, setCapturing] = useState(false);
@@ -317,15 +303,25 @@ export function AutoclickerPanel(): ReactNode {
     void window.api.autoclicker.updateProfile(selected.id, patch);
   };
 
+  const action: AutoclickAction = selected?.action ?? 'mouse';
+  const gestureSummary = useGestureSummary(selected?.gestures);
+  const patchRef = useRef(patchSelected);
+  patchRef.current = patchSelected;
+  const setKey = useCallback((key: AutoclickProfile['key']) => patchRef.current({ key }), []);
+
   const summary = (p: AutoclickProfile): string => {
     const ms = p.hours * 3600000 + p.minutes * 60000 + p.seconds * 1000 + p.milliseconds;
     const interval = ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 2 : 0)} s` : `${ms} ms`;
+    const what =
+      p.action === 'key'
+        ? keyName(p.key) || t('autoclick.key.none')
+        : t(p.action === 'gestures' ? 'autoclick.action.gestures' : `autoclick.btn.${p.button}`);
     const parts = [
       interval,
-      t(`autoclick.btn.${p.button}`),
+      what,
       p.repeat === 'infinite' ? '∞' : `×${p.repeatCount}`
     ];
-    if (p.target === 'points') parts.push(t('autoclick.points.count', { n: p.points?.length ?? 0 }));
+    if (p.target === 'points' && (p.action ?? 'mouse') === 'mouse') parts.push(t('autoclick.points.count', { n: p.points?.length ?? 0 }));
     return parts.join(' · ');
   };
 
@@ -422,18 +418,41 @@ export function AutoclickerPanel(): ReactNode {
             <div className="ac-stage">
               {/* Souris interactive : choix du bouton */}
               <div className="ac-stage-left">
-                <MouseGraphic
-                  value={selected.button}
-                  running={running}
-                  onPick={(b) => patchSelected({ button: b })}
-                />
-                <div className="ac-stage-caption muted">
-                  {t('autoclick.pickButton')} · <strong>{t(`autoclick.btn.${selected.button}`)}</strong>
-                </div>
+                {action === 'mouse' ? (
+                  <>
+                    <MouseGraphic
+                      value={selected.button}
+                      running={running}
+                      onPick={(b) => patchSelected({ button: b })}
+                    />
+                    <div className="ac-stage-caption muted">
+                      {t('autoclick.pickButton')} · <strong>{t(`autoclick.btn.${selected.button}`)}</strong>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className={`ac-big${running ? ' running' : ''}`}>
+                      {action === 'key' && selected.key ? (
+                        <span className="ac-keycap">{keyName(selected.key)}</span>
+                      ) : (
+                        <Icon name={action === 'key' ? 'keyboard' : 'cursor'} size={72} />
+                      )}
+                    </div>
+                    <div className="ac-stage-caption muted">
+                      {action === 'key'
+                        ? t(selected.key ? 'autoclick.pickKeyCaption' : 'autoclick.key.none')
+                        : gestureSummary || t('autoclick.gestures.empty')}
+                    </div>
+                  </>
+                )}
                 <button
                   type="button"
                   className={`btn ${running ? 'dn plein' : 'pri'} ac-toggle`}
-                  disabled={!state.available}
+                  disabled={
+                    !state.available ||
+                    state.recording !== null ||
+                    (!running && ((action === 'key' && !selected.key) || (action === 'gestures' && !selected.gestures?.length)))
+                  }
                   onClick={() => void window.api.autoclicker.toggle(selected.id)}
                 >
                   <Icon name={running ? 'close' : 'cursor'} />
@@ -442,10 +461,13 @@ export function AutoclickerPanel(): ReactNode {
                 </button>
                 {running && (
                   <div className="ac-live">
-                    {t('autoclick.liveDone', { n: state.done })}
+                    {t(`autoclick.done.${action}`, { n: state.done })}
                     {state.remaining !== null &&
                       ` · ${t('autoclick.liveRemaining', { n: state.remaining })}`}
                   </div>
+                )}
+                {running && action !== 'mouse' && state.done === 0 && (
+                  <div className="muted petit ac-stage-caption">{t('autoclick.startsSoon')}</div>
                 )}
                 {running && selected.stopOnMove && (
                   <div className="muted petit">{t('autoclick.moveToStop')}</div>
@@ -455,39 +477,71 @@ export function AutoclickerPanel(): ReactNode {
               {/* Paramètres */}
               <div className="ac-params">
                 <div className="ac-field">
-                  <span className="ac-field-label">{t('autoclick.target')}</span>
+                  <span className="ac-field-label">{t('autoclick.action')}</span>
                   <Segmented
-                    value={selected.target ?? 'cursor'}
-                    onChange={(v) => patchSelected({ target: v })}
-                    options={[
-                      { value: 'cursor', label: t('autoclick.target.cursor') },
-                      { value: 'points', label: t('autoclick.target.points') }
-                    ]}
+                    value={action}
+                    // une touche sert surtout en jeu, où la souris bouge : on ne s'arrête pas pour ça
+                    onChange={(v) => patchSelected({ action: v, stopOnMove: v !== 'key' })}
+                    options={(['mouse', 'key', 'gestures'] as const).map((v) => ({
+                      value: v,
+                      label: t(`autoclick.action.${v}`)
+                    }))}
                   />
-                  {selected.target === 'points' && (
-                    <PointsEditor
-                      points={selected.points ?? []}
-                      nextIndex={running ? state.pointIndex : null}
-                      onChange={(points) => patchSelected({ points })}
-                    />
-                  )}
                 </div>
 
-                <div className="ac-field">
-                  <span className="ac-field-label">{t('autoclick.clickType')}</span>
-                  <Segmented
-                    value={selected.clickType}
-                    onChange={(v) => patchSelected({ clickType: v })}
-                    options={[
-                      { value: 'single', label: t('autoclick.click.single') },
-                      { value: 'double', label: t('autoclick.click.double') }
-                    ]}
+                {action === 'key' && <KeyField value={selected.key} onChange={setKey} />}
+                {action === 'gestures' && (
+                  <GesturesField
+                    profile={selected}
+                    state={state}
+                    shortcut={store.shortcut}
+                    onClear={() => patchSelected({ gestures: [] })}
                   />
-                </div>
+                )}
+                {action === 'mouse' && (
+                  <>
+                    <div className="ac-field">
+                      <span className="ac-field-label">{t('autoclick.target')}</span>
+                      <Segmented
+                        value={selected.target ?? 'cursor'}
+                        onChange={(v) => patchSelected({ target: v })}
+                        options={[
+                          { value: 'cursor', label: t('autoclick.target.cursor') },
+                          { value: 'points', label: t('autoclick.target.points') }
+                        ]}
+                      />
+                      {selected.target === 'points' && (
+                        <PointsEditor
+                          points={selected.points ?? []}
+                          nextIndex={running ? state.pointIndex : null}
+                          onChange={(points) => patchSelected({ points })}
+                        />
+                      )}
+                    </div>
+
+                    <div className="ac-field">
+                      <span className="ac-field-label">{t('autoclick.clickType')}</span>
+                      <Segmented
+                        value={selected.clickType}
+                        onChange={(v) => patchSelected({ clickType: v })}
+                        options={[
+                          { value: 'single', label: t('autoclick.click.single') },
+                          { value: 'double', label: t('autoclick.click.double') }
+                        ]}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="ac-field">
                   <span className="ac-field-label">
-                    {t(selected.target === 'points' ? 'autoclick.intervalPoints' : 'autoclick.interval')}
+                    {t(
+                      action !== 'mouse'
+                        ? `autoclick.interval.${action}`
+                        : selected.target === 'points'
+                          ? 'autoclick.intervalPoints'
+                          : 'autoclick.interval'
+                    )}
                   </span>
                   <div className="ac-interval">
                     {(['hours', 'minutes', 'seconds', 'milliseconds'] as const).map((k) => (
@@ -526,7 +580,13 @@ export function AutoclickerPanel(): ReactNode {
                           }
                         />
                         <span className="muted">
-                          {t(selected.target === 'points' ? 'autoclick.unit.rounds' : 'autoclick.unit.clicks')}
+                          {t(
+                            action === 'key'
+                              ? 'autoclick.unit.presses'
+                              : action === 'gestures' || selected.target === 'points'
+                                ? 'autoclick.unit.rounds'
+                                : 'autoclick.unit.clicks'
+                          )}
                         </span>
                       </label>
                     )}

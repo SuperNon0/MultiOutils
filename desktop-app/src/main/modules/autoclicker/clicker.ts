@@ -1,4 +1,5 @@
 import type { AutoclickButton, AutoclickPoint } from '../../../common/types';
+import { isExtended, WATCHED_KEYS, type NativeKey } from '../../../common/autoclick-keys';
 
 /**
  * Clic système RÉEL sous Windows via `user32!mouse_event`, appelé par FFI
@@ -38,6 +39,12 @@ type SetCursorPosFn = (x: number, y: number) => boolean;
 let mouseEvent: MouseEventFn | null = null;
 let getCursorPosFn: GetCursorPosFn | null = null;
 let setCursorPosFn: SetCursorPosFn | null = null;
+type KeyEventFn = (vk: number, scan: number, flags: number, extra: number) => void;
+type MapKeyFn = (code: number, type: number) => number;
+type KeyStateFn = (vk: number) => number;
+let keyEventFn: KeyEventFn | null = null;
+let mapKeyFn: MapKeyFn | null = null;
+let keyStateFn: KeyStateFn | null = null;
 let initPromise: Promise<void> | null = null;
 let initError: string | null = null;
 
@@ -72,6 +79,16 @@ async function init(): Promise<void> {
     } catch {
       getCursorPosFn = null;
       setCursorPosFn = null;
+    }
+    // Touches et gestes : facultatifs aussi.
+    try {
+      keyEventFn = user32.func('void __stdcall keybd_event(uint8 bVk, uint8 bScan, uint32 dwFlags, size_t dwExtraInfo)') as KeyEventFn;
+      mapKeyFn = user32.func('uint32 __stdcall MapVirtualKeyW(uint32 uCode, uint32 uMapType)') as MapKeyFn;
+      keyStateFn = user32.func('int16 __stdcall GetAsyncKeyState(int32 vKey)') as KeyStateFn;
+    } catch {
+      keyEventFn = null;
+      mapKeyFn = null;
+      keyStateFn = null;
     }
   } catch (err) {
     initError = err instanceof Error ? err.message : String(err);
@@ -134,4 +151,55 @@ export function performClick(button: AutoclickButton, double: boolean): void {
     fn(b.down, 0, 0, 0, 0);
     fn(b.up, 0, 0, 0, 0);
   }
+}
+
+/* ------------------------------------------------- touches et gestes */
+
+const KEY_EXTENDED = 0x0001;
+const KEY_UP = 0x0002;
+/** MapVirtualKeyW : code virtuel → matériel, et l'inverse. */
+const VK_TO_SCAN = 0;
+const SCAN_TO_VK = 1;
+
+/** Vrai si une touche peut être appuyée (« Répéter une touche »). */
+export function keyboardAvailable(): boolean {
+  return keyEventFn !== null && mapKeyFn !== null;
+}
+
+/** Vrai si les gestes peuvent être enregistrés et refaits. */
+export function gesturesAvailable(): boolean {
+  return keyboardAvailable() && keyStateFn !== null && cursorControlAvailable() && mouseEvent !== null;
+}
+
+/** Enfonce ou relâche une touche. Le code matériel est joint : les jeux le lisent. */
+export function sendKey(key: NativeKey, down: boolean): void {
+  if (!keyEventFn || !mapKeyFn) return;
+  const vk = key.vk || mapKeyFn(key.scan, SCAN_TO_VK);
+  if (vk) keyEventFn(vk & 0xff, key.scan, (key.extended ? KEY_EXTENDED : 0) | (down ? 0 : KEY_UP), 0);
+}
+
+/** Même chose depuis un code virtuel relevé pendant l'enregistrement. */
+export function sendVirtualKey(vk: number, down: boolean): void {
+  if (mapKeyFn) sendKey({ vk, scan: mapKeyFn(vk, VK_TO_SCAN) & 0xff, extended: isExtended(vk) }, down);
+}
+
+export function sendButton(button: AutoclickButton, down: boolean): void {
+  mouseEvent?.(down ? BTN[button].down : BTN[button].up, 0, 0, 0, 0);
+}
+
+const BUTTON_KEYS: Array<[number, AutoclickButton]> = [
+  [0x01, 'left'],
+  [0x02, 'right'],
+  [0x04, 'middle']
+];
+
+/** Touches et boutons enfoncés maintenant. */
+export function readHeld(): { keys: number[]; buttons: AutoclickButton[] } {
+  const read = keyStateFn;
+  if (!read) return { keys: [], buttons: [] };
+  const pressed = (vk: number): boolean => (read(vk) & 0x8000) !== 0;
+  return {
+    keys: WATCHED_KEYS.filter(pressed),
+    buttons: BUTTON_KEYS.filter(([vk]) => pressed(vk)).map(([, b]) => b)
+  };
 }

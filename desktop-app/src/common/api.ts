@@ -318,6 +318,10 @@ export interface PreloadApi {
     start(id: string): Promise<void>;
     stop(): Promise<void>;
     toggle(id: string): Promise<void>;
+    /** Enregistre les clics et les touches dans le profil ; false = impossible ici. */
+    record(id: string): Promise<boolean>;
+    /** Termine l'enregistrement et garde les gestes. */
+    stopRecord(): Promise<void>;
     onState(cb: (state: AutoclickState) => void): Unsubscribe;
     onStore(cb: (store: AutoclickStore) => void): Unsubscribe;
   };

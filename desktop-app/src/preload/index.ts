@@ -267,6 +267,8 @@ const api: PreloadApi = {
     start: (id) => ipcRenderer.invoke('autoclick:start', id),
     stop: () => ipcRenderer.invoke('autoclick:stop'),
     toggle: (id) => ipcRenderer.invoke('autoclick:toggle', id),
+    record: (id) => ipcRenderer.invoke('autoclick:record', id),
+    stopRecord: () => ipcRenderer.invoke('autoclick:stopRecord'),
     onState: (cb) => subscribe('autoclick:state', cb),
     onStore: (cb) => subscribe('autoclick:store', cb)
   },
