@@ -15,7 +15,8 @@ export type ShortcutId =
   | 'lastRegion'
   | 'scrolling'
   | 'record'
-  | 'pin';
+  | 'pin'
+  | 'text';
 
 /**
  * Raccourcis par défaut (docs/00 §1.2). Les outils ajoutés en 0.24 n'en ont
@@ -29,11 +30,22 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   lastRegion: '',
   scrolling: '',
   record: '',
-  pin: ''
+  pin: '',
+  text: ''
 };
 
 /** Format d'un enregistrement de zone. */
 export type RecordFormat = 'gif' | 'video';
+
+/** Ce qu'on ajoute à un enregistrement de zone (le son : vidéo seulement). */
+export interface RecordOptions {
+  /** Le son du PC. */
+  system: boolean;
+  /** La voix, par le micro par défaut de Windows. */
+  mic: boolean;
+  /** Un cercle à chaque clic de souris. */
+  clicks: boolean;
+}
 
 /** Dernière zone capturée (coordonnées de l'écran, en points, pas en pixels). */
 export interface LastRegion {
@@ -103,6 +115,10 @@ export interface AppSettings {
   delayedSeconds: number;
   /** Enregistrement d'une zone : GIF ou vidéo. */
   recordFormat: RecordFormat;
+  /** Derniers choix de son et de clics pour un enregistrement. */
+  recordOptions: RecordOptions;
+  /** Montrer ces choix avant chaque enregistrement (sinon il part tout de suite). */
+  recordAsk: boolean;
   /** Dernière zone capturée, refaite par « Refaire la dernière zone ». */
   lastRegion: LastRegion | null;
   /** Compteur pour la variable {counter} du modèle de nom. */
@@ -318,7 +334,7 @@ export type { Folder, Tag };
 export type QuickbarAction = 'edit' | 'copy' | 'saveAs' | 'send' | 'delete' | 'translate' | 'pin';
 
 /** Ce que deviendra la zone tracée. */
-export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin';
+export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin' | 'text';
 
 export interface RegionShot {
   dataUrl: string;
@@ -367,13 +383,20 @@ export interface RecordConfig {
   fps: number;
   /** Durée maximale (s) : l'enregistrement s'arrête seul. */
   maxSeconds: number;
+  options: RecordOptions;
 }
+
+/** Ce qui n'a pas pu être ajouté : l'enregistrement continue sans. */
+export type RecordMissing = 'system' | 'mic' | 'clicks';
 
 /** État affiché par la petite barre d'enregistrement. */
 export interface RecordState {
   format: RecordFormat;
   startedAt: number;
   maxSeconds: number;
+  /** Zone tracée, on choisit le son et les clics avant de commencer. */
+  ready: boolean;
+  options: RecordOptions;
   /** Enregistrement terminé, fichier en cours d'écriture. */
   saving: boolean;
 }
@@ -413,7 +436,7 @@ export type UpdateStatus =
   | { state: 'installing'; version: string }
   | { state: 'error'; message: string };
 
-export type NavAction = 'select' | 'edit' | 'ocr' | 'translate';
+export type NavAction = 'select' | 'edit' | 'ocr' | 'translate' | 'montage';
 
 export type NavigateMsg =
   | { view: 'settings'; section?: string }
@@ -425,7 +448,8 @@ export type NavigateMsg =
       captureId?: string;
       /** 'edit' ouvre l'éditeur sur la capture, 'select' la met en avant,
        * 'ocr' / 'translate' ouvrent la feuille « Extraire le texte » /
-       * « Traduire (IA) » (captureId 'latest' = la plus récente). */
+       * « Traduire (IA) » (captureId 'latest' = la plus récente),
+       * 'montage' ouvre un enregistrement (captureId = nom du fichier). */
       action?: NavAction;
     };
 

@@ -139,7 +139,8 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
         'settings.shortcuts.lastRegion',
         'settings.shortcuts.scrolling',
         'settings.shortcuts.record',
-        'settings.shortcuts.pin'
+        'settings.shortcuts.pin',
+        'settings.shortcuts.text'
       ]
     },
     {
@@ -881,7 +882,7 @@ function GeneralSection({
 }
 
 /** Raccourcis qui ont une bulle « ? » (les autres parlent d'eux-mêmes). */
-const SHORTCUT_HELP = ['region', 'delayed', 'lastRegion', 'scrolling', 'record', 'pin'];
+const SHORTCUT_HELP = ['region', 'delayed', 'lastRegion', 'scrolling', 'record', 'pin', 'text'];
 
 function ShortcutsSection({ onSaved }: { onSaved(): void }): ReactNode {
   const { t } = useI18n();

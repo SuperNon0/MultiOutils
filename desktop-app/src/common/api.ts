@@ -392,7 +392,13 @@ export interface PreloadApi {
   /** Enregistrement d'une zone (record.ts) : fenêtre cachée et petite barre. */
   record: {
     config(): Promise<import('./types').RecordConfig | null>;
-    started(): void;
+    /** Démarré ; `missing` : ce qui n'a pas pu être ajouté (micro absent…). */
+    started(missing: import('./types').RecordMissing[]): void;
+    /** Barre : son et clics choisis avant de commencer. */
+    options(options: import('./types').RecordOptions): void;
+    begin(): void;
+    /** Fenêtre cachée : un clic de souris, en points depuis le coin de la zone. */
+    onClick(cb: (click: { x: number; y: number; button: 'left' | 'right' | 'middle' }) => void): Unsubscribe;
     chunk(data: Uint8Array): void;
     done(ext: string): void;
     failed(message: string): void;
@@ -402,6 +408,17 @@ export interface PreloadApi {
     cancel(): void;
     /** Fenêtre cachée : la barre a demandé l'arrêt. */
     onStop(cb: () => void): Unsubscribe;
+  };
+  /** Mes enregistrements et leur montage (screenshot/montage.ts). */
+  montage: {
+    list(): Promise<import('./montage').Recording[]>;
+    /** Prépare un enregistrement (au premier usage, FFmpeg est téléchargé). */
+    open(name: string): Promise<import('./montage').MontageSource>;
+    /** Nom du nouveau fichier, dans le dossier « Enregistrements ». */
+    export(request: import('./montage').MontageExport): Promise<string>;
+    close(): void;
+    act(name: string, action: 'open' | 'reveal' | 'trash'): Promise<void>;
+    onProgress(cb: (progress: import('./montage').MontageProgress) => void): Unsubscribe;
   };
   remote: {
     getConfig(): Promise<import('./types').RemoteConfig>;

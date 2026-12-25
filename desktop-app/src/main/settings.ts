@@ -58,6 +58,8 @@ export function buildDefaults(defaultStorageDir: string): AppSettings {
     captureAllScreens: false,
     delayedSeconds: 5,
     recordFormat: 'gif',
+    recordOptions: { system: false, mic: false, clicks: false },
+    recordAsk: true,
     lastRegion: null,
     counter: 1,
     trashRetentionDays: 30,

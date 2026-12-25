@@ -1792,6 +1792,171 @@ body[data-fenetre='launcher'] #root {
   }
 }
 
+.mo-record-bar .chip {
+  flex: none;
+}
+
+/* Mes enregistrements et montage. */
+.mo-rec-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.mo-rec {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  overflow: hidden;
+}
+.mo-rec-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--img-bg);
+  cursor: pointer;
+}
+.mo-rec-img img,
+.mo-rec-img video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mo-rec-pied {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+}
+.mo-rec-pied .tx {
+  flex: 1;
+  min-width: 0;
+}
+.mo-rec-pied b,
+.mo-rec-pied small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mo-rec-pied b {
+  font-size: 13px;
+}
+.mo-rec-pied small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.mo-montage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mo-montage-image {
+  position: relative;
+  height: calc(100vh - 270px);
+  min-height: 200px;
+  overflow: hidden;
+  background: var(--img-bg);
+}
+.mo-montage-image video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mo-montage-attente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: var(--card);
+}
+.mo-prog {
+  width: 260px;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line2);
+}
+.mo-prog i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.mo-prog i.attente {
+  width: 40%;
+  animation: mo-record-pulse 1.2s ease-in-out infinite;
+}
+.mo-montage-outils {
+  flex: none;
+}
+.mo-montage-outils .esp {
+  flex: 1;
+}
+.mo-montage-temps {
+  min-width: 118px;
+  font-variant-numeric: tabular-nums;
+}
+.mo-frise {
+  position: relative;
+  flex: none;
+  display: flex;
+  height: 64px;
+  touch-action: none;
+  cursor: pointer;
+}
+.mo-morceau {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--soft);
+  user-select: none;
+}
+.mo-morceau.on {
+  border-color: var(--accent);
+  background: var(--acc-dim);
+  color: var(--text);
+}
+.mo-poignee {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  background: var(--accent);
+  cursor: ew-resize;
+}
+.mo-poignee.deb {
+  left: 0;
+}
+.mo-poignee.fin {
+  right: 0;
+}
+.mo-tete {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text);
+  pointer-events: none;
+}
+
 /* Overlay de zone et pipette : écran gelé, voile, loupe. */
 .region-root {
   position: fixed;

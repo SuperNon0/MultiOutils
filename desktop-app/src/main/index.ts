@@ -119,10 +119,14 @@ async function bootstrap(): Promise<void> {
   // Résolution des images (l'accès fichier reste confiné au process main).
   const repo = new CaptureRepo(db);
   let audioMedia: ((id: string, request: Request) => Promise<Response>) | undefined;
+  let recordingMedia: ((host: string, id: string, request: Request) => Promise<Response>) | undefined;
   protocol.handle('mo-media', (request) => {
     const url = new URL(request.url);
     const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
     if (url.host === 'audio') return audioMedia?.(id, request) ?? new Response(null, { status: 404 });
+    if (url.host === 'recording' || url.host === 'montage') {
+      return recordingMedia?.(url.host, id, request) ?? new Response(null, { status: 404 });
+    }
     const capture = repo.get(id);
     if (!capture) return new Response('not found', { status: 404 });
     let file = capture.path;
@@ -139,7 +143,7 @@ async function bootstrap(): Promise<void> {
   });
 
   // Modules : la capture est le premier outil, l'hôte n'en code aucun en dur.
-  registry.register(createScreenshotMainModule());
+  registry.register(createScreenshotMainModule((handler) => { recordingMedia = handler; }));
   registry.register(createColorPickerMainModule());
   registry.register(createIconsMainModule());
   registry.register(createOcrMainModule());

@@ -325,7 +325,10 @@ const api: PreloadApi = {
   },
   record: {
     config: () => ipcRenderer.invoke('record:config'),
-    started: () => ipcRenderer.send('record:started'),
+    started: (missing) => ipcRenderer.send('record:started', missing),
+    options: (options) => ipcRenderer.send('record:options', options),
+    begin: () => ipcRenderer.send('record:begin'),
+    onClick: (cb) => subscribe('record:click', cb),
     chunk: (data) => ipcRenderer.send('record:chunk', data),
     done: (ext) => ipcRenderer.send('record:done', ext),
     failed: (message) => ipcRenderer.send('record:failed', message),
@@ -334,6 +337,14 @@ const api: PreloadApi = {
     stop: () => ipcRenderer.send('record:stop'),
     cancel: () => ipcRenderer.send('record:cancel'),
     onStop: (cb) => subscribe<void>('record:stop', () => cb())
+  },
+  montage: {
+    list: () => ipcRenderer.invoke('montage:list'),
+    open: (name) => ipcRenderer.invoke('montage:open', name),
+    export: (request) => ipcRenderer.invoke('montage:export', request),
+    close: () => ipcRenderer.send('montage:close'),
+    act: (name, action) => ipcRenderer.invoke('montage:act', name, action),
+    onProgress: (cb) => subscribe('montage:progress', cb)
   },
   remote: {
     getConfig: () => ipcRenderer.invoke('remote:getConfig'),

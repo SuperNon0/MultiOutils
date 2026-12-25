@@ -1,12 +1,9 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { access, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { VideoProgress, VideoSound } from '../../../common/audio';
+import { download, ensureFfmpeg, exists, move, readDuration, run, unzip, type Fetcher, type Run, type ToolReport } from '../../ffmpeg';
 
 /**
  * Son d'une vidéo (lien YouTube et autres sites, ou fichier du PC) :
@@ -18,14 +15,12 @@ import type { VideoProgress, VideoSound } from '../../../common/audio';
 export const YTDLP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
 /** Deno : moteur JavaScript que yt-dlp demande désormais pour YouTube. */
 export const DENO_URL = 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip';
-export const FFMPEG_URL = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
 /** Nombre de barres de la forme d'onde. */
 export const PEAKS = 4000;
 /** Une vidéo de plus de 3 h n'est pas une source de sons pour une soundboard. */
 export const MAX_SECONDS = 3 * 3600;
 export const VIDEO_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov', 'avi', 'flv', 'wmv', 'm4v', 'mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac'];
 
-type Fetcher = (url: string) => Promise<Response>;
 type Report = (progress: VideoProgress) => void;
 
 /** Lien web acceptable (http/https, pas d'option déguisée). */
@@ -48,12 +43,6 @@ export function readPercent(line: string): number | null {
   if (!match) return null;
   const value = Number(match[1]);
   return value >= 0 && value <= 100 ? value : null;
-}
-
-/** Durée dans la sortie de FFmpeg (« Duration: 00:03:12.45 »). */
-export function readDuration(text: string): number | null {
-  const match = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(text);
-  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : null;
 }
 
 /** Pics de la forme d'onde (0 à 1) à partir d'échantillons 16 bits mono. */
@@ -87,49 +76,6 @@ export function safeFileName(name: string, fallback = 'son'): string {
   return name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 100) || fallback;
 }
 
-/** Fichier MP3 servi par morceaux (requêtes Range), pour pouvoir avancer dans la lecture. */
-export async function serveRange(file: string, range: string | null): Promise<Response> {
-  const { size } = await stat(file);
-  const headers: Record<string, string> = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes' };
-  const match = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
-  if (!match || (!match[1] && !match[2])) {
-    return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { ...headers, 'Content-Length': String(size) } });
-  }
-  let start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
-  let end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
-  if (start >= size || start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
-  start = Math.max(0, start); end = Math.max(start, end);
-  return new Response(Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream, {
-    status: 206,
-    headers: { ...headers, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}` }
-  });
-}
-
-interface Run { code: number | null; out: string; err: string }
-
-function run(file: string, args: string[], onLine?: (line: string) => void, binary = false): Promise<Run & { data?: Buffer }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { windowsHide: true });
-    let out = '';
-    let err = '';
-    const chunks: Buffer[] = [];
-    const lines = (chunk: Buffer, keep: (text: string) => void): void => {
-      const text = chunk.toString();
-      keep(text);
-      if (onLine) for (const line of text.split(/[\r\n]+/)) if (line.trim()) onLine(line);
-    };
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (binary) chunks.push(chunk);
-      else lines(chunk, (text) => { out += text; });
-    });
-    child.stderr.on('data', (chunk: Buffer) => lines(chunk, (text) => { err = (err + text).slice(-20_000); }));
-    child.on('error', reject);
-    child.on('close', (code) => resolve({ code, out, err, data: binary ? Buffer.concat(chunks) : undefined }));
-  });
-}
-
-const exists = (file: string): Promise<boolean> => access(file).then(() => true, () => false);
-
 export class VideoSounds {
   private tools: Promise<void> | null = null;
   /** Sons récupérés en attente de découpe : id → fichier MP3. */
@@ -147,85 +93,25 @@ export class VideoSounds {
     return /^[0-9a-f-]{36}$/i.test(id) ? this.files.get(id)?.file : undefined;
   }
 
-  private async download(url: string, target: string, report?: Report): Promise<void> {
-    const response = await this.fetcher(url);
-    if (!response.ok || !response.body) throw new Error('video-tools');
-    const total = Number(response.headers.get('content-length') ?? 0);
-    const part = target + '.part';
-    let received = 0;
-    let shown = -1;
-    const count = new Transform({
-      transform(chunk: Buffer, _encoding, next) {
-        received += chunk.length;
-        const percent = total ? Math.floor((received / total) * 100) : null;
-        if (report && percent !== null && percent !== shown) { shown = percent; report({ step: 'tools', percent }); }
-        next(null, chunk);
-      }
-    });
-    try {
-      // pipeline : disque plein ou réseau coupé donnent une erreur claire, jamais un plantage.
-      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), count, createWriteStream(part));
-    } catch (error) {
-      await rm(part, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    await rename(part, target);
-  }
-
-  /** Déplace un fichier, même vers un autre disque. */
-  private async move(from: string, to: string): Promise<void> {
-    await rename(from, to).catch(async () => {
-      await copyFile(from, to);
-      await rm(from, { force: true });
-    });
-  }
-
-  /** Décompresse un .zip (tar.exe est inclus dans Windows 10 et 11) et renvoie le dossier. */
-  private async unzip(url: string, report: Report): Promise<{ folder: string; done(): Promise<void> }> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), 'multioutils-outil-'));
-    const done = (): Promise<void> => rm(folder, { recursive: true, force: true }).catch(() => undefined);
-    try {
-      const zip = path.join(folder, 'outil.zip');
-      await this.download(url, zip, report);
-      const unzip = await run('tar.exe', ['-xf', zip, '-C', folder]);
-      if (unzip.code !== 0) throw new Error('video-tools');
-      return { folder, done };
-    } catch (error) {
-      await done();
-      throw error;
-    }
-  }
-
   get deno(): string { return path.join(this.bin, 'deno.exe'); }
 
   /** yt-dlp et FFmpeg présents (téléchargés une fois, ~100 Mo pour FFmpeg). */
   ensureTools(report: Report): Promise<void> {
     if (process.platform !== 'win32') return Promise.reject(new Error('audio-unsupported'));
     this.tools ??= (async () => {
+      const tools: ToolReport = (percent) => report({ step: 'tools', percent });
       await mkdir(this.bin, { recursive: true });
       if (!(await exists(this.ytdlp))) {
         report({ step: 'tools', percent: null });
-        await this.download(YTDLP_URL, this.ytdlp, report);
+        await download(this.fetcher, YTDLP_URL, this.ytdlp, tools);
       }
-      if (!(await exists(this.ffmpeg))) {
-        report({ step: 'tools', percent: null });
-        const zip = await this.unzip(FFMPEG_URL, report);
-        try {
-          const inner = (await readdir(zip.folder, { withFileTypes: true })).find((item) => item.isDirectory());
-          if (!inner) throw new Error('video-tools');
-          for (const name of ['ffmpeg.exe', 'ffprobe.exe']) {
-            await this.move(path.join(zip.folder, inner.name, 'bin', name), path.join(this.bin, name));
-          }
-        } finally {
-          await zip.done();
-        }
-      }
+      await ensureFfmpeg(this.bin, this.fetcher, tools);
       if (!(await exists(this.deno))) {
         // Facultatif : sans Deno, yt-dlp marche encore pour la plupart des sites.
         report({ step: 'tools', percent: null });
         try {
-          const zip = await this.unzip(DENO_URL, report);
-          try { await this.move(path.join(zip.folder, 'deno.exe'), this.deno); } finally { await zip.done(); }
+          const zip = await unzip(this.fetcher, DENO_URL, tools);
+          try { await move(path.join(zip.folder, 'deno.exe'), this.deno); } finally { await zip.done(); }
         } catch (error) {
           console.warn('[audio] Deno', error);
         }

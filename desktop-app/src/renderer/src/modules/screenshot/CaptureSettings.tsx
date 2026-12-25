@@ -119,6 +119,13 @@ export function CaptureSettings(): ReactNode {
             ))}
           </div>
         </RegLigne>
+        <RegSwitch
+          titre={t('settings.capture.recordAsk')}
+          sous={t('settings.capture.recordAsk.sub')}
+          aide={<Aide titre={t('settings.capture.recordAsk')} texte={t('settings.capture.recordAsk.help')} />}
+          checked={settings.recordAsk}
+          onChange={(v) => update({ recordAsk: v })}
+        />
       </RegSec>
 
       <RegSec titre={t('text.ocr.title')}>

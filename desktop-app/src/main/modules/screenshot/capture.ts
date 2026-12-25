@@ -67,6 +67,9 @@ export class CaptureEngine {
         case 'pin':
           await this.flows?.startRegion('pin');
           break;
+        case 'text':
+          await this.flows?.startRegion('text');
+          break;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

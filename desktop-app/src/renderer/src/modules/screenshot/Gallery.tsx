@@ -204,7 +204,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
   useEffect(() => {
     if (!host.navCaptureId) return;
     // feuilles de texte : gérées par ScreenshotPanel
-    if (host.navAction === 'ocr' || host.navAction === 'translate') return;
+    if (host.navAction === 'ocr' || host.navAction === 'translate' || host.navAction === 'montage') return;
     setView('library');
     scrollTargetRef.current = host.navCaptureId;
     if (host.navAction === 'edit') {

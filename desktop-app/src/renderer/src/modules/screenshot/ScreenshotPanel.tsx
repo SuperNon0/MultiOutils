@@ -9,10 +9,12 @@ import { displayAccelerator } from '../../lib/format';
 import { CaptureTextLayer, captureText } from './CaptureTextSheets';
 import { lastDraft } from './editor/drafts';
 import { Gallery } from './Gallery';
+import { Recordings } from './Recordings';
 
 /** L'éditeur (Konva) pèse autant que le reste du logiciel : chargé à part, juste
  * après l'ouverture (voir index.tsx), pour que la fenêtre s'affiche plus tôt. */
 export const loadEditor = (): Promise<typeof import('./editor/EditorView')> => import('./editor/EditorView');
+const MontageView = lazy(() => import('./MontageView').then((m) => ({ default: m.MontageView })));
 const EditorView = lazy(() => loadEditor().then((m) => ({ default: m.EditorView })));
 
 /** Panneau principal de l'outil : barre de capture + bibliothèque, ou
@@ -25,6 +27,16 @@ export function ScreenshotPanel(): ReactNode {
   // Annotations laissées en cours en changeant d'outil : on y revient, sauf si
   // une autre capture est demandée.
   const [editing, setEditing] = useState<Capture | null>(() => (host.navCaptureId ? null : lastDraft()));
+
+  // Enregistrements : la liste, puis le montage de celui qu'on choisit.
+  const [recordings, setRecordings] = useState(false);
+  const [montage, setMontage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!host.navCaptureId || host.navAction !== 'montage') return;
+    setEditing(null);
+    setMontage(host.navCaptureId);
+    host.consumeNavCapture();
+  }, [host, host.navCaptureId, host.navAction]);
 
   // « Extraire le texte » / « Traduire (IA) » demandés de l'extérieur (barre
   // rapide post-capture, lanceur) : la feuille s'ouvre par-dessus le panneau.
@@ -58,16 +70,32 @@ export function ScreenshotPanel(): ReactNode {
           touche: key('lastRegion'),
           action: () => take('lastRegion')
         },
+        { icone: 'textscan', texte: t('screenshot.more.text'), touche: key('text'), action: () => take('text') },
         { icone: 'rows', texte: t('screenshot.more.scrolling'), touche: key('scrolling'), action: () => take('scrolling') },
         null,
         { icone: 'film', texte: t('screenshot.more.recordGif'), action: () => take('record', { format: 'gif' }) },
         { icone: 'play', texte: t('screenshot.more.recordVideo'), action: () => take('record', { format: 'video' }) },
+        { icone: 'folderopen', texte: t('recordings.title'), action: () => setRecordings(true) },
         null,
         { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') }
       ],
       { titre: t('screenshot.more.title') }
     );
   };
+
+  if (montage) {
+    return (
+      <Suspense fallback={null}>
+        <MontageView
+          name={montage}
+          onClose={() => {
+            setMontage(null);
+            setRecordings(true);
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   if (editing) {
     return (
@@ -153,6 +181,15 @@ export function ScreenshotPanel(): ReactNode {
       </div>
 
       <Gallery onEdit={setEditing} />
+      {recordings && (
+        <Recordings
+          onClose={() => setRecordings(false)}
+          onMontage={(name) => {
+            setRecordings(false);
+            setMontage(name);
+          }}
+        />
+      )}
       <CaptureTextLayer />
     </div>
   );

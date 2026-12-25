@@ -10,7 +10,8 @@ import { Mixer } from './mixer';
 import { AI_SYSTEM, MyInstants, readAiQueries, soundFileUrl } from './myinstants';
 import type { AiTextRequest } from '../ai';
 import type { VideoCut, VideoProgress, WebSearchResult, WebSound } from '../../../common/audio';
-import { clampRange, safeFileName, serveRange, VIDEO_EXTENSIONS, VideoSounds } from './video';
+import { serveRange } from '../../ffmpeg';
+import { clampRange, safeFileName, VIDEO_EXTENSIONS, VideoSounds } from './video';
 import { SoundPlayer } from './sound-player';
 
 function revisionOf(value: unknown): number {
