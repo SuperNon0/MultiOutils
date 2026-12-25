@@ -6,7 +6,8 @@ import path from 'node:path';
 import { requireApiToken } from '../auth.ts';
 import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db.ts';
 import { uploadsDir } from '../env.ts';
-import { rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
+import { miniature, oublierMiniature } from '../miniatures.ts';
+import { envoisDir, extensionSure, jeter, nomPropre, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
 import { VERSION } from '../version.ts';
 
 /**
@@ -48,7 +49,7 @@ export const ALLOWED_MIME: Record<string, string> = {
 const CEILING_BYTES = UPLOAD_CEILING_MB * 1024 * 1024;
 
 const upload = multer({
-  dest: path.join(uploadsDir, '.tmp'),
+  dest: envoisDir,
   limits: { fileSize: CEILING_BYTES },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_MIME[file.mimetype]) cb(null, true);
@@ -59,7 +60,7 @@ const upload = multer({
 // Les clips acceptent N'IMPORTE QUEL type de fichier (PDF, zip, etc.) — pas
 // de fileFilter ici, seule la taille est bornée.
 const anyUpload = multer({
-  dest: path.join(uploadsDir, '.tmp'),
+  dest: envoisDir,
   limits: { fileSize: CEILING_BYTES }
 });
 
@@ -79,23 +80,16 @@ apiRouter.post('/captures', upload.single('file'), (req, res) => {
     res.status(413).json({ error: 'fichier trop volumineux' });
     return;
   }
-  let meta: {
-    filename?: string;
-    createdAt?: string;
-    width?: number;
-    height?: number;
-    folder?: string | null;
-    tags?: string[];
-  };
+  let meta: Record<string, unknown> | null;
   try {
     meta = JSON.parse(String(req.body.meta ?? '{}'));
   } catch {
-    fs.unlinkSync(file.path);
+    jeter(file);
     res.status(400).json({ error: 'métadonnées invalides' });
     return;
   }
-  if (!meta.filename) {
-    fs.unlinkSync(file.path);
+  if (!meta || typeof meta !== 'object' || !meta.filename) {
+    jeter(file);
     res.status(400).json({ error: 'métadonnées manquantes' });
     return;
   }
@@ -114,16 +108,20 @@ apiRouter.post('/captures', upload.single('file'), (req, res) => {
       id,
       String(meta.filename),
       finalPath,
-      meta.createdAt ?? new Date().toISOString(),
-      meta.width ?? null,
-      meta.height ?? null,
+      typeof meta.createdAt === 'string' && meta.createdAt ? meta.createdAt : new Date().toISOString(),
+      nombreOuNul(meta.width),
+      nombreOuNul(meta.height),
       file.size,
-      meta.folder ?? null,
-      JSON.stringify(Array.isArray(meta.tags) ? meta.tags : [])
+      meta.folder ? String(meta.folder) : null,
+      JSON.stringify(Array.isArray(meta.tags) ? meta.tags.map(String) : [])
     );
 
   res.status(201).json({ id, url: `/captures/${id}` });
 });
+
+function nombreOuNul(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
 
 const PAGE_SIZE = 60;
 
@@ -134,6 +132,8 @@ export interface CaptureFilters {
   tagExact?: boolean;
   from?: string;
   to?: string;
+  /** Pages du site : avant cet instant (fin du jour à l'heure de Paris). */
+  avant?: string;
   page: number;
 }
 
@@ -166,6 +166,10 @@ export function queryCaptures(filters: CaptureFilters): {
   if (filters.to) {
     where.push('created_at <= ?');
     params.push(`${filters.to}T23:59:59.999Z`);
+  }
+  if (filters.avant) {
+    where.push('created_at < ?');
+    params.push(filters.avant);
   }
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
   const total = (
@@ -209,7 +213,8 @@ apiRouter.get('/captures', (req, res) => {
 // Reçoit les textes/photos partagés depuis l'iPhone (Raccourci iOS), la page
 // web « Déposer » ou l'app. L'app PC les récupère via GET /clips.
 
-const MAX_CLIP_TEXT = 256_000;
+/** Longueur gardée d'un clip texte (l'API coupe au-delà, la page Déposer prévient). */
+export const MAX_CLIP_TEXT = 256_000;
 
 /** Organisation d'un clip : dossier lisible + noms de tags (comme les captures). */
 export interface ClipMeta {
@@ -270,7 +275,7 @@ export function insertImageClip(
     .run(
       id,
       finalPath,
-      file.originalname || `${id}${ext}`,
+      nomPropre(file.originalname) || `${id}${ext}`,
       file.size,
       source,
       meta.folder ?? null,
@@ -292,7 +297,7 @@ export function insertFileClip(
   meta: ClipMeta = {}
 ): string {
   const id = `clip_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-  const ext = path.extname(file.originalname) || '';
+  const ext = extensionSure(file.originalname);
   const finalPath = path.join(uploadsDir, `${id}${ext}`);
   fs.renameSync(file.path, finalPath);
   getDb()
@@ -303,7 +308,7 @@ export function insertFileClip(
     .run(
       id,
       finalPath,
-      file.originalname || `${id}${ext}`,
+      nomPropre(file.originalname) || `${id}${ext}`,
       file.size,
       source,
       meta.folder ?? null,
@@ -406,6 +411,13 @@ apiRouter.get('/clips', (req, res) => {
  */
 export const CACHE_IMAGE = { cacheControl: false, headers: { 'Cache-Control': 'private, max-age=2592000, immutable' } };
 
+/** Copie légère d'une image, pour les listes des pages (« ?mini=1 »). */
+export async function envoyerMiniature(id: string, original: string, res: Response): Promise<void> {
+  const chemin = await miniature(id, original);
+  // Le navigateur a pu partir pendant la préparation de l'image.
+  if (!res.headersSent && !res.destroyed) res.sendFile(chemin, CACHE_IMAGE);
+}
+
 /**
  * Contenu brut d'un clip : image, fichier (ou texte). Partagé entre
  * GET /api/clips/:id/raw (jeton, pour le logiciel PC) et GET /clips/:id/raw
@@ -435,6 +447,10 @@ export function sendClipRaw(req: Request, res: Response): void {
     res.download(clip.path, clip.filename ?? path.basename(clip.path));
     return;
   }
+  if (req.baseUrl !== '/api' && 'mini' in req.query) {
+    void envoyerMiniature(clip.id, clip.path, res);
+    return;
+  }
   if (clip.mime) res.type(clip.mime);
   // Les réponses de l'API ne changent pas : en-têtes habituels sous /api.
   if (req.baseUrl === '/api') res.sendFile(clip.path);
@@ -444,41 +460,30 @@ export function sendClipRaw(req: Request, res: Response): void {
 // Jeton seulement (garde-fou ci-dessus) : plus de session sous /api.
 apiRouter.get('/clips/:id/raw', sendClipRaw);
 
-apiRouter.delete('/clips/:id', (req, res) => {
-  const clip = getDb()
-    .prepare('SELECT path FROM clips WHERE id = ?')
-    .get(req.params.id) as { path: string | null } | undefined;
-  if (!clip) {
-    res.status(404).json({ error: 'ressource inconnue' });
-    return;
-  }
-  getDb().prepare('DELETE FROM clips WHERE id = ?').run(req.params.id);
-  if (clip.path) {
+/** Supprime une capture ou un clip, son fichier et sa miniature (API et pages). */
+export function supprimer(table: 'captures' | 'clips', id: string): boolean {
+  const row = getDb().prepare(`SELECT path FROM ${table} WHERE id = ?`).get(id) as
+    | { path: string | null }
+    | undefined;
+  if (!row) return false;
+  getDb().prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+  if (row.path) {
     try {
-      fs.unlinkSync(clip.path);
+      fs.unlinkSync(row.path);
     } catch {
       // fichier déjà absent
     }
   }
-  res.json({ deleted: true });
-});
+  oublierMiniature(id);
+  return true;
+}
 
-apiRouter.delete('/captures/:id', (req, res) => {
-  const row = getDb()
-    .prepare('SELECT path FROM captures WHERE id = ?')
-    .get(req.params.id) as { path: string } | undefined;
-  if (!row) {
-    res.status(404).json({ error: 'ressource inconnue' });
-    return;
-  }
-  getDb().prepare('DELETE FROM captures WHERE id = ?').run(req.params.id);
-  try {
-    fs.unlinkSync(row.path);
-  } catch {
-    // fichier déjà absent
-  }
-  res.json({ deleted: true });
-});
+for (const table of ['clips', 'captures'] as const) {
+  apiRouter.delete(`/${table}/:id`, (req, res) => {
+    if (supprimer(table, String(req.params.id))) res.json({ deleted: true });
+    else res.status(404).json({ error: 'ressource inconnue' });
+  });
+}
 
 // Erreurs upload : 413 (trop gros) / 415 (type non supporté) — docs/04 §4
 apiRouter.use(

@@ -114,14 +114,6 @@ export function messagePage(o: {
   );
 }
 
-/** « 2026-11-04T10:01:… » → « 04/11/2026 10:01 » (heure telle qu'enregistrée). */
-export function dateFr(iso: string | null | undefined): string {
-  const s = String(iso ?? '');
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(s);
-  if (!m) return e(s);
-  return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
-}
-
 /**
  * Filtres d'une liste (galerie, clips) : en ligne sur ordinateur, dans une
  * feuille du bas sur téléphone (bouton « Filtres », géré par site.js).

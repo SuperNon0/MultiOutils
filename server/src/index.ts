@@ -10,6 +10,7 @@ import { anciennesAdresses, adresseSite, confianceProxy } from './reglages.ts';
 import { apiRouter } from './routes/api.ts';
 import { parametresRouter } from './routes/parametres.ts';
 import { webRouter } from './routes/web.ts';
+import { nettoyerEnvoisCoupes } from './uploads.ts';
 import { VERSION } from './version.ts';
 
 /**
@@ -31,6 +32,7 @@ import { VERSION } from './version.ts';
  */
 async function main(): Promise<void> {
   ensureDirs();
+  nettoyerEnvoisCoupes();
   // Ancien passage à la passerelle (0.5.0) : ne fait rien s'il est déjà fait.
   await migrerVersPasserelle().catch((err) => {
     console.error('Passage à la passerelle : ménage reporté.', err);

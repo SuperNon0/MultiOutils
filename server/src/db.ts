@@ -68,6 +68,9 @@ export function getDb(): Database.Database {
   if (!db) {
     db = new Database(path.join(env.dataDir, 'multioutils-server.db'));
     db.pragma('journal_mode = WAL');
+    // Avec le journal WAL, la base reste saine même après une coupure ; on évite
+    // d'attendre le disque à chaque petite écriture (dernier usage d'un jeton…).
+    db.pragma('synchronous = NORMAL');
     db.exec(SCHEMA);
     migrate(db);
   }
