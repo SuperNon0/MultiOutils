@@ -361,6 +361,10 @@ export interface PreloadApi {
   host: {
     onNavigate(cb: (nav: NavigateMsg) => void): Unsubscribe;
   };
+  overlay: {
+    /** Calque plein écran (zone, pipette) : l'écran figé est dessiné, on peut l'afficher. */
+    painted(): void;
+  };
   region: {
     shot(displayId: string): Promise<RegionShot | null>;
     select(displayId: string, rect: RegionRect): void;

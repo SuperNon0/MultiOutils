@@ -296,6 +296,9 @@ const api: PreloadApi = {
   host: {
     onNavigate: (cb) => subscribe<NavigateMsg>('host:navigate', cb)
   },
+  overlay: {
+    painted: () => ipcRenderer.send('overlay:painted')
+  },
   region: {
     shot: (displayId: string) => ipcRenderer.invoke('region:shot', displayId),
     select: (displayId: string, rect: RegionRect) =>

@@ -84,7 +84,10 @@ export function findOffset(
   // Lignes parlantes : empreinte unique dans l'image précédente.
   const count = new Map<number, number>();
   for (let i = start; i < end; i++) count.set(prev[i], (count.get(prev[i]) ?? 0) + 1);
-  const unique = (h: number): boolean => count.get(h) === 1;
+  // Listées une fois pour toutes : la recherche ci-dessous parcourt ces lignes
+  // pour chaque décalage possible.
+  const unique: number[] = [];
+  for (let i = start; i < end; i++) if (count.get(prev[i]) === 1) unique.push(i);
 
   // Rien n'a bougé ?
   let same = 0;
@@ -96,11 +99,9 @@ export function findOffset(
   for (let d = 1; d <= band - minOverlap; d++) {
     let rows = 0;
     let hits = 0;
-    for (let i = start; i < end - d; i++) {
-      const h = prev[i + d];
-      if (!unique(h)) continue;
+    for (let k = unique.length - 1; k >= 0 && unique[k] >= start + d; k--) {
       rows++;
-      if (cur[i] === h) hits++;
+      if (cur[unique[k] - d] === prev[unique[k]]) hits++;
     }
     if (rows < 4) continue;
     const score = hits / rows;

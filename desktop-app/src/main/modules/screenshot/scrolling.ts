@@ -49,12 +49,14 @@ export class ScrollCapture {
       target.restore();
       return;
     }
-    if (!(await ensureScrollInput())) {
+    // Retenu avant la première attente : deux appuis rapides n'en lancent qu'une.
+    this.running = true;
+    if (!(await ensureScrollInput().catch(() => false))) {
+      this.running = false;
       target.restore();
       this.ctx.notify(t('scroll.unavailable'), undefined, { error: true });
       return;
     }
-    this.running = true;
     this.stopRequested = false;
     const cursorBefore = screen.getCursorScreenPoint();
     let stopKey = false;

@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -8,6 +9,7 @@ import {
 } from 'react';
 import type { Folder, Tag } from '@multioutils/shared';
 import type { ClipItem, ClipsSettings } from '../../../../common/types';
+import { Aide, ui } from '../../encre/ui';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
 import { RegLigne, RegSec, RegSwitch } from '../../host/reglages';
@@ -300,8 +302,10 @@ export function ClipboardPanel(): ReactNode {
   const folderName = (id: string | null): string | null =>
     id ? (folders.find((f) => f.id === id)?.name ?? null) : null;
 
+  // La frappe passe avant le tri : avec des milliers de clips, le champ reste vif.
+  const typed = useDeferredValue(search);
   const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = typed.trim().toLowerCase();
     return items.filter((item) => {
       switch (source.kind) {
         case 'favorites':
@@ -334,7 +338,7 @@ export function ClipboardPanel(): ReactNode {
         longMatches.has(item.id)
       );
     });
-  }, [items, source, activeTagIds, search, longMatches]);
+  }, [items, source, activeTagIds, typed, longMatches]);
 
   // Nouveau filtre ou nouvelle recherche : on repart du haut.
   useEffect(() => {
@@ -361,6 +365,32 @@ export function ClipboardPanel(): ReactNode {
     setEnabled(next.enabled);
   };
 
+  /** « Vider » : tout ce qui n'est pas épinglé part pour de bon, donc on demande. */
+  const clearUnpinned = async (): Promise<void> => {
+    const n = items.filter((i) => !i.pinned).length;
+    if (n === 0) {
+      ui.toast(t('clips.clearNone'));
+      return;
+    }
+    const ok = await ui.confirmer(t('clips.clearConfirm', { n }), {
+      titre: t('clips.clearTooltip'),
+      ok: t('clips.clear'),
+      danger: true
+    });
+    if (ok) await window.api.clips.clearUnpinned();
+  };
+
+  /** « Récupérer » : dit aussi quand il n'y avait rien (sinon le bouton semble sans effet). */
+  const syncNow = async (): Promise<void> => {
+    if (!serverUrl) {
+      ui.toast(t('remote.notConfigured'));
+      return;
+    }
+    const n = await window.api.clips.syncNow();
+    if (n <= 0) ui.toast(t(n < 0 ? 'clips.syncError' : 'clips.syncNone'));
+    await refresh();
+  };
+
   const toggleTag = async (item: ClipItem, tagId: string): Promise<void> => {
     const next = item.tagIds.includes(tagId)
       ? item.tagIds.filter((id) => id !== tagId)
@@ -378,7 +408,9 @@ export function ClipboardPanel(): ReactNode {
   return (
     <div className="panel">
       <div className="page-h">
-        <h1 className="page-t">{t('clips.title')}</h1>
+        <h1 className="page-t">
+          {t('clips.title')} <Aide titre={t('clips.title')} texte={t('clips.help')} />
+        </h1>
         <div className="ligne capture-bar">
           <button
             type="button"
@@ -391,7 +423,7 @@ export function ClipboardPanel(): ReactNode {
           <button
             type="button"
             className="btn"
-            onClick={() => void window.api.clips.syncNow().then(() => refresh())}
+            onClick={() => void syncNow()}
             title={t('clips.syncTooltip')}
           >
             <Icon name="sync" />
@@ -419,7 +451,6 @@ export function ClipboardPanel(): ReactNode {
           )}
         </div>
       </div>
-      <p className="intro-p">{t('clips.help')}</p>
 
       <section className="gallery gallery-with-sidebar">
         <ClipsSidebar
@@ -463,7 +494,7 @@ export function ClipboardPanel(): ReactNode {
               <button
                 type="button"
                 className="btn sm gh"
-                onClick={() => void window.api.clips.clearUnpinned()}
+                onClick={() => void clearUnpinned()}
                 title={t('clips.clearTooltip')}
               >
                 <Icon name="trash" size={16} />

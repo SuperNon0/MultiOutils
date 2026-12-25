@@ -95,13 +95,6 @@ input[type='radio'] {
 .capture-bar {
   justify-content: flex-end;
 }
-.capture-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-}
 /* L'éditeur prend toute la place : pas de marges autour du canvas. */
 .pages:has(.editor-root) {
   padding: 0;

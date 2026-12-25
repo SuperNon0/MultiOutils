@@ -15,6 +15,9 @@ const BORDER = 2;
 const GIF = { fps: 12, maxSeconds: 60 };
 const VIDEO = { fps: 30, maxSeconds: 600 };
 export const RECORDINGS_FOLDER = 'Enregistrements';
+/** Sans nouvelles de la fenêtre qui enregistre pendant ce temps, on abandonne. */
+const START_TIMEOUT_MS = 15_000;
+const SAVE_TIMEOUT_MS = 120_000;
 
 export interface RecordTarget {
   display: Display;
@@ -148,10 +151,14 @@ export class RecordController {
       cancelled: false
     };
     this.session = session;
-    recorder.on('closed', () => {
-      // fenêtre fermée sans fin propre (plantage) : on range tout
-      if (this.session === session && !session.state.saving) this.fail(session, 'closed');
-    });
+    // Fenêtre fermée ou plantée sans fin propre, même pendant l'écriture : on
+    // range tout, sinon plus aucun enregistrement ne pourrait démarrer.
+    const lost = (): void => {
+      if (this.session === session) this.fail(session, this.ctx.i18n.t('record.lost'));
+    };
+    recorder.on('closed', lost);
+    recorder.webContents.on('render-process-gone', lost);
+    session.timer = setTimeout(lost, START_TIMEOUT_MS);
     loadRenderer(recorder, 'recorder');
   }
 
@@ -160,7 +167,12 @@ export class RecordController {
     const s = this.session;
     if (!s || s.state.startedAt) return;
     s.state.startedAt = Date.now();
+    if (s.timer) clearTimeout(s.timer);
     s.out = fs.createWriteStream(`${s.file}.part`);
+    // Disque plein ou retiré : une erreur non écoutée arrêterait tout le logiciel.
+    s.out.on('error', (err) => {
+      if (this.session === s) this.fail(s, err.message);
+    });
     const abs: Rectangle = {
       x: s.display.bounds.x + s.config.rect.x,
       y: s.display.bounds.y + s.config.rect.y,
@@ -178,8 +190,16 @@ export class RecordController {
   stop(): void {
     const s = this.session;
     if (!s || s.state.saving) return;
+    // Pas encore démarré (deuxième appui rapide) : il n'y a rien à garder.
+    if (!s.state.startedAt) {
+      this.cancel();
+      return;
+    }
     s.state.saving = true;
     if (s.timer) clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      if (this.session === s) this.fail(s, this.ctx.i18n.t('record.lost'));
+    }, SAVE_TIMEOUT_MS);
     this.ctx.broadcast('record:state', s.state);
     if (!s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
   }
@@ -190,8 +210,7 @@ export class RecordController {
     s.cancelled = true;
     if (!s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
     this.cleanup(s);
-    s.out?.destroy();
-    if (s.out) fs.rm(`${s.file}.part`, { force: true }, () => undefined);
+    this.discard(s);
   }
 
   private async complete(s: Session, ext: string): Promise<void> {
@@ -227,9 +246,21 @@ export class RecordController {
     if (s.cancelled) return;
     s.cancelled = true;
     this.cleanup(s);
-    s.out?.destroy();
-    fs.rm(`${s.file}.part`, { force: true }, () => undefined);
+    this.discard(s);
     this.ctx.notify(this.ctx.i18n.t('record.error', { msg: message }), undefined, { error: true });
+  }
+
+  /** Efface le fichier provisoire, une fois refermé (Windows refuse avant). */
+  private discard(s: Session): void {
+    const out = s.out;
+    if (!out) return;
+    const remove = (): void => fs.rm(`${s.file}.part`, { force: true }, () => undefined);
+    if (out.closed) {
+      remove();
+      return;
+    }
+    out.once('close', remove);
+    out.destroy();
   }
 
   private cleanup(s: Session): void {

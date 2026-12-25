@@ -1,15 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { Capture, CaptureType } from '@multioutils/shared';
 import type { AppSettings, CaptureTakeOptions, DisplayInfo } from '../../../../common/types';
-import { ui } from '../../encre/ui';
+import { Aide, ui } from '../../encre/ui';
 import { useHost } from '../../host/context';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { displayAccelerator } from '../../lib/format';
 import { CaptureTextLayer, captureText } from './CaptureTextSheets';
 import { lastDraft } from './editor/drafts';
-import { EditorView } from './editor/EditorView';
 import { Gallery } from './Gallery';
+
+/** L'éditeur (Konva) pèse autant que le reste du logiciel : chargé à part, juste
+ * après l'ouverture (voir index.tsx), pour que la fenêtre s'affiche plus tôt. */
+export const loadEditor = (): Promise<typeof import('./editor/EditorView')> => import('./editor/EditorView');
+const EditorView = lazy(() => loadEditor().then((m) => ({ default: m.EditorView })));
 
 /** Panneau principal de l'outil : barre de capture + bibliothèque, ou
  * l'éditeur quand une capture est en cours d'édition (docs/00 §2). */
@@ -68,7 +72,9 @@ export function ScreenshotPanel(): ReactNode {
   if (editing) {
     return (
       <>
-        <EditorView capture={editing} onClose={() => setEditing(null)} />
+        <Suspense fallback={null}>
+          <EditorView capture={editing} onClose={() => setEditing(null)} />
+        </Suspense>
         <CaptureTextLayer />
       </>
     );
@@ -86,7 +92,9 @@ export function ScreenshotPanel(): ReactNode {
   return (
     <div className="panel">
       <div className="page-h">
-        <h1 className="page-t">{t('screenshot.title')}</h1>
+        <h1 className="page-t">
+          {t('screenshot.title')} {hint && <Aide titre={t('screenshot.title')} texte={hint} />}
+        </h1>
         <div className="ligne capture-bar">
           <button type="button" className="btn pri" onClick={() => take('fullscreen')}>
             <Icon name="fullscreen" />
@@ -143,12 +151,6 @@ export function ScreenshotPanel(): ReactNode {
           </button>
         </div>
       </div>
-      {hint && (
-        <p className="intro-p capture-hint">
-          <Icon name="keyboard" size={16} className="muted" />
-          {hint}
-        </p>
-      )}
 
       <Gallery onEdit={setEditing} />
       <CaptureTextLayer />

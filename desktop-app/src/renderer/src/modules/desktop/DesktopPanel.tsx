@@ -399,7 +399,9 @@ export function DesktopPanel(): ReactNode {
   return (
     <div>
       <div className="page-h">
-        <h1 className="page-t">{t('desktop.title')}</h1>
+        <h1 className="page-t">
+          {t('desktop.title')} <Aide titre={t('desktop.title')} texte={t('desktop.intro')} />
+        </h1>
         <button className="btn sm" title={t('desktop.peek.button')} onClick={() => void window.api.desktop.peek()}>
           <Icon name="eye" size={16} />
           {t('desktop.peek.button')}
@@ -434,9 +436,6 @@ export function DesktopPanel(): ReactNode {
           {t('desktop.drawZone')}
         </button>
       </div>
-      <p className="intro-p muted" style={{ marginBottom: 14 }}>
-        {t('desktop.intro')}
-      </p>
 
       {!state.native && (
         <div className="bz-bandeau" role="status">

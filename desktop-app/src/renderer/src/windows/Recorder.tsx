@@ -4,6 +4,8 @@ import type { RecordConfig } from '../../../common/types';
 
 /** Largeur maximale d'un GIF : au-delà, le fichier devient très lourd. */
 const GIF_MAX_WIDTH = 960;
+/** Vidéo d'un écran immobile : une image au moins tous les… */
+const STILL_MS = 200;
 
 /**
  * Fenêtre cachée qui enregistre une zone (record.ts) : elle reçoit l'image de
@@ -115,13 +117,23 @@ function recordVideo(config: RecordConfig, video: HTMLVideoElement, c: Crop, sto
   });
 
   let running = true;
+  let drawnAt = 0;
+  const paint = (): void => {
+    drawnAt = performance.now();
+    g.drawImage(video, c.sx, c.sy, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+  };
   const draw = (): void => {
     if (!running) return;
-    g.drawImage(video, c.sx, c.sy, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    paint();
     // requestVideoFrameCallback : une image par image reçue de l'écran
     video.requestVideoFrameCallback(draw);
   };
   draw();
+  // Écran immobile : Windows n'envoie plus d'image, et la vidéo s'arrêterait à la
+  // dernière reçue. On redessine la même quelques fois par seconde.
+  const still = window.setInterval(() => {
+    if (performance.now() - drawnAt >= STILL_MS) paint();
+  }, STILL_MS);
 
   // Les morceaux partent l'un après l'autre (l'ordre est gardé).
   let queue = Promise.resolve();
@@ -139,6 +151,7 @@ function recordVideo(config: RecordConfig, video: HTMLVideoElement, c: Crop, sto
   return () => {
     if (!running) return;
     running = false;
+    window.clearInterval(still);
     stopTracks();
     if (recorder.state !== 'inactive') recorder.stop();
   };

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Aide } from '../../encre/ui';
 import { Icon } from '../../host/Icon';
 import type { ToolModule } from '../../host/types';
 import { useI18n } from '../../i18n';
@@ -41,7 +42,9 @@ function LauncherPanel(): ReactNode {
   return (
     <div className="panel">
       <div className="page-h">
-        <h1 className="page-t">{t('launcher.title')}</h1>
+        <h1 className="page-t">
+          {t('launcher.title')} <Aide titre={t('launcher.title')} texte={t('launcher.panel.blurb')} />
+        </h1>
         <div className="ligne capture-bar">
           {shortcut && <span className="kbd lzr-kbd">{displayAccelerator(shortcut, lang)}</span>}
           <button type="button" className="btn pri" onClick={() => void window.api.launcher.open()}>
@@ -50,7 +53,6 @@ function LauncherPanel(): ReactNode {
           </button>
         </div>
       </div>
-      <p className="intro-p">{t('launcher.panel.blurb')}</p>
 
       <div className="lzr-exemples">
         {tips.map(([code, text]) => (

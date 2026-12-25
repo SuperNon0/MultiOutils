@@ -9,13 +9,16 @@ import './encre/verre.css';
 import { useAppearance } from './encre/appearance';
 import { installSprites } from './encre/sprite';
 import { EncreLayer } from './encre/ui';
-import { App } from './host/App';
 import { I18nProvider } from './i18n';
 import { Eyedropper } from './windows/Eyedropper';
 import { QuickBar } from './windows/QuickBar';
 import { RegionOverlay } from './windows/RegionOverlay';
 import { WindowPicker } from './windows/WindowPicker';
 import { AudioPlayer } from './modules/audio/AudioPlayer';
+
+// Fenêtre principale (tous les outils, l'éditeur…) : à part, pour que les petites
+// fenêtres (barre rapide, choix de zone, pipette, zones) s'ouvrent sans la charger.
+const App = lazy(() => import('./host/App').then((m) => ({ default: m.App })));
 
 // Home Assistant (pop-ups, barre de la mini fenêtre) : chargés à part aussi.
 const HaToasts = lazy(() => import('./modules/launcher/ha/HaToasts').then((m) => ({ default: m.HaToasts })));
@@ -72,7 +75,13 @@ function SatelliteOrApp(): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!match) return <App />;
+  if (!match) {
+    return (
+      <Suspense fallback={null}>
+        <App />
+      </Suspense>
+    );
+  }
   if (!lang) return null;
 
   const [, route, param] = match;

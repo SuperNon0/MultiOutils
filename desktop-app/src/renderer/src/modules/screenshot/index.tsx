@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ToolModule } from '../../host/types';
 import { CaptureSettings } from './CaptureSettings';
-import { ScreenshotPanel } from './ScreenshotPanel';
+import { loadEditor, ScreenshotPanel } from './ScreenshotPanel';
 
 /**
  * Module « Capture d'écran » côté renderer (galerie, actions, réglages).
@@ -15,8 +15,9 @@ export const screenshotModule: ToolModule = {
   order: 1,
 
   activate(): void {
-    // Rien à faire côté renderer pour l'instant : la capture native, les
-    // raccourcis et le tray sont gérés par la partie main du module.
+    // La capture native, les raccourcis et le tray sont gérés par la partie main
+    // du module. Ici : l'éditeur est préparé dès que la fenêtre est tranquille.
+    requestIdleCallback(() => void loadEditor(), { timeout: 5000 });
   },
 
   renderPanel(): ReactNode {
