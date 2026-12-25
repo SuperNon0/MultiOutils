@@ -446,6 +446,8 @@ export interface PreloadApi {
     onEtat(cb: (etat: import('./passerelle').EtatSites) => void): Unsubscribe;
     /** Ouvre un site, et une de ses pages (chemin du site). */
     ouvrir(id: number, chemin?: string): void;
+    /** Depuis une zone du bureau : montre la fenêtre de MultiOutils sur ce site. */
+    ouvrirFenetre(id: number): void;
     /** Revient aux outils (les sites restent chargés). */
     quitter(): void;
     /** Place d'un site affiché, en px CSS (null : il n'est plus affiché). */
@@ -475,6 +477,12 @@ export interface PreloadApi {
     etat(): Promise<import('./passerelle').EtatPanel>;
     onChange(cb: () => void): Unsubscribe;
     erreur(e: { message: string; detail?: string; chemin?: string }): void;
+  };
+  /** Empêcher la mise en veille du PC. */
+  awake: {
+    get(): Promise<import('./types').AwakeState>;
+    set(mode: import('./types').AwakeMode): Promise<import('./types').AwakeState>;
+    onChanged(cb: (state: import('./types').AwakeState) => void): Unsubscribe;
   };
   update: {
     check(): Promise<import('./types').UpdateStatus>;

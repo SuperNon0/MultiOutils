@@ -367,6 +367,7 @@ const api: PreloadApi = {
     etat: () => ipcRenderer.invoke('sites:etat'),
     onEtat: (cb) => subscribe('sites:etat', cb),
     ouvrir: (id, chemin) => ipcRenderer.send('sites:ouvrir', id, chemin),
+    ouvrirFenetre: (id) => ipcRenderer.send('sites:ouvrir-fenetre', id),
     quitter: () => ipcRenderer.send('sites:quitter'),
     zone: (id, rect) => ipcRenderer.send('sites:zone', id, rect),
     ouvrirACote: (id, chemin) => ipcRenderer.send('sites:ouvrir-a-cote', id, chemin),
@@ -386,6 +387,11 @@ const api: PreloadApi = {
     etat: () => ipcRenderer.invoke('panel:etat'),
     onChange: (cb) => subscribe('panel:change', cb),
     erreur: (e) => ipcRenderer.send('panel:erreur', e)
+  },
+  awake: {
+    get: () => ipcRenderer.invoke('awake:get'),
+    set: (mode) => ipcRenderer.invoke('awake:set', mode),
+    onChanged: (cb) => subscribe('awake:changed', cb)
   },
   update: {
     check: () => ipcRenderer.invoke('update:check'),

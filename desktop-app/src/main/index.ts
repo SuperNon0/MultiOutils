@@ -27,6 +27,7 @@ import { ShortcutManager } from './shortcuts';
 import { TrayController } from './tray';
 import { streamDeckTheme } from '../common/streamdeck';
 import { setupStreamDeckPlugin } from './streamdeck-plugin';
+import { setupAwake } from './awake';
 import { setupReminders } from './reminders';
 import { setupUpdater } from './updater';
 import { noterMajDispo, surveillerErreursPrincipal } from './passerelle/agent';
@@ -145,6 +146,7 @@ async function bootstrap(): Promise<void> {
 
   // Minuteurs et rappels tapés dans le lanceur : prêts avant lui, démarrés après.
   const reminders = setupReminders(ctx);
+  const awake = setupAwake(ctx);
 
   // Modules : la capture est le premier outil, l'hôte n'en code aucun en dur.
   registry.register(createScreenshotMainModule((handler) => { recordingMedia = handler; }));
@@ -203,7 +205,7 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  const tray = new TrayController();
+  const tray = new TrayController(() => [awake.trayItem()]);
   tray.create(ctx, registry);
 
   // Synchronise l'enregistrement au démarrage avec le réglage courant.
@@ -218,6 +220,7 @@ async function bootstrap(): Promise<void> {
   app.on('will-quit', () => {
     passerelle.arreter();
     reminders.stop();
+    awake.stop();
     shortcuts.dispose();
     registry.deactivateAll();
     localService.stop();

@@ -34,6 +34,14 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   text: ''
 };
 
+/** Empêcher la mise en veille : coupé, une heure, ou jusqu'à l'arrêt. */
+export type AwakeMode = 'off' | 'hour' | 'on';
+export interface AwakeState {
+  active: boolean;
+  /** Fin prévue (ms) ; null = jusqu'à l'arrêt, ou coupé. */
+  until: number | null;
+}
+
 /** Format d'un enregistrement de zone. */
 export type RecordFormat = 'gif' | 'video';
 

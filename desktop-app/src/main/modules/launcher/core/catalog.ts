@@ -222,6 +222,9 @@ export const TOOL_ENTRIES: ToolEntry[] = [
   { openTool: 'ocr', fr: 'OCR — extraire le texte', en: 'OCR — extract text', subFr: 'Texte d’une capture', subEn: 'Text from a capture', icon: 'textscan', keywords: 'ocr texte text reconnaissance extraction' },
   { command: 'clips.open', fr: 'Presse-papiers', en: 'Clipboard', subFr: 'Historique des copies', subEn: 'Copy history', icon: 'clipboard', keywords: 'clipboard presse papiers clips historique history' },
   { command: 'clips.copyLast', fr: 'Recopier le dernier clip', en: 'Copy last clip', subFr: 'Presse-papiers', subEn: 'Clipboard', icon: 'copy', keywords: 'clip dernier last copier copy' },
+  { command: 'awake.hour', fr: 'Empêcher la veille pendant 1 heure', en: 'Keep awake for 1 hour', subFr: 'L’écran et le PC restent allumés', subEn: 'The screen and PC stay on', icon: 'tasse', keywords: 'veille sommeil sleep awake caffeine café écran allumé' },
+  { command: 'awake.on', fr: 'Empêcher la veille jusqu’à l’arrêt', en: 'Keep awake until stopped', subFr: 'L’écran et le PC restent allumés', subEn: 'The screen and PC stay on', icon: 'tasse', keywords: 'veille sommeil sleep awake caffeine café écran allumé' },
+  { command: 'awake.off', fr: 'Autoriser de nouveau la veille', en: 'Allow sleep again', subFr: 'Arrête « Empêcher la veille »', subEn: 'Stops “Keep awake”', icon: 'moon', keywords: 'veille sommeil sleep awake arrêter stop' },
   { command: 'autoclick.toggle', fr: 'Autoclic marche / arrêt', en: 'Toggle autoclicker', subFr: 'Profil sélectionné', subEn: 'Selected profile', icon: 'mouse', keywords: 'autoclick autoclic clic click auto' },
   { openTool: 'autoclicker', fr: 'Autoclic — profils', en: 'Autoclicker — profiles', subFr: 'MultiOutils', subEn: 'MultiOutils', icon: 'mouse', keywords: 'autoclick autoclic profils profiles' }
 ];

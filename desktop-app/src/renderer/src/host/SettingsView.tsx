@@ -12,6 +12,8 @@ import {
   APPEARANCE_THEMES,
   DEFAULT_SHORTCUTS,
   type AppSettings,
+  type AwakeMode,
+  type AwakeState,
   type Language,
   type ShortcutId,
   type RemoteTestResult,
@@ -105,7 +107,8 @@ export function settingsSections(modules: ToolModule[]): SectionDef[] {
         'settings.general.language',
         'settings.general.autostart',
         'settings.general.startMinimized',
-        'settings.general.closeToTray'
+        'settings.general.closeToTray',
+        'awake.title'
       ]
     },
     {
@@ -877,7 +880,38 @@ function GeneralSection({
         checked={settings.closeToTray}
         onChange={(v) => void update({ closeToTray: v })}
       />
+      <AwakeLine />
     </RegSec>
+  );
+}
+
+/** « Empêcher la mise en veille » : coupé, une heure, ou jusqu'à l'arrêt. */
+function AwakeLine(): ReactNode {
+  const { t, lang } = useI18n();
+  const [state, setState] = useState<AwakeState | null>(null);
+  useEffect(() => {
+    void window.api.awake.get().then(setState);
+    return window.api.awake.onChanged(setState);
+  }, []);
+  const mode: AwakeMode = !state?.active ? 'off' : state.until ? 'hour' : 'on';
+  return (
+    <RegLigne
+      titre={t('awake.title')}
+      aide={<Aide titre={t('awake.title')} texte={t('awake.help')} />}
+      sous={
+        state?.until
+          ? t('awake.until', { time: new Date(state.until).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) })
+          : undefined
+      }
+    >
+      <div className="seg reg-seg" role="group" aria-label={t('awake.title')}>
+        {(['off', 'hour', 'on'] as const).map((m) => (
+          <button key={m} type="button" className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => void window.api.awake.set(m).then(setState)}>
+            {t(m === 'off' ? 'awake.modeOff' : m === 'hour' ? 'awake.modeHour' : 'awake.modeOnShort')}
+          </button>
+        ))}
+      </div>
+    </RegLigne>
   );
 }
 

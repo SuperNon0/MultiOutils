@@ -630,3 +630,25 @@
   font-weight: 600;
   border-bottom: 1px solid var(--line);
 }
+
+/* ---------------------------------------------------------- mes sites */
+.wg-site-etat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wg-site-etat::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 99px;
+  background: currentColor;
+}
+.wg-row-tx.two small.wg-site-etat.ok { color: var(--ok); }
+.wg-row-tx.two small.wg-site-etat.err { color: var(--danger); }
+.wg-row-tx.two small.wg-site-etat.warn { color: var(--warn); }
+.wg-pill.maj {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}

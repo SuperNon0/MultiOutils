@@ -35,7 +35,9 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
       fenetre: getMainWindow,
       choix: () => ctx.settings.get().mesSites ?? { masques: [], ordre: [] },
       fond: inkBackground,
-      envoyer: (canal, donnees) => getMainWindow()?.webContents.send(canal, donnees),
+      // l'état des sites va aussi aux zones « Mes sites » du bureau
+      envoyer: (canal, donnees) =>
+        canal === 'sites:etat' ? ctx.broadcast(canal, donnees) : getMainWindow()?.webContents.send(canal, donnees),
       onConnecte: () => void synchroniserApparence()
     },
     path.join(app.getPath('userData'), 'mes-sites.json'),
@@ -107,6 +109,9 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
   ipcMain.handle('sites:etat', () => ({ etat: sites.etat(), logos: sites.logos() }));
   ipcMain.on('sites:ouvrir', (_e, id: unknown, chemin: unknown) => {
     if (typeof id === 'number') sites.ouvrir(id, typeof chemin === 'string' ? chemin : undefined);
+  });
+  ipcMain.on('sites:ouvrir-fenetre', (_e, id: unknown) => {
+    if (typeof id === 'number' && (id === 0 || sites.etat().tous.some((s) => s.id === id))) ctx.showMainWindow({ view: 'site', siteId: id });
   });
   ipcMain.on('sites:quitter', () => sites.quitter());
   ipcMain.on('sites:zone', (_e, id: unknown, zone: Rectangle | null) => {

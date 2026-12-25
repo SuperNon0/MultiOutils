@@ -13,6 +13,9 @@ export class TrayController {
   /** Texte de survol du moment (« Enregistrement de la zone… ») ; null : celui par défaut. */
   private tooltip: string | null = null;
 
+  /** Entrées de l'hôte ajoutées après les outils (mise en veille). */
+  constructor(private readonly hostItems: () => Electron.MenuItemConstructorOptions[] = () => []) {}
+
   create(ctx: MainHostContext, registry: MainModuleRegistry): void {
     const icon = nativeImage.createFromPath(trayIconPath);
     this.tray = new Tray(icon);
@@ -33,6 +36,8 @@ export class TrayController {
 
     const template: Electron.MenuItemConstructorOptions[] = [
       ...moduleItems,
+      { type: 'separator' },
+      ...this.hostItems(),
       { type: 'separator' },
       { label: t('tray.settings'), click: () => showMainWindow({ view: 'settings' }) },
       {

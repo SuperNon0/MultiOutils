@@ -10,11 +10,11 @@
 
 export type ZoneKind = 'shortcuts' | 'folder' | 'widget';
 /** Zones spéciales (étape 5) : contenu propre au lieu d'icônes. */
-export type WidgetType = 'notes' | 'clips' | 'ha' | 'ha-sensor' | 'ha-chart' | 'search' | 'cloud';
+export type WidgetType = 'notes' | 'clips' | 'ha' | 'ha-sensor' | 'ha-chart' | 'search' | 'cloud' | 'sites';
 /** Modèles proposés à la création d'une zone. */
 export type ZonePreset = 'captures' | 'shelf' | WidgetType;
-export const WIDGET_TYPES: WidgetType[] = ['notes', 'clips', 'ha', 'ha-sensor', 'ha-chart', 'search', 'cloud'];
-export const ZONE_PRESETS: ZonePreset[] = ['captures', 'shelf', 'notes', 'clips', 'ha', 'ha-sensor', 'ha-chart', 'search', 'cloud'];
+export const WIDGET_TYPES: WidgetType[] = ['notes', 'clips', 'ha', 'ha-sensor', 'ha-chart', 'search', 'cloud', 'sites'];
+export const ZONE_PRESETS: ZonePreset[] = ['captures', 'shelf', 'notes', 'clips', 'ha', 'ha-sensor', 'ha-chart', 'search', 'cloud', 'sites'];
 export type ZoneView = 'icons' | 'list' | 'details';
 export type ZoneSort = 'manual' | 'name' | 'type' | 'size' | 'date' | 'opens';
 export type ZoneIconSize = 'small' | 'medium' | 'large';
