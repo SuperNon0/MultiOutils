@@ -39,6 +39,19 @@ function valeursDesFiltres(table: 'captures' | 'clips'): { dossiers: Set<string>
   };
 }
 
+/** Bouton qui commence une sélection (site.js), avec son explication. */
+function boutonChoisir(quoi: 'captures' | 'clips'): string {
+  return `<button class="btn sm" type="button" data-lot-choisir>${ic('checks', 's16')}Choisir</button>${aide(
+    'Choisir',
+    `Coche plusieurs ${quoi}, puis range-les dans un dossier, télécharge-les en un seul zip ou supprime-les. Au doigt, un appui long commence aussi le choix. Majuscule + clic coche tout ce qui est entre deux.`
+  )}`;
+}
+
+/** Les dossiers déjà utilisés, proposés en rangeant plusieurs éléments. */
+function listeDossiers(dossiers: Set<string>): string {
+  return `<datalist id="mo-dossiers">${[...dossiers].sort((a, b) => a.localeCompare(b)).map((d) => `<option value="${e(d)}">`).join('')}</datalist>`;
+}
+
 // ── Galerie (docs/00 §7.1 : filtres dossier/tag/date, responsive) ───────
 
 webRouter.get('/', (req, res) => {
@@ -80,7 +93,7 @@ webRouter.get('/', (req, res) => {
   const cards = items
     .map((c) => {
       const tags = parseTags(c.tags);
-      return `<a class="mo-shot" href="/captures/${e(c.id)}">
+      return `<a class="mo-shot" href="/captures/${e(c.id)}" data-lot-id="${e(c.id)}">
         <span class="mo-shot-img"><img src="/media/${e(c.id)}?mini=1" alt="${e(c.filename)}" loading="lazy" decoding="async"></span>
         <span class="mo-shot-meta">
           <b class="mo-shot-nom">${e(c.filename)}</b>
@@ -103,9 +116,9 @@ webRouter.get('/', (req, res) => {
   res.send(
     layout(
       'Galerie',
-      `<div class="page-h"><h1 class="page-t">Galerie<span class="n">${total}</span></h1></div>
+      `<div class="page-h"><h1 class="page-t">Galerie<span class="n">${total}</span></h1>${items.length ? boutonChoisir('captures') : ''}</div>
       ${filtersBlock({ id: 'filtres-galerie', action: '/', champs, resetHref: '/', actifs })}
-      ${items.length === 0 ? empty : `<div class="mo-grille-captures">${cards}</div>`}
+      ${items.length === 0 ? empty : `<div class="mo-grille-captures" data-lot="captures">${cards}</div>${listeDossiers(folderSet)}`}
       ${
         pages > 1
           ? `<nav class="mo-pager" aria-label="Pages">
@@ -148,6 +161,7 @@ webRouter.get('/captures/:id', (req, res) => {
       </div>
       <template id="menu-${e(c.id)}">
         <button data-icone="external" data-href="/media/${e(c.id)}">Ouvrir l'image seule</button>
+        <button data-icone="grid" data-action="qr" data-qr="/captures/${e(c.id)}">Code QR</button>
         <button data-icone="trash" data-danger data-form="suppr-${e(c.id)}">Supprimer</button>
       </template>
       <form id="suppr-${e(c.id)}" method="post" action="/captures/${e(c.id)}/delete" hidden
@@ -204,6 +218,67 @@ const DEBUT_TEXTE = 2000;
 
 /** Un clip de la liste : le texte y est coupé, `longueur` dit sa vraie taille. */
 type ClipListe = Omit<ServerClip, 'path'> & { longueur: number | null };
+const COLONNES_LISTE = `id, kind, substr(content, 1, ${DEBUT_TEXTE}) AS content, length(content) AS longueur,
+              filename, size_bytes, source, folder, tags, mime, created_at`;
+
+/** Les pages /clips filtrées par dossier et étiquette (« n » = nombre affiché). */
+function adresseClips(folder: string, tag: string, n?: number): string {
+  const p = new URLSearchParams();
+  if (folder) p.set('folder', folder);
+  if (tag) p.set('tag', tag);
+  if (n) p.set('n', String(n));
+  const s = p.toString();
+  return s ? `/clips?${s}` : '/clips';
+}
+
+/** Un clip, dans la liste et sur sa propre page. */
+function carteClip(clip: ClipListe): string {
+  const src = sourceOf(clip.source);
+  const tags = parseTags(clip.tags);
+  const id = e(clip.id);
+  const nom = nomPropre(clip.filename ?? '');
+  const long = (clip.longueur ?? 0) > DEBUT_TEXTE;
+  // Un bouton principal au plus ; le reste dans le menu « ⋯ ».
+  const principal =
+    clip.kind === 'text'
+      ? `<button class="btn sm" type="button" data-copy>${ic('copy', 's16')}Copier</button>`
+      : `<a class="btn sm" href="/clips/${id}/raw?download=1" download>${ic('download', 's16')}Télécharger</a>`;
+  const body =
+    clip.kind === 'text'
+      ? `<pre class="mo-clip-text" data-clip${long ? ' data-long' : ''}>${e(clip.content ?? '')}${long ? '…' : ''}</pre>${
+          long
+            ? `<button class="btn sm gh mo-clip-suite" type="button" data-agrandir>${ic('external', 's16')}Tout le texte (${(clip.longueur ?? 0).toLocaleString('fr-FR')} caractères)</button>`
+            : ''
+        }`
+      : clip.kind === 'image'
+        ? `<a class="mo-clip-img" href="/clips/${id}/raw" target="_blank" rel="noopener">
+             <img src="/clips/${id}/raw?mini=1" alt="${e(nom)}" loading="lazy" decoding="async">
+           </a>`
+        : `<a class="mo-clip-file" href="/clips/${id}/raw?download=1">
+             <span class="li-ic">${ic('download', 's18')}</span>
+             <span class="tx"><b>${e(nom || 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'}</small></span>
+           </a>`;
+  const org = `${clip.folder ? `<a class="mo-etq" href="${e(adresseClips(clip.folder, ''))}">${ic('lib', 's16')}${e(clip.folder)}</a>` : ''}${tags
+    .map((tg) => `<a class="mo-etq" href="${e(adresseClips('', tg))}">#${e(tg)}</a>`)
+    .join('')}`;
+  return `<article class="carte mo-clip" id="${id}" data-clip-id="${id}" data-lot-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
+    <div class="mo-clip-h">
+      <span class="li-ic">${ic(src.icone, 's18')}</span>
+      <span class="tx"><b>${src.label}</b><small>${e(dateFr(clip.created_at))}${nom && clip.kind !== 'file' ? ` · ${e(nom)}` : ''}</small></span>
+      ${principal}
+      <button class="btn sm ico gh" type="button" data-mo-menu="menu-${id}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
+    </div>
+    ${body}
+    <div class="mo-clip-org-l"${org ? '' : ' hidden'}>${org}</div>
+    <template id="menu-${id}">
+      ${clip.kind === 'text' ? `<button data-icone="external" data-action="agrandir">Agrandir</button>` : `<button data-icone="external" data-href="/clips/${id}/raw">Ouvrir</button>`}
+      <button data-icone="edit" data-action="organiser">Dossier et étiquettes</button>
+      <button data-icone="grid" data-action="qr" data-qr="/clips/${id}">Code QR</button>
+      <button data-icone="trash" data-danger data-form="suppr-${id}">Supprimer</button>
+    </template>
+    <form id="suppr-${id}" method="post" action="/clips/${id}/delete" hidden data-confirmer="Ce clip sera supprimé du serveur." data-titre="Supprimer le clip ?" data-ok="Supprimer" data-danger></form>
+  </article>`;
+}
 
 webRouter.get('/clips', (req, res) => {
   const filterFolder = req.query.folder ? String(req.query.folder) : '';
@@ -232,73 +307,17 @@ webRouter.get('/clips', (req, res) => {
   const total = db.prepare(`SELECT COUNT(*) FROM clips ${clause}`).pluck().get(...params) as number;
   const clips = db
     .prepare(
-      `SELECT id, kind, substr(content, 1, ${DEBUT_TEXTE}) AS content, length(content) AS longueur,
-              filename, size_bytes, source, folder, tags, mime, created_at
+      `SELECT ${COLONNES_LISTE}
        FROM clips ${clause} ORDER BY created_at DESC LIMIT ?`
     )
     .all(...params, limit) as ClipListe[];
   const more = total > clips.length;
 
-  const href = (folder: string, tag: string, n?: number): string => {
-    const p = new URLSearchParams();
-    if (folder) p.set('folder', folder);
-    if (tag) p.set('tag', tag);
-    if (n) p.set('n', String(n));
-    const s = p.toString();
-    return s ? `/clips?${s}` : '/clips';
-  };
   const actifs: Array<{ label: string; href: string }> = [];
-  if (filterFolder) actifs.push({ label: filterFolder, href: href('', filterTag) });
-  if (filterTag) actifs.push({ label: `#${filterTag}`, href: href(filterFolder, '') });
+  if (filterFolder) actifs.push({ label: filterFolder, href: adresseClips('', filterTag) });
+  if (filterTag) actifs.push({ label: `#${filterTag}`, href: adresseClips(filterFolder, '') });
 
-  const rows = clips
-    .map((clip) => {
-      const src = sourceOf(clip.source);
-      const tags = parseTags(clip.tags);
-      const id = e(clip.id);
-      const nom = nomPropre(clip.filename ?? '');
-      const long = (clip.longueur ?? 0) > DEBUT_TEXTE;
-      // Un bouton principal au plus ; le reste dans le menu « ⋯ ».
-      const principal =
-        clip.kind === 'text'
-          ? `<button class="btn sm" type="button" data-copy>${ic('copy', 's16')}Copier</button>`
-          : `<a class="btn sm" href="/clips/${id}/raw?download=1" download>${ic('download', 's16')}Télécharger</a>`;
-      const body =
-        clip.kind === 'text'
-          ? `<pre class="mo-clip-text" data-clip${long ? ' data-long' : ''}>${e(clip.content ?? '')}${long ? '…' : ''}</pre>${
-              long
-                ? `<button class="btn sm gh mo-clip-suite" type="button" data-agrandir>${ic('external', 's16')}Tout le texte (${(clip.longueur ?? 0).toLocaleString('fr-FR')} caractères)</button>`
-                : ''
-            }`
-          : clip.kind === 'image'
-            ? `<a class="mo-clip-img" href="/clips/${id}/raw" target="_blank" rel="noopener">
-                 <img src="/clips/${id}/raw?mini=1" alt="${e(nom)}" loading="lazy" decoding="async">
-               </a>`
-            : `<a class="mo-clip-file" href="/clips/${id}/raw?download=1">
-                 <span class="li-ic">${ic('download', 's18')}</span>
-                 <span class="tx"><b>${e(nom || 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'}</small></span>
-               </a>`;
-      const org = `${clip.folder ? `<a class="mo-etq" href="${e(href(clip.folder, ''))}">${ic('lib', 's16')}${e(clip.folder)}</a>` : ''}${tags
-        .map((tg) => `<a class="mo-etq" href="${e(href('', tg))}">#${e(tg)}</a>`)
-        .join('')}`;
-      return `<article class="carte mo-clip" id="${id}" data-clip-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
-        <div class="mo-clip-h">
-          <span class="li-ic">${ic(src.icone, 's18')}</span>
-          <span class="tx"><b>${src.label}</b><small>${e(dateFr(clip.created_at))}${nom && clip.kind !== 'file' ? ` · ${e(nom)}` : ''}</small></span>
-          ${principal}
-          <button class="btn sm ico gh" type="button" data-mo-menu="menu-${id}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
-        </div>
-        ${body}
-        <div class="mo-clip-org-l"${org ? '' : ' hidden'}>${org}</div>
-        <template id="menu-${id}">
-          ${clip.kind === 'text' ? `<button data-icone="external" data-action="agrandir">Agrandir</button>` : `<button data-icone="external" data-href="/clips/${id}/raw">Ouvrir</button>`}
-          <button data-icone="edit" data-action="organiser">Dossier et étiquettes</button>
-          <button data-icone="trash" data-danger data-form="suppr-${id}">Supprimer</button>
-        </template>
-        <form id="suppr-${id}" method="post" action="/clips/${id}/delete" hidden data-confirmer="Ce clip sera supprimé du serveur." data-titre="Supprimer le clip ?" data-ok="Supprimer" data-danger></form>
-      </article>`;
-    })
-    .join('');
+  const rows = clips.map(carteClip).join('');
 
   const champs = `${selectField('Dossier', 'folder', folderSet, filterFolder, 'Tous les dossiers')}
     ${selectField('Étiquette', 'tag', tagSet, filterTag, 'Toutes les étiquettes')}`;
@@ -313,11 +332,12 @@ webRouter.get('/clips', (req, res) => {
       `<div class="page-h">
         <h1 class="page-t">Clips<span class="n">${total}</span></h1>
         ${aide('Clips', "Les textes, photos et fichiers partagés depuis ton iPhone (menu Partager), la page Déposer ou le logiciel. Le logiciel PC les récupère tout seul toutes les 30 secondes.")}
+        ${clips.length ? boutonChoisir('clips') : ''}
         <a class="btn sm pri" href="/clips/deposer">${ic('plus', 's16')}Déposer</a>
       </div>
       ${filtersBlock({ id: 'filtres-clips', action: '/clips', champs, resetHref: '/clips', actifs })}
-      ${clips.length === 0 ? empty : `<div class="mo-grille-clips">${rows}</div>`}
-      ${more ? `<div class="ligne"><a class="btn sm" href="${e(href(filterFolder, filterTag, limit + CLIPS_PAGE))}#${e(clips.at(-1)?.id)}">${ic('chevd', 's16')}Afficher plus de clips</a></div>` : ''}`,
+      ${clips.length === 0 ? empty : `<div class="mo-grille-clips" data-lot="clips">${rows}</div>${listeDossiers(folderSet)}`}
+      ${more ? `<div class="ligne"><a class="btn sm" href="${e(adresseClips(filterFolder, filterTag, limit + CLIPS_PAGE))}#${e(clips.at(-1)?.id)}">${ic('chevd', 's16')}Afficher plus de clips</a></div>` : ''}`,
       { active: 'clips' }
     )
   );
@@ -418,6 +438,31 @@ webRouter.post('/clips/deposer', clipUpload.single('file'), (req, res) => {
     if (text) insertTextClip(text, 'web');
   }
   res.redirect('/clips');
+});
+
+// Un seul clip : la page ouverte par son code QR. Après /clips/deposer.
+webRouter.get('/clips/:id', (req, res) => {
+  const clip = getDb().prepare(`SELECT ${COLONNES_LISTE} FROM clips WHERE id = ?`).get(req.params.id) as ClipListe | undefined;
+  if (!clip) {
+    res.status(404).send(
+      messagePage({
+        titre: 'Clip introuvable',
+        texte: "Il a peut-être été supprimé, ou le lien n'est plus valable.",
+        icone: 'compass',
+        retour: { href: '/clips', label: 'Retour aux clips' },
+        active: 'clips'
+      })
+    );
+    return;
+  }
+  res.send(
+    layout(
+      'Clip',
+      `<a class="btn sm gh mo-retour" href="/clips">${ic('chevl', 's18')}Clips</a>
+      <div class="mo-un-clip">${carteClip(clip)}</div>`,
+      { active: 'clips' }
+    )
+  );
 });
 
 webRouter.post('/clips/:id/delete', (req, res) => {

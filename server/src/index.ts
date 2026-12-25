@@ -9,6 +9,7 @@ import type { Kit } from './passerelle-kit/passerelle-kit.ts';
 import { ADRESSE_HUB, anciennesAdresses, adresseSite, confianceProxy } from './reglages.ts';
 import { apiRouter } from './routes/api.ts';
 import { parametresRouter } from './routes/parametres.ts';
+import { lotsRouter } from './routes/lots.ts';
 import { webRouter } from './routes/web.ts';
 import { nettoyerEnvoisCoupes } from './uploads.ts';
 import { VERSION } from './version.ts';
@@ -149,6 +150,7 @@ async function main(): Promise<void> {
     next();
   });
   app.use(parametresRouter);
+  app.use(lotsRouter);
   app.use(webRouter);
 
   // Page introuvable (hors API, qui garde la réponse d'Express).

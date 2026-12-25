@@ -105,6 +105,23 @@ a.mo-etq:hover { color: var(--accent); border-color: var(--acc-line); text-decor
 .mo-feuille-bts { display: flex; gap: 8px; margin-top: 12px; }
 .mo-feuille-bts .btn { flex: 1; }
 
+.mo-un-clip { max-width: 760px; }
+.mo-un-clip .mo-clip-text { max-height: 60vh; max-height: 60dvh; }
+
+/* --------------------------------- choisir plusieurs éléments, code QR */
+.mo-shot, .mo-clip { position: relative; }
+.mo-shot { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.mo-choix > * { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mo-choix > * > :not(.mo-ck) { pointer-events: none; }
+.mo-choix > .mo-choisi { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mo-ck { position: absolute; top: 8px; right: 8px; background: var(--card); pointer-events: none; }
+.mo-choix .mo-clip-h { padding-right: 34px; }
+.mo-choix .mo-clip-h .btn { visibility: hidden; }
+.mo-lot-sans { display: flex; align-items: center; gap: 10px; }
+.mo-qr { display: grid; place-items: center; }
+.mo-qr img { width: min(280px, 100%); aspect-ratio: 1; border-radius: var(--r-lg); }
+.mo-qr-note { text-align: center; margin: 12px 0 0; }
+
 /* ------------------------------------------------------------- déposer */
 .mo-grille-depot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @media (min-width: 760px) { .mo-grille-depot { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }

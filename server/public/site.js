@@ -7,6 +7,9 @@
    - Formulaires [data-occupe] (et confirmés) : bouton bloqué jusqu'à la réponse.
    - Boutons « ⋯ » [data-mo-menu] : menu d'actions (gabarit <template>).
    - Clips : Copier, Agrandir, Dossier et étiquettes (avec « Annuler »).
+   - Galerie et Clips : choisir plusieurs éléments (bouton ou appui long), puis
+     les ranger, les télécharger en un zip ou les supprimer d'un coup.
+   - Code QR d'une capture ou d'un clip.
    - Filtres : dans une feuille du bas sur téléphone.
    - Paramètres → Jetons d'API : section dessinée ici (Commun.section).
    La barre (menu, onglets, « Plus ») est dessinée par le hub : rien ici.
@@ -265,6 +268,220 @@
       });
     }
 
+    /* -------------------------------------------------------- code QR */
+    function montrerQr(chemin) {
+      var f = E.feuille({
+        titre: "Code QR",
+        html: '<div class="mo-qr"><img src="' + E.esc(chemin) + '/qr" alt="Code QR de cette page"></div>'
+          + '<p class="soft mo-qr-note">Vise-le avec l\'appareil photo de l\'autre appareil.'
+          + ' <button type="button" class="q" data-t="Code QR" data-d="Il ouvre cette page de MultiOutils. L\'autre appareil doit être connecté à la Passerelle : le code ne donne accès à rien tout seul." aria-label="Aide : Code QR">?</button></p>'
+          + '<div class="mo-feuille-bts"><button type="button" class="btn" data-adresse>' + E.ic("copy", "s18") + 'Copier l\'adresse</button>'
+          + '<button type="button" class="btn gh" data-fermer>Fermer</button></div>',
+      });
+      f.el.querySelector("[data-adresse]").addEventListener("click", function (ev) { E.copier(new URL(chemin, location.href).href, ev.currentTarget); });
+    }
+
+    /* ----------------------------------- choisir plusieurs éléments */
+    var grille = document.querySelector("[data-lot]");
+    var choix = null;   // { barre, dernier } pendant une sélection
+    var genre = grille && grille.dataset.lot;
+
+    function cartes() { return $$("[data-lot-id]", grille); }
+    function choisies() { return cartes().filter(function (c) { return c.classList.contains("mo-choisi"); }); }
+    function ids() { return choisies().map(function (c) { return c.dataset.lotId; }); }
+    function combien(n) {
+      var un = genre === "captures" ? "capture" : "clip";
+      return n + " " + un + (n > 1 ? "s" : "");
+    }
+
+    function accord(mot, n) { return mot + (genre === "captures" ? "e" : "") + (n > 1 ? "s" : ""); }
+
+    function cocher(carte, on) {
+      carte.classList.toggle("mo-choisi", on);
+      var ck = carte.querySelector(".mo-ck");
+      if (ck) { ck.classList.toggle("on", on); ck.setAttribute("aria-checked", String(on)); }
+    }
+
+    function compter() {
+      if (!choix) return;
+      var n = choisies().length;
+      choix.barre.querySelector(".compte").textContent = n + " " + accord("choisi", n);
+      $$("[data-lot-action]", choix.barre).forEach(function (b) { b.disabled = b.dataset.lotAction !== "tout" && n === 0; });
+    }
+
+    function commencer(premiere) {
+      if (!grille || choix) return;
+      var barre = document.createElement("div");
+      barre.className = "barre-act sel mo-lot-barre";
+      barre.setAttribute("role", "toolbar");
+      barre.setAttribute("aria-label", "Actions sur la sélection");
+      var bouton = function (action, icone, texte, classe) {
+        return '<button type="button" class="btn sm' + (classe || "") + '" data-lot-action="' + action + '" title="' + texte + '" aria-label="' + texte + '">'
+          + E.ic(icone, "s18") + '<span class="lib">' + texte + "</span></button>";
+      };
+      barre.innerHTML = '<span class="compte" aria-live="polite"></span>'
+        + bouton("tout", "checks", "Tout") + bouton("ranger", "lib", "Ranger") + bouton("zip", "download", "Zip")
+        + bouton("supprimer", "trash", "Supprimer", " dn")
+        + '<button type="button" class="ib" data-lot-fin aria-label="Quitter la sélection">' + E.ic("x") + "</button>";
+      document.body.append(barre);
+      document.body.classList.add("mode-sel");
+      grille.classList.add("mo-choix");
+      cartes().forEach(function (c) {
+        var ck = document.createElement("span");
+        ck.className = "ck sq mo-ck";
+        ck.setAttribute("role", "checkbox");
+        ck.setAttribute("aria-checked", "false");
+        ck.innerHTML = E.ic("check", "s16");
+        c.append(ck);
+      });
+      choix = { barre: barre, dernier: null };
+      if (premiere) { cocher(premiere, true); choix.dernier = premiere; }
+      compter();
+    }
+
+    function finir() {
+      if (!choix) return;
+      choix.barre.remove();
+      choix = null;
+      document.body.classList.remove("mode-sel");
+      grille.classList.remove("mo-choix");
+      cartes().forEach(function (c) { c.classList.remove("mo-choisi"); });
+      $$(".mo-ck", grille).forEach(function (c) { c.remove(); });
+    }
+
+    function basculer(carte, jusqua) {
+      var toutes = cartes(), on = !carte.classList.contains("mo-choisi");
+      if (jusqua && choix.dernier && toutes.indexOf(choix.dernier) >= 0) {
+        var a = toutes.indexOf(choix.dernier), b = toutes.indexOf(carte);
+        toutes.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (c) { cocher(c, true); });
+      } else cocher(carte, on);
+      choix.dernier = carte;
+      compter();
+    }
+
+    /* Le rangement d'une capture, sous son nom dans la galerie. */
+    function montrerRangement(liste) {
+      liste.forEach(function (r) {
+        var c = cartes().filter(function (x) { return x.dataset.lotId === r.id; })[0];
+        if (!c) return;
+        if (genre === "clips") { montrerOrg(c, r); return; }
+        var sous = c.querySelector(".mo-shot-sous");
+        sous.textContent = sous.textContent.split(" · ")[0] + (r.folder ? " · " + r.folder : "");
+        var zone = c.querySelector(".mo-shot-tags");
+        if (!zone) { zone = document.createElement("span"); zone.className = "mo-shot-tags"; c.querySelector(".mo-shot-meta").append(zone); }
+        zone.innerHTML = r.tags.map(function (t) { return '<span class="mo-etq">' + E.esc(t) + "</span>"; }).join("");
+        zone.hidden = !r.tags.length;
+      });
+    }
+
+    function ranger() {
+      var liste = ids();
+      var f = E.feuille({
+        titre: "Ranger " + combien(liste.length),
+        html: '<form class="form">'
+          + '<label><span class="lbl">Dossier</span><input class="input" type="text" name="folder" list="mo-dossiers" placeholder="Laisser vide pour ne rien changer" autocomplete="off"></label>'
+          + '<label class="mo-lot-sans"><input class="sw" type="checkbox" name="sans"><span>Sortir de leur dossier</span></label>'
+          + '<label><span class="lbl">Étiquettes à ajouter</span><input class="input" type="text" name="ajouter" placeholder="Séparées par des virgules" autocomplete="off"></label>'
+          + '<label><span class="lbl">Étiquettes à enlever</span><input class="input" type="text" name="retirer" placeholder="Séparées par des virgules" autocomplete="off"></label>'
+          + '<div class="mo-feuille-bts"><button type="button" class="btn" data-fermer>Annuler</button><button type="submit" class="btn pri">' + E.ic("check", "s18") + "Ranger</button></div></form>",
+      });
+      var form = f.el.querySelector("form"), champs = form.elements;
+      champs.sans.addEventListener("change", function () { champs.folder.disabled = champs.sans.checked; });
+      var mots = function (v) { return v.split(",").map(function (t) { return t.trim(); }).filter(Boolean); };
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var corps = { action: "ranger", ids: liste, ajouter: mots(champs.ajouter.value), retirer: mots(champs.retirer.value) };
+        var dossier = champs.folder.value.trim();
+        if (champs.sans.checked) corps.folder = ""; else if (dossier) corps.folder = dossier;
+        if (corps.folder === undefined && !corps.ajouter.length && !corps.retirer.length) { champs.folder.focus(); return; }
+        E.occupe(form.querySelector('[type="submit"]'), function () {
+          return appel("POST", "/" + genre + "/lot", corps).then(function (d) {
+            f.fermer();
+            finir();
+            montrerRangement(d.apres);
+            E.toast(combien(d.nombre) + " " + accord("rangé", d.nombre) + ".", {
+              annuler: function () {
+                return appel("POST", "/" + genre + "/lot", { action: "remettre", avant: d.avant }).then(function () { montrerRangement(d.avant); });
+              },
+            });
+          }).catch(E.toastErr);
+        });
+      });
+    }
+
+    function supprimerLot() {
+      var liste = choisies(), n = liste.length;
+      E.confirmer("Suppression du site, sans retour possible." + (genre === "captures" ? " Le logiciel garde ses copies." : ""),
+        { titre: "Supprimer " + combien(n) + " ?", ok: "Supprimer", danger: true }).then(function (ok) {
+        if (!ok) return;
+        appel("POST", "/" + genre + "/lot", { action: "supprimer", ids: ids() }).then(function (d) {
+          finir();
+          liste.forEach(function (c) { c.remove(); });
+          var compte = document.querySelector(".page-t .n");
+          if (compte) compte.textContent = String(Math.max(0, Number(compte.textContent) - d.nombre));
+          E.toast(combien(d.nombre) + " " + accord("supprimé", d.nombre) + ".");
+          if (!cartes().length) setTimeout(function () { location.reload(); }, 900);
+        }).catch(E.toastErr);
+      });
+    }
+
+    function agirLot(action) {
+      if (action === "tout") {
+        var toutes = cartes(), on = choisies().length < toutes.length;
+        toutes.forEach(function (c) { cocher(c, on); });
+        compter();
+      } else if (action === "ranger") ranger();
+      else if (action === "supprimer") supprimerLot();
+      else if (action === "zip") {
+        var a = document.createElement("a");
+        a.href = "/" + genre + "/zip?ids=" + ids().join(".");
+        a.download = "";
+        document.body.append(a);
+        a.click();
+        a.remove();
+        E.toast("Le zip se prépare et se télécharge.");
+      }
+    }
+
+    if (grille) {
+      /* Au doigt : un appui long commence le choix (sauf sur un texte de clip,
+         qu'on doit pouvoir sélectionner, et sur les boutons). */
+      var minuterie = null, x0 = 0, y0 = 0, avale = false, doigt = false;
+      var arreter = function () { clearTimeout(minuterie); minuterie = null; };
+      grille.addEventListener("pointerdown", function (e) {
+        doigt = e.pointerType !== "mouse";
+        avale = false;
+        arreter();
+        var carte = e.target.closest("[data-lot-id]");
+        if (choix || !doigt || !carte || e.target.closest("pre, button, .mo-clip-org-l")) return;
+        x0 = e.clientX; y0 = e.clientY;
+        minuterie = setTimeout(function () {
+          minuterie = null;
+          avale = true;
+          if (navigator.vibrate) navigator.vibrate(12);
+          commencer(carte);
+        }, 480);
+      });
+      grille.addEventListener("pointermove", function (e) {
+        if (minuterie && (Math.abs(e.clientX - x0) > 9 || Math.abs(e.clientY - y0) > 9)) arreter();
+      }, { passive: true });
+      ["pointerup", "pointercancel"].forEach(function (n) { grille.addEventListener(n, arreter); });
+      grille.addEventListener("contextmenu", function (e) { if (doigt && (choix || minuterie)) e.preventDefault(); });
+      grille.addEventListener("dragstart", function (e) { if (choix) e.preventDefault(); });
+      /* Pendant le choix, toucher une carte la coche au lieu de l'ouvrir. */
+      grille.addEventListener("click", function (e) {
+        if (avale) { avale = false; e.preventDefault(); e.stopPropagation(); return; }
+        var carte = choix && e.target.closest("[data-lot-id]");
+        if (!carte) return;
+        e.preventDefault();
+        e.stopPropagation();
+        basculer(carte, e.shiftKey);
+      }, true);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && choix && !document.body.classList.contains("overlay-ouvert")) finir();
+      });
+    }
+
     /* --------------------------------------------- menus « ⋯ » et clics */
     function menuDe(btn) {
       var tpl = document.getElementById(btn.dataset.moMenu);
@@ -284,6 +501,7 @@
             }
             if (b.dataset.action === "agrandir") agrandir(carte);
             else if (b.dataset.action === "organiser") organiser(carte);
+            else if (b.dataset.action === "qr") montrerQr(b.dataset.qr);
           },
         };
       });
@@ -291,6 +509,11 @@
     }
 
     document.addEventListener("click", function (e) {
+      if (e.target.closest("[data-lot-choisir]")) { if (choix) finir(); else commencer(null); return; }
+      var la = e.target.closest("[data-lot-action]");
+      if (la) { agirLot(la.dataset.lotAction); return; }
+      if (e.target.closest("[data-lot-fin]")) { finir(); return; }
+
       var m = e.target.closest("[data-mo-menu]");
       if (m) { e.preventDefault(); menuDe(m); return; }
 

@@ -245,6 +245,46 @@ describe('Jeton mo_ et pages', () => {
     assert.match(await trop.text(), /Rien n&#39;a été enregistré|Rien n'a été enregistré/);
   });
 
+  test('plusieurs à la fois : ranger, annuler, zip, supprimer ; code QR', async () => {
+    const ids = ['clip_lot000000001', 'clip_lot000000002'];
+    const ajout = db.prepare("INSERT INTO clips (id, kind, content, size_bytes, source, folder, tags, created_at) VALUES (?, 'text', ?, 5, 'web', ?, ?, ?)");
+    ajout.run(ids[0], 'un', 'Avant', '["x"]', '2024-01-01T10:00:00.000Z');
+    ajout.run(ids[1], 'deux', null, '[]', '2024-01-01T10:00:00.000Z');
+    const lot = async (corps: unknown, plus: Record<string, string> = { 'X-Site': '1' }): Promise<[number, any]> => {
+      const r = await fetch(`${B}/clips/lot`, { method: 'POST', headers: { ...moi, ...plus, 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+      return [r.status, await r.json().catch(() => null)];
+    };
+    const lire = (id: string) => db.prepare('SELECT folder, tags FROM clips WHERE id = ?').get(id) as { folder: string | null; tags: string } | undefined;
+
+    assert.equal((await lot({ action: 'supprimer', ids }, { 'Sec-Fetch-Site': 'cross-site', 'X-Site': '1' }))[0], 403);
+    assert.notEqual((await lot({ action: 'supprimer', ids }, {}))[0], 200, 'X-Site exigé');
+    assert.equal((await fetch(`${B}/clips/lot`, { method: 'POST', headers: { 'X-Site': '1' } })).status, 401);
+    assert.equal((await lot({ action: 'supprimer', ids: [] }))[0], 400);
+
+    const [code, d] = await lot({ action: 'ranger', ids, ajouter: ['y'], retirer: ['x'] });
+    assert.equal(code, 200);
+    assert.deepEqual(lire(ids[0]), { folder: 'Avant', tags: '["y"]' });
+    assert.deepEqual(lire(ids[1]), { folder: null, tags: '["y"]' });
+    await lot({ action: 'ranger', ids, folder: '' });
+    assert.equal(lire(ids[0])?.folder, null);
+    await lot({ action: 'remettre', avant: d.avant });
+    assert.deepEqual(lire(ids[0]), { folder: 'Avant', tags: '["x"]' });
+
+    const zip = await fetch(`${B}/clips/zip?ids=${ids.join('.')}`, { headers: moi });
+    assert.match(zip.headers.get('content-disposition') ?? '', /multioutils-clips-.*\.zip/);
+    assert.ok(Buffer.from(await zip.arrayBuffer()).includes('texte-2024-01-01 (2).txt'));
+    assert.equal((await fetch(`${B}/captures/zip?ids=rien`, { headers: moi })).status, 404);
+    assert.equal((await fetch(`${B}/clips/zip?ids=${ids[0]}`)).status, 401);
+
+    const qr = await fetch(`${B}/clips/${ids[0]}/qr`, { headers: moi });
+    assert.match(qr.headers.get('content-type') ?? '', /svg/);
+    assert.ok((await page(`clips/${ids[0]}`)).includes('data-clip-id="clip_lot000000001"'));
+    assert.ok((await page('clips/deposer')).includes('Déposer un clip'));
+
+    assert.deepEqual((await lot({ action: 'supprimer', ids: [...ids, 'clip_inconnu'] }))[1], { ok: true, nombre: 2 });
+    assert.equal(lire(ids[0]), undefined);
+  });
+
   test('un jeton révoqué est refusé tout de suite, même juste après avoir servi', async () => {
     const autre = await createToken('à révoquer');
     const h = { Authorization: `Bearer ${autre.token}` };

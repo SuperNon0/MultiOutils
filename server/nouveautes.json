@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-25",
+    "titre": "Agir sur plusieurs à la fois, codes QR",
+    "points": [
+      "Galerie et Clips : le bouton « Choisir » permet d'en cocher plusieurs, puis de les ranger, de les télécharger en un seul zip ou de les supprimer d'un coup. Au doigt, un appui long commence le choix.",
+      "Ranger s'annule d'un appui. Dans la galerie, tu peux maintenant changer le dossier et les étiquettes d'une capture depuis le site.",
+      "Menu « ⋯ » d'une capture ou d'un clip : « Code QR » l'ouvre sur un autre appareil connecté à la Passerelle.",
+      "Chaque clip a sa propre page."
+    ]
+  },
+  {
     "version": "0.8.3",
     "date": "2026-12-25",
     "titre": "Galerie et clips plus rapides, bonnes heures",
