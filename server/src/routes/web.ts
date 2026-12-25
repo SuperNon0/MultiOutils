@@ -285,7 +285,7 @@ webRouter.get('/clips', (req, res) => {
   const filterTag = req.query.tag ? String(req.query.tag) : '';
 
   // « Afficher plus » augmente la limite.
-  const limit = Math.min(Math.max(Number(req.query.n) || CLIPS_PAGE, CLIPS_PAGE), 5000);
+  const limit = Math.min(Math.max(Math.trunc(Number(req.query.n)) || CLIPS_PAGE, CLIPS_PAGE), 5000);
   const db = getDb();
 
   const { dossiers: folderSet, etiquettes: tagSet } = valeursDesFiltres('clips');

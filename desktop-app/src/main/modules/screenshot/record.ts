@@ -1,4 +1,4 @@
-import { BrowserWindow, desktopCapturer, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, shell } from 'electron';
 import type { Display, Rectangle } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,8 +60,21 @@ interface Session {
 export class RecordController {
   private session: Session | null = null;
   private starting = false;
+  /** Logiciel quitté pendant une vidéo : il se ferme une fois le fichier écrit. */
+  private quitAfter = false;
 
   constructor(private ctx: MainHostContext) {
+    app.on('before-quit', (event) => {
+      const s = this.session;
+      if (!s) return;
+      if (!s.state.startedAt) {
+        this.cancel();
+        return;
+      }
+      event.preventDefault();
+      this.quitAfter = true;
+      this.stop();
+    });
     ipcMain.handle('record:config', (event) =>
       this.fromRecorder(event.sender) ? this.session!.config : null
     );
@@ -298,6 +311,7 @@ export class RecordController {
     if (s.recorder && !s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
     this.cleanup(s);
     this.discard(s);
+    this.quitting();
   }
 
   private async complete(s: Session, ext: string): Promise<void> {
@@ -316,8 +330,10 @@ export class RecordController {
       });
       if (!fs.existsSync(part) || fs.statSync(part).size === 0) throw new Error('nothing recorded');
       fs.renameSync(part, target);
+      if (this.quitting()) return;
     } catch (err) {
       fs.rmSync(part, { force: true });
+      if (this.quitting()) return;
       const msg = err instanceof Error ? err.message : String(err);
       this.ctx.notify(this.ctx.i18n.t('record.error', { msg }), undefined, { error: true });
       return;
@@ -341,11 +357,18 @@ export class RecordController {
     });
   }
 
+  /** Reprend la fermeture demandée pendant la vidéo (pas de notification : elle resterait seule). */
+  private quitting(): boolean {
+    if (this.quitAfter) app.quit();
+    return this.quitAfter;
+  }
+
   private fail(s: Session, message: string): void {
     if (s.cancelled) return;
     s.cancelled = true;
     this.cleanup(s);
     this.discard(s);
+    if (this.quitting()) return;
     this.ctx.notify(this.ctx.i18n.t('record.error', { msg: message }), undefined, { error: true });
   }
 

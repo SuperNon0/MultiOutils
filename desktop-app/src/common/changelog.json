@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.25.1",
+    "date": "2026-12-25",
+    "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",
+    "nouveautes": [
+      "Montage : tu peux changer d’outil sans perdre le montage en cours, il t’attend dans Captures.",
+      "Texte d’une zone : la deuxième lecture est immédiate, et la lecture marche sans Internet une fois la langue téléchargée.",
+      "Lanceur : les favoris des navigateurs et les jeux se relisent en arrière-plan, sans figer la frappe.",
+      "Montage : un long enregistrement coupé à plusieurs endroits demande bien moins de mémoire."
+    ],
+    "corrections": [
+      "Texte d’une zone : sans Internet au premier usage, un message d’erreur s’affiche au lieu d’une attente sans fin.",
+      "Montage : changer d’outil ou d’enregistrement pendant la fabrication du fichier ne la fait plus échouer. Si le disque est plein, il ne reste pas de fichier à moitié écrit.",
+      "Vidéo d’une zone : les grandes zones (écrans 1440p et 4K) s’enregistrent dans un format adapté à leur taille.",
+      "Vidéo d’une zone : quitter le logiciel pendant un enregistrement garde la vidéo, et le logiciel se ferme bien.",
+      "Captures : la liste ne remonte plus toute seule quand tu coches une image, et une nouvelle capture s’affiche même si tu étais sur une autre page.",
+      "Lanceur : une conversion de monnaie sans Internet affiche un message au lieu de ne rien montrer. Un Home Assistant éteint ne ralentit plus la recherche.",
+      "Bureau : la zone de recherche attend le bon résultat quand tu appuies vite sur Entrée, et « Mes sites » propose de se reconnecter quand la connexion a expiré.",
+      "Home Assistant : la connexion repart après une veille du PC ou une coupure du Wi-Fi.",
+      "Micro virtuel : il est remis en route quand il n’avait pas pu démarrer avec Windows.",
+      "Paramètres du lanceur : l’adresse distante de Home Assistant ne disparaît plus de l’écran après un réglage.",
+      "Le plugin Stream Deck 0.15.1.0 corrige les cycles de valeurs proches (19, 20, 21), le grand éditeur Home Assistant qui effaçait ta saisie, et l’arrêt d’un minuteur. Installe-le dans Paramètres → Mises à jour."
+    ]
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-25",
     "titre": "Vidéos avec son, montage, pipette, lanceur et autoclic",

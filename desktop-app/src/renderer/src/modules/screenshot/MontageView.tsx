@@ -17,26 +17,29 @@ import { formatTime } from '../../../../common/time';
 import { Aide, ui } from '../../encre/ui';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
+import { currentMontage, dropMontage, keepMontage, openMontage, saveMontage, savingMontage } from './montage-draft';
 import { Recordings } from './Recordings';
 
 /**
  * Montage d'un enregistrement : une frise de morceaux qu'on coupe, enlève,
  * raccourcit, déplace, et où l'on ajoute d'autres enregistrements. « Enregistrer »
- * fabrique un nouveau fichier ; les originaux ne bougent jamais.
+ * fabrique un nouveau fichier ; les originaux ne bougent jamais. Changer d'outil
+ * ne perd rien : le montage est gardé (montage-draft.ts) et revient avec Captures.
  */
 export function MontageView({ name, onClose }: { name: string; onClose(): void }): ReactNode {
   const { t } = useI18n();
-  const [sources, setSources] = useState<MontageSource[]>([]);
-  const [pieces, setPieces] = useState<Piece[]>([]);
-  const [past, setPast] = useState<Piece[][]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [time, setTime] = useState(0);
+  const [draft] = useState(() => openMontage(name));
+  const [sources, setSources] = useState<MontageSource[]>(draft.sources);
+  const [pieces, setPieces] = useState<Piece[]>(draft.pieces);
+  const [past, setPast] = useState<Piece[][]>(draft.past);
+  const [selected, setSelected] = useState<string | null>(draft.selected);
+  const [time, setTime] = useState(draft.time);
   const [playing, setPlaying] = useState(false);
-  const [busy, setBusy] = useState<'open' | 'export' | null>('open');
+  const [busy, setBusy] = useState<'open' | 'export' | null>(draft.pieces.length === 0 ? 'open' : null);
   const [progress, setProgress] = useState<MontageProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [gif, setGif] = useState(/\.gif$/i.test(name));
-  const [sound, setSound] = useState(true);
+  const [gif, setGif] = useState(draft.gif);
+  const [sound, setSound] = useState(draft.sound);
   const [adding, setAdding] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -49,7 +52,19 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
   const sourceOf = (piece: Piece): MontageSource | undefined => sources.find((s) => s.id === piece.source);
 
   useEffect(() => window.api.montage.onProgress(setProgress), []);
-  useEffect(() => () => window.api.montage.close(), []);
+  useEffect(() => keepMontage({ name, sources, pieces, past, selected, time, gif, sound }));
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // Parti avant la fin de l'ouverture : rien à garder.
+      window.setTimeout(() => {
+        const kept = currentMontage();
+        if (!mounted.current && kept?.name === name && kept.pieces.length === 0) dropMontage();
+      }, 0);
+    };
+  }, [name]);
 
   const add = useCallback(
     async (file: string): Promise<void> => {
@@ -77,8 +92,8 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    void add(name);
-  }, [add, name]);
+    if (draft.pieces.length === 0) void add(name);
+  }, [add, name, draft]);
 
   /** Montre l'image du montage à l'instant `at`. */
   const show = useCallback(
@@ -182,14 +197,14 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
     change(next, startOf(next, next.indexOf(current)));
   };
 
-  const save = async (): Promise<void> => {
+  /** Attend le fichier : la vue se ferme une fois le montage enregistré. */
+  const follow = async (job: Promise<string>): Promise<void> => {
     setPlaying(false);
     setBusy('export');
     setError(null);
     try {
-      const file = await window.api.montage.export({ pieces, format: gif ? 'gif' : 'video', sound });
-      ui.toast(t('montage.saved', { name: file }));
-      onClose();
+      await job;
+      if (mounted.current) onClose();
     } catch {
       setError('montage.error.export');
     } finally {
@@ -197,11 +212,27 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
       setProgress(null);
     }
   };
+  const save = (): void => {
+    const job = saveMontage({ name, sources, pieces, past, selected, time, gif, sound });
+    // Dit même si on est passé à un autre outil entre-temps.
+    job.then(
+      (file) => ui.toast(t('montage.saved', { name: file })),
+      () => mounted.current || ui.toast(t('montage.error.export'), { erreur: true })
+    );
+    void follow(job);
+  };
+  // Revenu ici pendant l'enregistrement : on attend la fin avec la barre.
+  useEffect(() => {
+    const job = savingMontage(name);
+    if (job) void follow(job);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
 
   // Clavier : espace, C (couper), Suppr, flèches, Ctrl + Z.
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
-    if (busy || adding || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
+    // Une question ou un menu ouvert par-dessus garde le clavier pour lui.
+    if (busy || adding || document.body.classList.contains('overlay-ouvert') || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
     if (e.ctrlKey && e.key.toLowerCase() === 'z') undo();
     else if (e.ctrlKey || e.altKey) return;
     else if (e.key === ' ') play();
@@ -221,6 +252,7 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
 
   const leave = async (): Promise<void> => {
     if (past.length > 0 && !(await ui.confirmer(t('montage.leave.text'), { titre: t('montage.leave'), ok: t('montage.leave.ok'), danger: true }))) return;
+    dropMontage();
     onClose();
   };
 
@@ -285,7 +317,7 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
   return (
     <div className="panel mo-montage">
       <div className="page-h">
-        <button type="button" className="btn gh sm" onClick={() => void leave()}>
+        <button type="button" className="btn gh sm" disabled={busy === 'export'} onClick={() => void leave()}>
           <Icon name="back" size={16} />
           {t('recordings.title')}
         </button>
@@ -296,7 +328,7 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
           <Icon name="plus" size={16} />
           {t('montage.add')}
         </button>
-        <button type="button" className="btn pri" disabled={busy !== null || pieces.length === 0} onClick={() => void save()}>
+        <button type="button" className="btn pri" disabled={busy !== null || pieces.length === 0} onClick={save}>
           <Icon name="download" size={16} />
           {t('montage.save')}
         </button>

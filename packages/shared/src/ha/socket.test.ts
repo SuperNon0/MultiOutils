@@ -8,6 +8,8 @@ interface FakeHa {
   calls: Array<Record<string, unknown>>;
   push(entity: string, state: string): void;
   dropAll(): void;
+  /** Connexion ouverte mais muette, comme après une veille. */
+  mute: boolean;
   close(): Promise<void>;
 }
 
@@ -16,6 +18,7 @@ async function fakeHa(token = 'ok'): Promise<FakeHa> {
   const wss = new WebSocketServer({ server, path: '/api/websocket' });
   const calls: Array<Record<string, unknown>> = [];
   const subs = new Map<WebSocket, number>();
+  const fake = { mute: false };
   wss.on('connection', (ws) => {
     ws.send(JSON.stringify({ type: 'auth_required' }));
     ws.on('message', (raw) => {
@@ -25,6 +28,11 @@ async function fakeHa(token = 'ok'): Promise<FakeHa> {
         return;
       }
       calls.push(msg);
+      if (fake.mute) return;
+      if (msg.type === 'ping') {
+        ws.send(JSON.stringify({ id: msg.id, type: 'pong' }));
+        return;
+      }
       const reply = (result: unknown, success = true) => ws.send(JSON.stringify({ id: msg.id, type: 'result', success, result, ...(success ? {} : { error: { code: 'x', message: 'refusé' } }) }));
       if (msg.type === 'subscribe_events') {
         subs.set(ws, msg.id as number);
@@ -39,17 +47,17 @@ async function fakeHa(token = 'ok'): Promise<FakeHa> {
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as { port: number }).port;
-  return {
+  return Object.assign(fake, {
     url: `http://127.0.0.1:${port}`,
     calls,
-    push(entity, state) {
+    push(entity: string, state: string) {
       for (const [ws, id] of subs) ws.send(JSON.stringify({ id, type: 'event', event: { data: { entity_id: entity, new_state: { entity_id: entity, state, attributes: {} } } } }));
     },
     dropAll() {
       for (const c of wss.clients) c.terminate();
     },
-    close: () => new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(); server.close(() => r()); })
-  };
+    close: () => new Promise<void>((r) => { for (const c of wss.clients) c.terminate(); wss.close(); server.close(() => r()); })
+  });
 }
 
 const sockets: HaSocket[] = [];
@@ -59,8 +67,8 @@ afterEach(async () => {
   await Promise.all(fakes.splice(0).map((f) => f.close()));
 });
 
-const make = (urls: string[], token = 'ok'): HaSocket => {
-  const s = new HaSocket({ urls: () => urls, token: () => token, WebSocket: WebSocket as unknown as WsCtor });
+const make = (urls: string[], token = 'ok', options: { timeout?: number; pingEvery?: number } = {}): HaSocket => {
+  const s = new HaSocket({ urls: () => urls, token: () => token, WebSocket: WebSocket as unknown as WsCtor, ...options });
   sockets.push(s);
   return s;
 };
@@ -118,6 +126,41 @@ describe('HaSocket', () => {
     await s.ready();
     ha.dropAll();
     await until(() => s.state !== 'connected');
+    await until(() => s.state === 'connected', 5000);
+  });
+
+  it('garde la connexion tant que Home Assistant répond au signe de vie', async () => {
+    const ha = await fakeHa();
+    fakes.push(ha);
+    const s = make([ha.url], 'ok', { pingEvery: 30 });
+    const states: string[] = [];
+    await s.ready();
+    s.onStatus((x) => states.push(x));
+    await until(() => ha.calls.filter((c) => c.type === 'ping').length > 3);
+    expect(states).toEqual([]);
+  });
+
+  it('remplace une connexion muette au réveil du PC', async () => {
+    const ha = await fakeHa();
+    fakes.push(ha);
+    const s = make([ha.url]);
+    await s.ready();
+    ha.mute = true;
+    s.nudge();
+    await until(() => s.state === 'error', 7000);
+    ha.mute = false;
+    await until(() => s.state === 'connected', 5000);
+  }, 15_000);
+
+  it('recommence si les états ne se chargent pas', async () => {
+    const ha = await fakeHa();
+    fakes.push(ha);
+    ha.mute = true;
+    const s = make([ha.url], 'ok', { timeout: 100 });
+    s.start();
+    await until(() => ha.calls.filter((c) => c.type === 'get_states').length >= 1);
+    await until(() => s.state === 'error');
+    ha.mute = false;
     await until(() => s.state === 'connected', 5000);
   });
 });

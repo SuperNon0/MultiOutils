@@ -32,6 +32,9 @@ describe('appui d’une touche Home Assistant', () => {
     expect(nextCycle(['100', '50', '10'], 50)).toBe('10');
     expect(nextCycle(['100', '50', '10'], 10)).toBe('100');
     expect(nextCycle(['100', '50', '10'], 73)).toBe('100');
+    expect(nextCycle(['19', '20', '21'], 20)).toBe('21');
+    expect(nextCycle(['19', '20,5', '22'], 20.5)).toBe('22');
+    expect(nextCycle(['100', '50', '10'], 49.8)).toBe('10');
     expect(planPress({ entity: 'light.a', mode: 'cycle', cycle: '100,50,0' }, st('light.a', 'on', { brightness: 128 }))).toMatchObject({ service: 'turn_off' });
     expect(planPress({ entity: 'input_select.m', mode: 'cycle', cycle: 'Film, Jeu' }, st('input_select.m', 'Film'))).toMatchObject({ service: 'select_option', data: { option: 'Jeu' } });
   });

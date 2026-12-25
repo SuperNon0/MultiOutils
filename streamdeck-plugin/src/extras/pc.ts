@@ -122,7 +122,8 @@ async function stopNext(key: Key): Promise<void> {
   // relu juste avant : on n'arrête que ce qui est vraiment le prochain
   await reminders.read();
   const next = nextReminder(reminders.value?.items ?? [], reminders.now);
-  if (!next || !(await post(`/rappels/arreter?id=${encodeURIComponent(next.id)}`))) return key.showAlert();
+  const done = next && (await post<{ ok: boolean }>(`/rappels/arreter?id=${encodeURIComponent(next.id)}`));
+  if (!done || !done.ok) return key.showAlert();
   await key.showOk();
   await reminders.read();
 }

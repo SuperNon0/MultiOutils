@@ -9,6 +9,8 @@ import { parseEcbRates, parseFrankfurterRates, type Rates } from './core/units';
 const ECB = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 const FRANKFURTER = 'https://api.frankfurter.dev/v1/latest';
 const RETRY_MS = 10 * 60_000;
+/** Le lanceur n'attend une réponse que 4 s : au-delà, on dit que c'est indisponible. */
+const WAIT_MS = 3500;
 
 interface Stored extends Rates {
   /** Jour de la dernière lecture (local). */
@@ -41,7 +43,12 @@ export class RatesStore {
     if (this.value?.day !== today() && Date.now() - this.failedAt > RETRY_MS) {
       this.loading ??= this.refresh().finally(() => (this.loading = null));
     }
-    if (!this.value && this.loading) await this.loading;
+    if (!this.value && this.loading) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // La lecture continue derrière : les taux seront là à la prochaine frappe.
+      await Promise.race([this.loading, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
+      clearTimeout(timer);
+    }
     return this.value;
   }
 

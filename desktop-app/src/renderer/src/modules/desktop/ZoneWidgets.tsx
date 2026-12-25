@@ -354,20 +354,36 @@ function SearchWidget(): ReactNode {
   const [results, setResults] = useState<LauncherResult[]>([]);
   const [sel, setSel] = useState(0);
   const qid = useRef(0);
+  /** Recherche à laquelle répondent les résultats affichés. */
+  const shown = useRef(0);
+  /** Entrée tapée avant l'arrivée des résultats : le premier se lance dès qu'il est là. */
+  const waiting = useRef(false);
+  const start = useRef<(r: LauncherResult | undefined) => void>(() => undefined);
 
   useEffect(
     () =>
       window.api.launcher.onResults((m) => {
         if (m.queryId !== qid.current) return;
-        setResults(m.results.slice(0, 8));
+        const list = m.results.slice(0, 8);
+        shown.current = m.queryId;
+        setResults(list);
         setSel(0);
+        if (waiting.current && list.length > 0) {
+          waiting.current = false;
+          start.current(list[0]);
+        }
       }),
     []
   );
+  const ask = (text: string): void => {
+    waiting.current = false;
+    void window.api.launcher.query(text, ++qid.current);
+  };
 
   const reset = (): void => {
     setQ('');
     setResults([]);
+    waiting.current = false;
     qid.current++;
   };
   const run = async (r: LauncherResult | undefined): Promise<void> => {
@@ -375,9 +391,12 @@ function SearchWidget(): ReactNode {
     const out = await window.api.launcher.execute(r.id, 'primary', q);
     if (out.kind === 'query') {
       setQ(out.text);
-      void window.api.launcher.query(out.text, ++qid.current);
+      ask(out.text);
     } else if (out.kind !== 'keep') reset();
   };
+  useEffect(() => {
+    start.current = (r) => void run(r);
+  });
 
   return (
     <div className="wg-search" onPointerDown={keepInside}>
@@ -390,17 +409,20 @@ function SearchWidget(): ReactNode {
           onChange={(e) => {
             setQ(e.target.value);
             if (!e.target.value.trim()) {
-              qid.current++;
-              setResults([]);
+              reset();
               return;
             }
-            void window.api.launcher.query(e.target.value, ++qid.current);
+            ask(e.target.value);
           }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'ArrowDown') setSel((s) => Math.min(results.length - 1, s + 1));
             else if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
-            else if (e.key === 'Enter') void run(results[sel]);
+            else if (e.key === 'Enter') {
+              // Les résultats d'une frappe précédente ne se lancent pas à sa place.
+              if (shown.current === qid.current) void run(results[sel]);
+              else if (q.trim()) waiting.current = true;
+            }
             else if (e.key === 'Escape') reset();
             else return;
             e.preventDefault();
@@ -460,8 +482,8 @@ function SitesWidget(): ReactNode {
   }, []);
 
   if (!etat) return null;
-  if (!etat.sites.length) {
-    return <div className="zw-vide">{t(etat.connexion ? 'desktop.sites.login' : etat.horsLigne ? 'desktop.sites.offline' : 'desktop.sites.none')}</div>;
+  if (!etat.sites.length && !etat.connexion) {
+    return <div className="zw-vide">{t(etat.horsLigne ? 'desktop.sites.offline' : 'desktop.sites.none')}</div>;
   }
   return (
     <div className="wg-list" onPointerDown={keepInside}>

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.1",
+    "date": "2026-12-25",
+    "titre": "Corrections sur « Choisir »",
+    "points": [
+      "Télécharger plusieurs fichiers : au-delà de 300, le site te prévient au lieu de donner un zip où il en manque.",
+      "Les gros zips demandent moins de mémoire au site.",
+      "Dans un zip, les textes portent la date du jour à Paris."
+    ]
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-25",
     "titre": "Agir sur plusieurs à la fois, codes QR",

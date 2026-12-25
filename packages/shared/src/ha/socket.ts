@@ -40,6 +40,8 @@ export interface HaSocketOptions {
   WebSocket: WsCtor;
   /** Délai maximum d'une requête, en ms. */
   timeout?: number;
+  /** Temps entre deux signes de vie, en ms. */
+  pingEvery?: number;
   log?: (...args: unknown[]) => void;
 }
 
@@ -77,6 +79,9 @@ interface Pending {
 }
 
 const OPEN = 1;
+/** Un signe de vie de temps en temps : après une veille, une connexion morte peut rester « ouverte ». */
+const PING_EVERY_MS = 30_000;
+const PING_WAIT_MS = 5000;
 
 export class HaSocket {
   private ws: WsLike | null = null;
@@ -88,6 +93,9 @@ export class HaSocket {
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private urlIndex = 0;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pinging = false;
+  private urlCount = 1;
   private wanted = false;
   private listeners = new Set<(changed: HaRawState[]) => void>();
   private statusListeners = new Set<(s: HaSocketState) => void>();
@@ -132,18 +140,7 @@ export class HaSocket {
     this.wanted = false;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
-    const ws = this.ws;
-    this.ws = null;
-    if (ws) {
-      ws.onclose = null;
-      ws.onerror = null;
-      ws.onmessage = null;
-      try {
-        ws.close();
-      } catch {
-        /* déjà fermé */
-      }
-    }
+    this.detach();
     this.failAll(new HaError('Connexion fermée', 'closed'));
     this.states.clear();
     this.subs.clear();
@@ -151,10 +148,55 @@ export class HaSocket {
     this.setState('off');
   }
 
+  /** Oublie la connexion en cours sans attendre que l'autre côté réponde. */
+  private detach(): void {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    ws.onopen = null;
+    ws.onclose = null;
+    ws.onmessage = null;
+    // `ws` signale une fermeture avant l'ouverture par une erreur : il faut l'écouter
+    ws.onerror = () => undefined;
+    try {
+      ws.close();
+    } catch {
+      /* déjà fermé */
+    }
+  }
+
+  /** Connexion qui ne répond plus : on la remplace. */
+  private drop(): void {
+    this.detach();
+    this.failAll(new HaError('Connexion perdue', 'closed'));
+    this.subs.clear();
+    if (!this.wanted) return;
+    this.setState('error');
+    this.scheduleRetry(this.urlCount);
+  }
+
+  private async ping(): Promise<void> {
+    const ws = this.ws;
+    if (this.pinging || !ws || this._state !== 'connected') return;
+    this.pinging = true;
+    try {
+      await this.send({ type: 'ping' }, PING_WAIT_MS);
+    } catch {
+      if (this.ws === ws) this.drop();
+    } finally {
+      this.pinging = false;
+    }
+  }
+
   /** Reconnexion immédiate (sortie de veille). */
   nudge(): void {
     if (!this.wanted) return;
-    if (this._state === 'connected' && this.ws?.readyState === OPEN) return;
+    if (this._state === 'connected' && this.ws?.readyState === OPEN) {
+      void this.ping();
+      return;
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.retry = 0;
@@ -233,14 +275,14 @@ export class HaSocket {
     if (this.ws?.readyState === OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  private send<T>(msg: Record<string, unknown>): Promise<T> {
+  private send<T>(msg: Record<string, unknown>, timeout = this.opts.timeout ?? 10_000): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== OPEN) return reject(new HaError('Home Assistant non connecté', 'offline'));
       const id = ++this.seq;
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new HaError('Home Assistant ne répond pas', 'timeout'));
-      }, this.opts.timeout ?? 10_000);
+      }, timeout);
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       this.ws.send(JSON.stringify({ id, ...msg }));
     });
@@ -262,6 +304,7 @@ export class HaSocket {
       for (const w of this.readyWaiters.splice(0)) w.reject(new HaError('Home Assistant n’est pas configuré', 'not_configured'));
       return;
     }
+    this.urlCount = urls.length;
     const base = urls[this.urlIndex % urls.length];
     this.setState('connecting');
     let ws: WsLike;
@@ -295,7 +338,6 @@ export class HaSocket {
         }
       } else if (type === 'auth_ok') {
         authed = true;
-        this.retry = 0;
         this.base = base;
         void this.afterAuth();
       } else if (type === 'result') {
@@ -316,6 +358,12 @@ export class HaSocket {
           const err = msg.error as { message?: string; code?: string } | undefined;
           p.reject(new HaError(err?.message ?? 'Erreur Home Assistant', err?.code ?? 'error'));
         }
+      } else if (type === 'pong') {
+        const p = this.pending.get(msg.id as number);
+        if (!p) return;
+        clearTimeout(p.timer);
+        this.pending.delete(msg.id as number);
+        p.resolve(null);
       } else if (type === 'event') {
         const sub = this.subs.get(msg.id as number);
         if (sub) sub(msg.event);
@@ -323,7 +371,7 @@ export class HaSocket {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
-      this.ws = null;
+      this.detach();
       this.failAll(new HaError('Connexion perdue', 'closed'));
       this.subs.clear();
       if (!this.wanted) return;
@@ -349,6 +397,7 @@ export class HaSocket {
   }
 
   private async afterAuth(): Promise<void> {
+    const ws = this.ws;
     try {
       const subId = ++this.seq;
       this.subs.set(subId, (ev) => this.onStateChanged(ev));
@@ -361,12 +410,16 @@ export class HaSocket {
       const list = await this.send<HaRawState[]>({ type: 'get_states' });
       this.states = new Map((Array.isArray(list) ? list : []).filter((s) => s && typeof s.entity_id === 'string').map((s) => [s.entity_id, s]));
       this.version++;
+      this.retry = 0;
       this.setState('connected');
+      this.pingTimer ??= setInterval(() => void this.ping(), this.opts.pingEvery ?? PING_EVERY_MS);
       for (const w of this.readyWaiters.splice(0)) w.resolve();
       const all = [...this.states.values()];
       for (const l of this.listeners) l(all);
     } catch (e) {
       this.opts.log?.('[ha] chargement des états', e);
+      // Sans les états, la connexion ne sert à rien : on recommence au lieu de rester « en connexion ».
+      if (ws && this.ws === ws) this.drop();
     }
   }
 

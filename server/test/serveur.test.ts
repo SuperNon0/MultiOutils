@@ -274,6 +274,11 @@ describe('Jeton mo_ et pages', () => {
     assert.match(zip.headers.get('content-disposition') ?? '', /multioutils-clips-.*\.zip/);
     assert.ok(Buffer.from(await zip.arrayBuffer()).includes('texte-2024-01-01 (2).txt'));
     assert.equal((await fetch(`${B}/captures/zip?ids=rien`, { headers: moi })).status, 404);
+    // trop d'un coup : refusé avec une page claire, jamais un zip où il en manque
+    const trop = await fetch(`${B}/clips/zip?ids=${Array.from({ length: 301 }, (_, i) => `x${i}`).join('.')}`, { headers: moi });
+    assert.equal(trop.status, 413);
+    assert.match(await trop.text(), /300 au plus/);
+    assert.equal((await fetch(`${B}/clips?n=70.5`, { headers: moi })).status, 200);
     assert.equal((await fetch(`${B}/clips/zip?ids=${ids[0]}`)).status, 401);
 
     const qr = await fetch(`${B}/clips/${ids[0]}/qr`, { headers: moi });

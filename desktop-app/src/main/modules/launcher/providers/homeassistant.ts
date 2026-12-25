@@ -36,6 +36,9 @@ const ICONS: Record<string, string> = {
 
 export class HomeAssistantClient {
   private cache: { at: number; states: HaState[] } | null = null;
+  private pending: Promise<HaState[]> | null = null;
+  /** Dernier échec : chaque lettre tapée n'attend pas à nouveau un Home Assistant éteint. */
+  private failure: { at: number; error: unknown } | null = null;
 
   constructor(
     private url: () => string,
@@ -44,6 +47,8 @@ export class HomeAssistantClient {
 
   invalidate(): void {
     this.cache = null;
+    this.pending = null;
+    this.failure = null;
   }
 
   private async call(path: string, init: RequestInit = {}): Promise<unknown> {
@@ -62,10 +67,26 @@ export class HomeAssistantClient {
 
   async states(): Promise<HaState[]> {
     if (this.cache && Date.now() - this.cache.at < 15_000) return this.cache.states;
-    const body = await this.call('/states');
-    const states = Array.isArray(body) ? (body as HaState[]).filter((s) => s && typeof s.entity_id === 'string') : [];
-    this.cache = { at: Date.now(), states };
-    return states;
+    if (this.pending) return this.pending;
+    if (this.failure && Date.now() - this.failure.at < 10_000) throw this.failure.error;
+    const mine = this.call('/states').then((body) =>
+      Array.isArray(body) ? (body as HaState[]).filter((s) => s && typeof s.entity_id === 'string') : []
+    );
+    this.pending = mine;
+    try {
+      const states = await mine;
+      // une action faite entre-temps a tout remis à zéro : cette réponse est déjà ancienne
+      if (this.pending === mine) {
+        this.cache = { at: Date.now(), states };
+        this.failure = null;
+      }
+      return states;
+    } catch (error) {
+      if (this.pending === mine) this.failure = { at: Date.now(), error };
+      throw error;
+    } finally {
+      if (this.pending === mine) this.pending = null;
+    }
   }
 
   /** Historique numérique issu de l'API HA, limité pour un widget léger. */
