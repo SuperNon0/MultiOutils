@@ -180,8 +180,8 @@ export interface PreloadApi {
       renameItem(path: string, name: string): Promise<boolean>;
       startDrag(paths: string[]): void;
       menu(target: { path?: string } | null): void;
-      /** Zone « Notes » : enregistre le texte. */
-      note(text: string): void;
+      /** Zone « Notes » : enregistre le texte de la note `id` (l'onglet affiché a pu changer entre-temps). */
+      note(id: string, text: string): void;
     };
     /** Calque de dessin. */
     drawDone(payload: { displayId: string; rect: import('./desktop').Rect; kind: import('./desktop').ZoneKind | import('./desktop').ZonePreset }): void;

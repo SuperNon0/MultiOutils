@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.24.2",
+    "date": "2026-12-25",
+    "titre": "Un logiciel plus rapide et plus solide",
+    "nouveautes": [
+      "Les petites fenêtres (lanceur, presse-papiers rapide, zones du bureau, notifications) s’ouvrent plus vite et chargent trois fois moins de code.",
+      "Capture d’une zone : l’écran figé ne s’affiche qu’une fois l’image prête.",
+      "Lanceur : si tu tapes puis appuies tout de suite sur Entrée, il attend le bon résultat au lieu d’ouvrir celui de la frappe d’avant.",
+      "Lanceur : la recherche de fichiers ne fige plus le logiciel quand un disque réseau est lent, et l’arrêt d’un programme répond plus vite pendant la frappe.",
+      "Presse-papiers : la recherche reste fluide avec un long historique, et « Vider » demande d’abord une confirmation.",
+      "Presse-papiers : « Récupérer » dit maintenant si le site n’a pas répondu ou s’il n’y avait rien de nouveau.",
+      "Les explications en haut des pages sont dans une bulle « ? »."
+    ],
+    "corrections": [
+      "Note du bureau : changer d’onglet juste après avoir écrit ne peut plus effacer une autre note.",
+      "Vidéo d’une zone : un écran qui ne bouge pas est enregistré sur toute sa durée. Un arrêt très rapide, un disque plein ou une fermeture ne laissent plus l’enregistrement bloqué.",
+      "Presse-papiers : un texte envoyé au site ne revient plus en double, la touche « Copier le dernier clip » ne copie que du texte ou une image, et l’ajout aux favoris ne crée plus de copie.",
+      "Atelier d’icônes : si le fichier de la bibliothèque est abîmé, il est mis de côté au lieu d’être écrasé.",
+      "Lanceur : une ligne ne montre plus l’icône d’un autre résultat.",
+      "Son : plusieurs sons superposés lancés d’un coup partent tous, même au premier usage. Un téléchargement coupé ou un disque plein ne ferme plus le logiciel.",
+      "Sécurité : une page web ne peut plus envoyer d’ordre au logiciel, et une adresse mal formée ne le fait plus se fermer."
+    ]
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-22",
     "titre": "Mettre à jour MultiOutils depuis ses Paramètres",

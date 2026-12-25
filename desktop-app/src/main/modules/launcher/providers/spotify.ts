@@ -129,8 +129,9 @@ export class SpotifyClient {
       const page = (ok: boolean, text: string): string =>
         `<!doctype html><meta charset="utf-8"><title>MultiOutils</title><body style="font:16px system-ui;background:#16151a;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><p>${ok ? '✓' : '✗'} ${text}</p></body>`;
       const server = http.createServer((req, res) => {
-        const u = new URL(req.url ?? '/', SPOTIFY_REDIRECT);
-        if (u.pathname !== '/callback') {
+        // adresse illisible (« // ») : refusée, sans faire tomber le logiciel
+        const u = URL.canParse(req.url ?? '/', SPOTIFY_REDIRECT) ? new URL(req.url ?? '/', SPOTIFY_REDIRECT) : null;
+        if (u?.pathname !== '/callback') {
           res.writeHead(404).end();
           return;
         }

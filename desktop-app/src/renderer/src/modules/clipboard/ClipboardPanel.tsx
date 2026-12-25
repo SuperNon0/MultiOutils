@@ -131,12 +131,13 @@ function humanSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-function timeLabel(iso: string): string {
+function timeLabel(iso: string, lang: string): string {
+  const locale = lang === 'en' ? 'en-GB' : 'fr-FR';
   const date = new Date(iso);
   const today = new Date();
   const sameDay = date.toDateString() === today.toDateString();
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return sameDay ? time : `${date.toLocaleDateString()} ${time}`;
+  const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return sameDay ? time : `${date.toLocaleDateString(locale)} ${time}`;
 }
 
 /** Borne inférieure des vues intelligentes (aujourd'hui / semaine / mois). */
@@ -166,7 +167,7 @@ function flattenFolders(folders: Folder[]): Array<{ id: string; label: string }>
  *  pour copier un passage précis (textarea en lecture seule — la sélection
  *  et le Ctrl+C fonctionnent nativement, sans logique custom). */
 function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void }): ReactNode {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [full, setFull] = useState<string | null>(item.truncated ? null : item.content);
   useEffect(() => {
     if (!item.truncated) {
@@ -190,7 +191,7 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
       titre={
         <span className="apercu-t">
           <span className="apercu-nom">{t('clips.fullTextTitle')}</span>
-          <span className="apercu-sous">{timeLabel(item.createdAt)}</span>
+          <span className="apercu-sous">{timeLabel(item.createdAt, lang)}</span>
         </span>
       }
       actions={
@@ -209,7 +210,7 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
  *  captures : barre latérale (favoris, périodes, dossiers, tags séparés),
  *  barre d'outils, liste. */
 export function ClipboardPanel(): ReactNode {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [items, setItems] = useState<ClipItem[]>(() => panelCache?.items ?? []);
   const [loaded, setLoaded] = useState(panelCache !== null);
   const [folders, setFolders] = useState<Folder[]>(() => panelCache?.folders ?? []);
@@ -553,7 +554,7 @@ export function ClipboardPanel(): ReactNode {
                             <Icon name="send" size={14} /> {t('clips.sentBadge')}
                           </span>
                         )}
-                        {timeLabel(item.createdAt)}
+                        {timeLabel(item.createdAt, lang)}
                         {folderName(item.folderId) && (
                           <span className="clip-folder">
                             <Icon name="folder" size={14} /> {folderName(item.folderId)}

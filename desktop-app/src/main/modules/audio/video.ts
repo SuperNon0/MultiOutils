@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { access, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -151,22 +152,20 @@ export class VideoSounds {
     if (!response.ok || !response.body) throw new Error('video-tools');
     const total = Number(response.headers.get('content-length') ?? 0);
     const part = target + '.part';
-    const output = createWriteStream(part);
-    const reader = response.body.getReader();
     let received = 0;
     let shown = -1;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        received += value.length;
-        if (!output.write(value)) await new Promise<void>((resolve) => output.once('drain', () => resolve()));
+    const count = new Transform({
+      transform(chunk: Buffer, _encoding, next) {
+        received += chunk.length;
         const percent = total ? Math.floor((received / total) * 100) : null;
         if (report && percent !== null && percent !== shown) { shown = percent; report({ step: 'tools', percent }); }
+        next(null, chunk);
       }
-      await new Promise<void>((resolve, reject) => output.end((error?: Error | null) => error ? reject(error) : resolve()));
+    });
+    try {
+      // pipeline : disque plein ou réseau coupé donnent une erreur claire, jamais un plantage.
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), count, createWriteStream(part));
     } catch (error) {
-      output.destroy();
       await rm(part, { force: true }).catch(() => undefined);
       throw error;
     }

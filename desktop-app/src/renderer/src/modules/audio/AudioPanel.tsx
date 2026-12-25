@@ -30,6 +30,7 @@ function useAudio(): {
     let active = true;
     let since = -1;
     let running = false;
+    let lost = false;
     const listen = async (): Promise<void> => {
       if (running) return;
       running = true;
@@ -39,7 +40,11 @@ function useAudio(): {
           if (!active) break;
           since = next.revision;
           setState(newest(next));
+          // lecture revenue : le message d'erreur s'en va tout seul
+          if (lost) setError((e) => (e === 'audio.error' ? null : e));
+          lost = false;
         } catch {
+          lost = true;
           if (active) setError('audio.error');
           await new Promise((resolve) => window.setTimeout(resolve, 2000));
         }
