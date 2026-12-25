@@ -210,16 +210,20 @@ function recordVideo(
   const g = canvas.getContext('2d', { alpha: false });
   if (!g) throw new Error('canvas');
 
+  // Niveau H.264 selon la taille : au-delà de 1920 × 1080 environ, le 4.0 ne suffit
+  // plus et l'encodeur refuserait de démarrer (écrans 1440p et 4K).
+  const blocks = Math.ceil(canvas.width / 16) * Math.ceil(canvas.height / 16);
+  const avc = blocks <= 8192 ? 'avc1.640028' : blocks <= 36_864 ? 'avc1.640033' : 'avc1.64003c';
   // Avec du son : AAC dans le MP4 (lu partout), sinon Opus dans le WebM.
   const types = sound
     ? [
-        { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4' },
+        { mime: `video/mp4;codecs=${avc},mp4a.40.2`, ext: 'mp4' },
         { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
         { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
         { mime: 'video/webm', ext: 'webm' }
       ]
     : [
-        { mime: 'video/mp4;codecs=avc1.640028', ext: 'mp4' },
+        { mime: `video/mp4;codecs=${avc}`, ext: 'mp4' },
         { mime: 'video/mp4', ext: 'mp4' },
         { mime: 'video/webm;codecs=vp9', ext: 'webm' },
         { mime: 'video/webm', ext: 'webm' }

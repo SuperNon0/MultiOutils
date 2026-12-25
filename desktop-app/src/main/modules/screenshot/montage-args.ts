@@ -18,26 +18,35 @@ export function montageArgs(
   options: Pick<MontageExport, 'format' | 'sound'>,
   target: string
 ): string[] {
-  const used = [...new Set(pieces.map((p) => p.source))].map((id) => sources.get(id)!);
+  // FFmpeg lit chaque entrée du début à la fin. Un morceau déplacé avant ce qui
+  // le précède dans le même enregistrement a donc sa propre entrée : sinon les
+  // images sautées attendraient en mémoire (plusieurs Go pour quelques minutes).
+  const inputs: Array<MontageSource & { file: string }> = [];
+  const inputOf = pieces.map((piece, i) => {
+    const before = pieces[i - 1];
+    if (!before || before.source !== piece.source || piece.start < before.end) inputs.push(sources.get(piece.source)!);
+    return inputs.length - 1;
+  });
   // Le premier morceau donne la taille ; les autres y sont ajustés sans déformer.
   const first = sources.get(pieces[0].source)!;
   const gif = options.format === 'gif';
   const zoom = gif ? Math.min(1, GIF_WIDTH / first.width) : 1;
   const even = (n: number): number => Math.max(2, Math.round((n * zoom) / 2) * 2);
   const [w, h] = [even(first.width), even(first.height)];
-  const sound = !gif && options.sound && used.some((s) => s.sound);
+  const sound = !gif && options.sound && inputs.some((s) => s.sound);
   const graph: string[] = [];
   pieces.forEach((piece, i) => {
-    const input = used.findIndex((s) => s.id === piece.source);
+    const input = inputOf[i];
+    // Cadence fixe avant de couper : un morceau qui commence sur une image arrêtée garde sa durée.
     graph.push(
-      `[${input}:v]trim=start=${piece.start}:end=${piece.end},setpts=PTS-STARTPTS,` +
-        `fps=${gif ? GIF_FPS : VIDEO_FPS},scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,` +
+      `[${input}:v]fps=${gif ? GIF_FPS : VIDEO_FPS},trim=start=${piece.start}:end=${piece.end},setpts=PTS-STARTPTS,` +
+        `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,` +
         `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v${i}]`
     );
     if (!sound) return;
     const length = pieceLength(piece).toFixed(3);
     graph.push(
-      used[input].sound
+      inputs[input].sound
         ? `[${input}:a]atrim=start=${piece.start}:end=${piece.end},asetpts=PTS-STARTPTS,` +
             `aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${length}[a${i}]`
         : `anullsrc=r=48000:cl=stereo,atrim=0:${length}[a${i}]`
@@ -48,7 +57,7 @@ export function montageArgs(
   if (gif) graph.push('[v]split[g][p];[p]palettegen=stats_mode=diff[pal];[g][pal]paletteuse=dither=bayer:bayer_scale=4[out]');
   return [
     '-hide_banner', '-nostdin', '-y',
-    ...used.flatMap((s) => ['-i', s.file]),
+    ...inputs.flatMap((s) => ['-i', s.file]),
     '-filter_complex', graph.join(';'),
     '-map', gif ? '[out]' : '[v]',
     ...(gif

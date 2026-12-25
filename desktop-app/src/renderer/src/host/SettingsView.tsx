@@ -581,9 +581,14 @@ function ServerSection({ onSaved }: { onSaved(): void }): ReactNode {
     setTesting(true);
     setResult(null);
     // enregistre d'abord ce qui est saisi, puis teste la config effective
-    await save();
-    setResult(await window.api.remote.test());
-    setTesting(false);
+    try {
+      await save();
+      setResult(await window.api.remote.test());
+    } catch (error) {
+      ui.toastErr(error);
+    } finally {
+      setTesting(false);
+    }
   };
 
   return (

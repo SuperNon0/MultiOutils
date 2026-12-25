@@ -644,7 +644,8 @@ export function LauncherSettingsView({ onSaved }: { onSaved?: () => void } = {})
       ...patch,
       homeAssistant: ha
         ? {
-            url: ha.url ?? s.homeAssistant.url,
+            ...s.homeAssistant,
+            ...ha,
             link: { ...s.homeAssistant.link, ...ha.link },
             notifications: { ...s.homeAssistant.notifications, ...ha.notifications },
             dashboard: { ...s.homeAssistant.dashboard, ...ha.dashboard }

@@ -62,7 +62,12 @@ export class SoundPlayer {
 
   /** Active ou coupe l'envoi de la voix dans le micro virtuel. */
   setCall(mic: string | null, cable: string | null): void {
-    if (this.call.mic === mic && this.call.cable === cable) return;
+    if (this.call.mic === mic && this.call.cable === cable) {
+      // Rien de changé, mais la fenêtre peut avoir été fermée faute de réponse
+      // (PC encore occupé au démarrage) : sans elle, la voix ne partirait plus.
+      if (cable !== null) this.ensure();
+      return;
+    }
     this.call = { type: 'call', mic, cable };
     this.callOk = cable === null ? null : false;
     if (cable !== null) this.ensure();

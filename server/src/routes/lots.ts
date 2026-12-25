@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { jourParis } from '../dates.ts';
 import { getDb, parseTags } from '../db.ts';
 import { messagePage } from '../html.ts';
 import { qrSvg } from '../qr.ts';
@@ -100,7 +101,16 @@ for (const table of ['captures', 'clips'] as const) {
   });
 
   lotsRouter.get(`/${table}/zip`, (req, res) => {
-    const ids = lireIds(req.query.ids).slice(0, LOT_MAXI);
+    const ids = lireIds(req.query.ids);
+    const active = table === 'captures' ? 'gallery' : 'clips';
+    const retour = { href: table === 'captures' ? '/' : '/clips', label: 'Retour' };
+    // Refusé, jamais raccourci : un zip où il manque des fichiers passerait inaperçu.
+    if (ids.length > LOT_MAXI) {
+      res.status(413).send(
+        messagePage({ titre: 'Trop de fichiers pour un seul zip', texte: `Choisis-en ${LOT_MAXI} au plus à la fois.`, icone: 'alert', retour, active })
+      );
+      return;
+    }
     const entrees: EntreeZip[] = [];
     let total = 0;
     for (const id of ids) {
@@ -109,15 +119,14 @@ for (const table of ['captures', 'clips'] as const) {
         | undefined;
       if (!r) continue;
       const date = new Date(r.created_at);
+      const jour = jourParis(date);
       if (r.kind === 'text') {
-        entrees.push({ nom: `texte-${r.created_at.slice(0, 10)}.txt`, date, contenu: { texte: r.content ?? '' } });
+        entrees.push({ nom: `texte-${jour}.txt`, date, contenu: { texte: r.content ?? '' } });
       } else if (r.path && fs.existsSync(r.path)) {
         total += fs.statSync(r.path).size;
         entrees.push({ nom: nomPropre(r.filename ?? '') || path.basename(r.path), date, contenu: { fichier: r.path } });
       }
     }
-    const active = table === 'captures' ? 'gallery' : 'clips';
-    const retour = { href: table === 'captures' ? '/' : '/clips', label: 'Retour' };
     if (entrees.length === 0) {
       res.status(404).send(
         messagePage({ titre: 'Rien à télécharger', texte: "Ces éléments ne sont plus sur le site.", icone: 'compass', retour, active })
@@ -130,8 +139,7 @@ for (const table of ['captures', 'clips'] as const) {
       );
       return;
     }
-    const jour = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-    res.attachment(`multioutils-${table}-${jour}.zip`);
+    res.attachment(`multioutils-${table}-${jourParis(new Date())}.zip`);
     res.type('application/zip');
     res.setHeader('Cache-Control', 'no-store');
     envoyerZip(res, entrees).catch((err: unknown) => {

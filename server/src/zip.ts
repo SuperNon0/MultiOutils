@@ -3,8 +3,8 @@
  * sont déjà compressés) et sans rien garder en mémoire ni sur le disque.
  */
 import fs from 'node:fs';
-import { once } from 'node:events';
-import type { Writable } from 'node:stream';
+import { Readable, type Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { crc32 } from 'node:zlib';
 
 /** Au-delà, un zip classique ne sait plus décrire ses fichiers. */
@@ -50,10 +50,11 @@ export function nomsUniques(noms: string[]): string[] {
 
 /** Écrit le zip dans `sortie` puis la ferme. S'arrête si la personne annule. */
 export async function envoyerZip(sortie: Writable, entrees: EntreeZip[]): Promise<void> {
-  const ecrire = async (b: Uint8Array): Promise<void> => {
-    if (sortie.destroyed) throw new Error('envoi coupé');
-    if (!sortie.write(b)) await Promise.race([once(sortie, 'drain'), once(sortie, 'close')]);
-  };
+  await pipeline(Readable.from(morceaux(entrees), { objectMode: false }), sortie);
+}
+
+/** Le zip, morceau par morceau. */
+async function* morceaux(entrees: EntreeZip[]): AsyncGenerator<Uint8Array> {
   const noms = nomsUniques(entrees.map((x) => x.nom));
   const centre: Buffer[] = [];
   let position = 0;
@@ -84,10 +85,11 @@ export async function envoyerZip(sortie: Writable, entrees: EntreeZip[]): Promis
     commun.writeUInt32LE(taille, 14);
     commun.writeUInt32LE(taille, 18);
     commun.writeUInt16LE(nom.length, 22);
-    await ecrire(Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), commun, nom]));
+    yield Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), commun, nom]);
     let ecrits = 0;
     for await (const b of lire()) {
-      await ecrire(b);
+      if (b.length === 0) continue; // un texte vide
+      yield b;
       ecrits += b.length;
     }
     if (ecrits !== taille) throw new Error('fichier modifié pendant la lecture');
@@ -104,6 +106,5 @@ export async function envoyerZip(sortie: Writable, entrees: EntreeZip[]): Promis
   fin.writeUInt16LE(nombre, 10);
   fin.writeUInt32LE(table.length, 12);
   fin.writeUInt32LE(position, 16);
-  await ecrire(Buffer.concat([table, fin]));
-  sortie.end();
+  yield Buffer.concat([table, fin]);
 }

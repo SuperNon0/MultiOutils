@@ -143,9 +143,11 @@
     } else if (m.cmd === 'state') {
       if (m.id === settings.entity) {
         const before = JSON.stringify(entityState && entityState.attributes && entityState.attributes.supported_color_modes);
+        const form = formKey();
         entityState = m.state;
         renderChosen();
-        renderMode();
+        // l'état est relu toutes les 2 s : le formulaire n'est refait que si ses choix changent
+        if (form !== formKey()) renderMode();
         // pas de redessin à chaque sondage (le champ en cours de saisie garderait mal le focus)
         if (before !== JSON.stringify(m.state && m.state.attributes && m.state.attributes.supported_color_modes) || $('panel-type').textContent === 'Lecture de la lampe…') renderPanel();
       }
@@ -368,6 +370,12 @@
     return { light: 'Luminosité ou couleur précise', cover: 'Aller à une position', climate: 'Consigne ou mode précis', fan: 'Vitesse précise', media_player: 'Volume précis', input_select: 'Choisir une option', select: 'Choisir une option', input_number: 'Valeur précise', number: 'Valeur précise' }[d] || 'Préréglage';
   }
 
+  /** Ce que l'entité change dans le formulaire (choix, bornes), pas son état. */
+  const FORM_ATTRS = ['options', 'min', 'max', 'step', 'min_temp', 'max_temp', 'target_temp_step', 'hvac_modes', 'source_list', 'percentage_step', 'unit_of_measurement'];
+  function formKey() {
+    const a = (entityState && entityState.attributes) || {};
+    return JSON.stringify(FORM_ATTRS.map((k) => a[k]));
+  }
   function renderMode() {
     const d = domainOf(settings.entity);
     const modes = modesFor(d);

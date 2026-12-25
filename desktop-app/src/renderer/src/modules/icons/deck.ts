@@ -71,6 +71,8 @@ export async function deckPreview(items: PackItem[]): Promise<string> {
 
 let ready: { key: string; files: Promise<Array<{ name: string; png: string }>> } | null = null;
 let held = false;
+/** Au-delà, les images ne se préparent qu'au vrai départ : un simple clic resterait bloqué. */
+const EARLY_MAX = 12;
 const release = (): void => {
   held = false;
 };
@@ -100,7 +102,7 @@ export function dragIcon(list: () => IconDesign[], off: () => boolean = () => fa
     onPointerDown: () => {
       held = true;
       ready = null;
-      prepare();
+      if (list().length <= EARLY_MAX) prepare();
     },
     onDragStart: (e) => {
       e.preventDefault();

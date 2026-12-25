@@ -25,50 +25,41 @@ function steamRoot(): Promise<string | null> {
 
 export class SteamLibrary {
   games: SteamGame[] = [];
-  private loading: Promise<void> | null = null;
 
   constructor(private isWin: boolean) {}
 
-  refresh(): Promise<void> {
-    if (!this.isWin) return Promise.resolve();
-    this.loading = (async () => {
-      const root = await steamRoot();
-      if (!root) {
-        this.games = [];
-        return;
-      }
-      const libs = new Set([root]);
+  async refresh(): Promise<void> {
+    if (!this.isWin) return;
+    const root = await steamRoot();
+    if (!root) {
+      this.games = [];
+      return;
+    }
+    const libs = new Set([root]);
+    try {
+      const vdf = await fs.promises.readFile(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8');
+      for (const p of parseLibraryFolders(vdf)) libs.add(path.normalize(p));
+    } catch {
+      // pas de fichier : seule la bibliothèque principale
+    }
+    const found = new Map<string, SteamGame>();
+    for (const lib of libs) {
+      const dir = path.join(lib, 'steamapps');
+      let names: string[] = [];
       try {
-        const vdf = await fs.promises.readFile(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8');
-        for (const p of parseLibraryFolders(vdf)) libs.add(path.normalize(p));
+        names = await fs.promises.readdir(dir);
       } catch {
-        // pas de fichier : seule la bibliothèque principale
+        continue;
       }
-      const found = new Map<string, SteamGame>();
-      for (const lib of libs) {
-        const dir = path.join(lib, 'steamapps');
-        let names: string[] = [];
+      for (const n of names.filter((x) => /^appmanifest_\d+\.acf$/i.test(x))) {
         try {
-          names = await fs.promises.readdir(dir);
+          const g = parseAppManifest(await fs.promises.readFile(path.join(dir, n), 'utf8'));
+          if (g) found.set(g.appId, { ...g, dir: g.dir ? path.join(dir, 'common', g.dir) : undefined });
         } catch {
-          continue;
-        }
-        for (const n of names.filter((x) => /^appmanifest_\d+\.acf$/i.test(x))) {
-          try {
-            const g = parseAppManifest(await fs.promises.readFile(path.join(dir, n), 'utf8'));
-            if (g) found.set(g.appId, { ...g, dir: g.dir ? path.join(dir, 'common', g.dir) : undefined });
-          } catch {
-            // manifeste illisible : ignoré
-          }
+          // manifeste illisible : ignoré
         }
       }
-      this.games = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
-    })();
-    return this.loading;
-  }
-
-  /** Charge une première fois à la demande. */
-  ensure(): Promise<void> {
-    return this.loading ?? this.refresh();
+    }
+    this.games = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 }

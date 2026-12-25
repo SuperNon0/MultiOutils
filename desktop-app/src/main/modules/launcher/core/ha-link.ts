@@ -31,7 +31,7 @@ export interface HaRegistration {
   device_name: string;
   /**
    * Adresse « PC hors ligne » envoyée à HA (push_url). Absente sur un PC
-   * inscrit avant la 0.25.1 : on met alors l'inscription à jour une fois.
+   * inscrit avant la 0.25.2 : on met alors l'inscription à jour une fois.
    */
   push_url?: string;
 }

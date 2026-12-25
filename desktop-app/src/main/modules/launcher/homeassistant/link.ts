@@ -193,7 +193,7 @@ export class HaLink {
         existing.device_id !== device.deviceId ||
         existing.push_url !== pushUrl
       ) {
-        // nom changé, adresse HA changée ou PC inscrit avant la 0.25.1 (sans
+        // nom changé, adresse HA changée ou PC inscrit avant la 0.25.2 (sans
         // push_url) : on met à jour l'inscription, sans réajouter le PC
         try {
           await this.webhook(existing, { type: 'update_registration', data: updateRegistrationPayload(device, base) }, signal);

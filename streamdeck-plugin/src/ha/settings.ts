@@ -111,7 +111,19 @@ export function nextCycle(items: string[], current: string | number | null | und
   if (!items.length) return undefined;
   const cur = current == null ? '' : String(current);
   const curNum = Number(cur);
-  let i = items.findIndex((x) => x === cur || (Number.isFinite(curNum) && cur !== '' && Math.abs(Number(x.replace(',', '.')) - curNum) < 1.5));
+  let i = items.indexOf(cur);
+  if (i < 0 && cur !== '' && Number.isFinite(curNum)) {
+    // La valeur lue n'est pas toujours celle demandée (49,8 % pour 50 %) : on prend
+    // la plus proche, sinon « 19, 20, 21 » resterait bloqué sur deux valeurs voisines.
+    let best = 1.5;
+    items.forEach((x, at) => {
+      const gap = Math.abs(Number(x.replace(',', '.')) - curNum);
+      if (gap < best) {
+        best = gap;
+        i = at;
+      }
+    });
+  }
   return items[(i + 1) % items.length];
 }
 

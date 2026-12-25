@@ -178,7 +178,7 @@ export function createLauncherMainModule(): MainToolModule {
       ctx.events.emit('desktop:folders', (list: string[]) => (out = list));
       return out;
     },
-    reindex: () => reindex(),
+    reindex: () => void reindex(),
     quitApp: () => {
       launcher.hide();
       app.quit();
@@ -195,16 +195,11 @@ export function createLauncherMainModule(): MainToolModule {
     ownPid: process.pid
   };
 
-  const reindex = (): void => {
-    void programIndex.refresh().then(() => ctx.broadcast('launcher:stats', stats()));
-    void gameLibrary.refresh().catch(() => undefined);
+  const reindex = async (): Promise<void> => {
     haClient.invalidate();
-    try {
-      bookmarkIndex.load();
-    } catch {
-      // favoris illisibles : ignorés
-    }
     fileSearcher.resetDetection();
+    await Promise.allSettled([programIndex.refresh(), gameLibrary.refresh(), bookmarkIndex.load()]);
+    ctx.broadcast('launcher:stats', stats());
   };
 
   const stats = (): LauncherStats => ({
@@ -272,7 +267,7 @@ export function createLauncherMainModule(): MainToolModule {
       JSON.stringify(settings.excludes) !== JSON.stringify(before.excludes) ||
       settings.fileBackend !== before.fileBackend
     ) {
-      reindex();
+      void reindex();
     }
     ctx.broadcast('launcher:state', state());
     ctx.events.emit('tray-refresh');
@@ -383,8 +378,8 @@ export function createLauncherMainModule(): MainToolModule {
 
       // Index : cache disque immédiat, puis rafraîchissement en arrière-plan.
       programIndex.loadCache();
-      setTimeout(() => reindex(), 4000);
-      reindexTimer = setInterval(() => reindex(), REINDEX_MS);
+      setTimeout(() => void reindex(), 4000);
+      reindexTimer = setInterval(() => void reindex(), REINDEX_MS);
 
       // Raccourci global (appliqué par l'hôte après l'activation des modules).
       ctx.shortcuts.register({ id: SHORTCUT_ID, accelerator: settings.shortcut, run: () => launcher.toggle() });
@@ -509,8 +504,7 @@ export function createLauncherMainModule(): MainToolModule {
         return { settings: next, shortcutOk, haShortcutOk, stats: stats() };
       });
       ipcMain.handle('launcher:reindex', async () => {
-        reindex();
-        await Promise.all([programIndex.refresh(), gameLibrary.refresh().catch(() => undefined)]);
+        await reindex();
         return stats();
       });
       ipcMain.handle('launcher:clearHistory', () => {

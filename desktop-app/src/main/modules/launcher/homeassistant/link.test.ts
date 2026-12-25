@@ -189,7 +189,7 @@ describe('HaLink contre un faux Home Assistant', () => {
     expect(ha.requests.filter((r) => r.path === 'POST /api/mobile_app/registrations')).toHaveLength(1);
   }, 10_000);
 
-  it('PC inscrit avant la 0.25.1 : met l\'inscription à jour une seule fois, sans réinscrire', async () => {
+  it('PC inscrit avant la 0.25.2 : met l\'inscription à jour une seule fois, sans réinscrire', async () => {
     const ha = await fakeHa();
     cleanup.push(() => ha.close());
     const old: HaRegistration = { webhook_id: 'wh1', cloudhook_url: null, device_id: 'dev', device_name: 'PC' };
