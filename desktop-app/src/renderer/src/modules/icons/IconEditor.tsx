@@ -22,6 +22,7 @@ import { ui } from '../../encre/ui';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { artOf, designSvg, importImage, svgToPng } from './art';
+import { dragIcon } from './deck';
 import { PHOSPHOR_WEIGHTS, SymbolPicker, SymbolThumb } from './SymbolPicker';
 
 const SHAPES: IconShape[] = ['squircle', 'rounded', 'round', 'square', 'none'];
@@ -248,7 +249,7 @@ export function IconEditor({
     <div className="ic-editor">
       <div className="ic-ed-head">
         <div className="ic-ed-preview">
-          <img src={svgDataUrl(previewSvg)} alt="" width={112} height={112} />
+          <img src={svgDataUrl(previewSvg)} alt="" width={112} height={112} title={t('icons.pack.dragTip')} {...dragIcon(() => [d], () => off)} />
           {offOn && (
             <div className="seg ic-seg">
               <button type="button" className={!showOff ? 'on' : ''} onClick={() => setShowOff(false)}>{t('icons.stateOn')}</button>

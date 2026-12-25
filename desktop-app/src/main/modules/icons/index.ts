@@ -4,8 +4,8 @@
  * Le dessin se fait avec common/icons.ts (renderIconSvg), la conversion en
  * PNG dans le renderer (canvas).
  */
-import { app, clipboard, dialog, ipcMain, nativeImage } from 'electron';
-import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { app, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   BUILTIN_THEMES,
@@ -26,6 +26,7 @@ import {
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { envoyerLogosHub, lireAccesHub } from '../../passerelle/logos';
 import { getArt, getCatalog, listPacks } from './libraries';
+import { PACK_FILE, PACK_ID, packEntries, pngBuffer, safeName, zip } from './pack';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z0-9_-]{3,60}$/i;
@@ -201,7 +202,8 @@ export function createIconsMainModule(): MainToolModule {
       ipcMain.handle('icons:envoyerHub', (_e, items: unknown) => envoyerLogosHub(Array.isArray(items) ? items : []));
 
       ipcMain.handle('icons:catalog', (_e, lib: SymbolLib, pack?: string) => getCatalog(lib, pack));
-      ipcMain.handle('icons:packs', () => listPacks());
+      // notre propre pack n'est pas proposé : ses icônes sont déjà dans l'atelier
+      ipcMain.handle('icons:packs', () => listPacks().filter((p) => p.id !== PACK_ID));
       ipcMain.handle('icons:arts', async (_e, refs: unknown[]) => {
         const out: Record<string, SymbolArt | null> = {};
         for (const raw of (Array.isArray(refs) ? refs : []).slice(0, 600)) {
@@ -234,6 +236,73 @@ export function createIconsMainModule(): MainToolModule {
         if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false;
         clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
         return true;
+      });
+
+      // ── vers le logiciel Stream Deck ──────────────────────────────────
+      const dragDir = path.join(app.getPath('userData'), 'icons', 'glisser');
+      const packDir = path.join(app.getPath('userData'), 'icons', 'pack');
+      const packState = path.join(packDir, 'envoi.json');
+      rmSync(dragDir, { recursive: true, force: true }); // images du dernier lancement
+
+      ipcMain.on('icons:startDrag', (e, raw: unknown) => {
+        try {
+          const files: string[] = [];
+          const used = new Set<string>();
+          mkdirSync(dragDir, { recursive: true });
+          for (const f of (Array.isArray(raw) ? raw : []).slice(0, 200)) {
+            const data = pngBuffer((f as { png?: unknown })?.png);
+            if (!data) continue;
+            const base = safeName(String((f as { name?: unknown }).name ?? ''));
+            let name = base;
+            for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+            used.add(name.toLowerCase());
+            const target = path.join(dragDir, `${name}.png`);
+            writeFileSync(target, data);
+            files.push(target);
+          }
+          if (!files.length) return;
+          const icon = nativeImage.createFromPath(files[0]).resize({ width: 72 });
+          e.sender.startDrag({ file: files[0], files, icon });
+        } catch (err) {
+          console.error('[icons] glisser impossible', err);
+        }
+      });
+
+      ipcMain.handle('icons:deckPack', () => {
+        try {
+          const v = JSON.parse(readFileSync(packState, 'utf8')) as { signature?: unknown };
+          return typeof v.signature === 'string' ? v.signature : '';
+        } catch {
+          return '';
+        }
+      });
+      ipcMain.handle('icons:installDeckPack', async (_e, items: unknown, preview: unknown, signature: unknown) => {
+        const now = new Date();
+        const { entries, count } = packEntries(items, {
+          name: ctx.i18n.t('icons.pack.name'),
+          description: ctx.i18n.t('icons.pack.description'),
+          now,
+          preview
+        });
+        if (!count) return { ok: false, error: 'vide' };
+        if (process.platform === 'win32' && !existsSync(path.join(process.env.APPDATA ?? '', 'Elgato', 'StreamDeck'))) {
+          return { ok: false, error: 'absent' };
+        }
+        try {
+          mkdirSync(packDir, { recursive: true });
+          const target = path.join(packDir, PACK_FILE);
+          await fs.writeFile(target, zip(entries, now));
+          const err = await shell.openPath(target);
+          if (err) {
+            console.error('[icons] pack Stream Deck', err);
+            return { ok: false, error: 'echec' };
+          }
+          await fs.writeFile(packState, JSON.stringify({ signature: typeof signature === 'string' ? signature.slice(0, 100) : '' }));
+          return { ok: true, count };
+        } catch (err) {
+          console.error('[icons] pack Stream Deck', err);
+          return { ok: false, error: 'echec' };
+        }
       });
 
       // Pour le plugin Stream Deck : une icône dessinée, version allumée (on=1) ou éteinte (on=0).

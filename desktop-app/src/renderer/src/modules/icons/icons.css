@@ -165,3 +165,10 @@
 .ic-mine-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .ic-mine-row button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line2); cursor: pointer; }
 .ic-mine-row button:hover { border-color: var(--accent); }
+
+/* Vers Stream Deck */
+.ic-pack-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.feuille.ic-pack { width: min(520px, 94vw); }
+.ic-pack-state { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; }
+.ic-pack-steps { margin: 8px 0 14px; padding-left: 22px; display: grid; gap: 6px; list-style: decimal; }
+.ic-pack-foot { justify-content: flex-end; margin-top: 18px; }

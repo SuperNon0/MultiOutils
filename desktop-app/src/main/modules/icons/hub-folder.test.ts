@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
   dialog: {},
   nativeImage: {},
   net: { fetch: vi.fn() },
-  ipcMain: { handle: (canal: string, f: (...args: unknown[]) => unknown) => handlers.set(canal, f) }
+  ipcMain: { on: vi.fn(), handle: (canal: string, f: (...args: unknown[]) => unknown) => handlers.set(canal, f) }
 }));
 
 import type { IconLibraryState } from '../../../common/icons';

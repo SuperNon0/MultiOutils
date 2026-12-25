@@ -7,6 +7,8 @@ import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { designUrl, refsOf, requestArts, useArtVersion } from './art';
 import { IconEditor, ThemeGroups, copyDesign, exportMenu } from './IconEditor';
+import { dragIcon } from './deck';
+import { DeckSheet, useDeckState } from './DeckSheet';
 import { SeriesSheet } from './SeriesSheet';
 import './icons.css';
 
@@ -26,6 +28,8 @@ export function IconsPanel(): ReactNode {
   const [deck, setDeck] = useState(false);
   const [batchTheme, setBatchTheme] = useState(false);
   const [series, setSeries] = useState(false);
+  const [pack, setPack] = useState(false);
+  const deckPack = useDeckState(state);
   const saveTimer = useRef<number | null>(null);
   const pending = useRef<IconDesign | null>(null);
 
@@ -229,6 +233,15 @@ export function IconsPanel(): ReactNode {
           <button type="button" className={`btn sm${deck ? ' pri' : ''}`} onClick={() => setDeck(!deck)} title={t('icons.deckPreview')}>
             <Icon name="grid" size={15} /> {t('icons.deck')}
           </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => { flush(); setPack(true); }}
+            title={t(deckPack.status === 'old' ? 'icons.pack.stateOld' : 'icons.pack.title')}
+          >
+            <Icon name="upload" size={15} /> {t('icons.pack.button')}
+            {deckPack.status === 'old' && <span className="ic-pack-dot" />}
+          </button>
           <button type="button" className="btn sm" onClick={() => { flush(); setSeries(true); }} title={t('icons.series.hint')}>
             <Icon name="layers" size={15} /> {t('icons.series.button')}
           </button>
@@ -315,6 +328,7 @@ export function IconsPanel(): ReactNode {
                       className="ic-tile-b"
                       onClick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey || selected.size ? toggleSel(d.id) : open(openId === d.id ? null : d.id))}
                       title={d.name}
+                      {...dragIcon(() => (isSel ? sel.map(shown) : [d]))}
                     >
                       <img src={designUrl(d, 144)} alt="" draggable={false} />
                       <span>{d.name}</span>
@@ -346,6 +360,8 @@ export function IconsPanel(): ReactNode {
           </aside>
         )}
       </div>
+
+      {pack && <DeckSheet state={state} status={deckPack.status} onClose={() => setPack(false)} onDone={deckPack.refresh} />}
 
       {series && (
         <SeriesSheet
