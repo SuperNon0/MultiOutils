@@ -328,7 +328,8 @@ const PRESETS: Array<[ZonePreset, string]> = [
   ['ha-sensor', 'signal'],
   ['ha-chart', 'signal'],
   ['search', 'search'],
-  ['cloud', 'cloud']
+  ['cloud', 'cloud'],
+  ['sites', 'compass']
 ];
 
 /** Page « Bureau » de la fenêtre principale. */

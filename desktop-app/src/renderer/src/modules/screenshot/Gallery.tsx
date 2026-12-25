@@ -204,7 +204,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
   useEffect(() => {
     if (!host.navCaptureId) return;
     // feuilles de texte : gérées par ScreenshotPanel
-    if (host.navAction === 'ocr' || host.navAction === 'translate') return;
+    if (host.navAction === 'ocr' || host.navAction === 'translate' || host.navAction === 'montage') return;
     setView('library');
     scrollTargetRef.current = host.navCaptureId;
     if (host.navAction === 'edit') {
@@ -398,6 +398,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             null,
             { icone: 'textscan', texte: t('text.ocr.action'), action: () => captureText.open('ocr', capture.id) },
             { icone: 'sparkle', texte: t(translated ? 'text.ai.review' : 'text.ai.action'), action: () => captureText.open('translate', capture.id) },
+            { icone: 'palette', texte: t('colorpicker.palette'), action: () => captureText.open('palette', capture.id) },
             null,
             { icone: 'download', texte: t('gallery.saveAs'), action: () => void window.api.library.update({ action: 'saveAs', id: capture.id }) },
             { icone: 'folderopen', texte: t('gallery.reveal'), action: () => void window.api.library.update({ action: 'reveal', id: capture.id }) },

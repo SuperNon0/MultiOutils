@@ -6,6 +6,7 @@ import { Icon } from '../../host/Icon';
 import { RegLigne, RegSec } from '../../host/reglages';
 import { useI18n } from '../../i18n';
 import { formatColor, readableText, toHex } from '../../lib/color';
+import { PaletteSheet } from './PaletteSheet';
 
 type Format = 'hex' | 'rgb' | 'hsl';
 
@@ -25,6 +26,8 @@ export function ColorPickerPanel(): ReactNode {
   const [format, setFormat] = useState<Format>('hex');
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [library, setLibrary] = useState<ColorLibrary>({ colors: [], folders: [] });
+
+  const [palette, setPalette] = useState(false);
 
   const refresh = async (): Promise<void> => {
     setHistory(await window.api.colorpicker.history());
@@ -92,6 +95,13 @@ export function ColorPickerPanel(): ReactNode {
     ]);
   };
 
+  const copyFolder = async (f: ColorFolder): Promise<void> => {
+    const codes = library.colors.filter((c) => c.folder === f.id).map((c) => formatColor(...rgbOf(c.hex), format));
+    if (!codes.length) return;
+    await window.api.system.copyText(codes.join('\n'));
+    host.notify(t('colorpicker.folderCopied', { n: codes.length }));
+  };
+
   const newFolder = async (): Promise<void> => {
     const name = await ui.demander(t('colorpicker.newFolder'), { label: t('colorpicker.folderName') });
     if (name?.trim()) await window.api.colorpicker.saveFolder({ id: newColorId('fcol'), name: name.trim() });
@@ -99,6 +109,7 @@ export function ColorPickerPanel(): ReactNode {
 
   const folderMenu = (anchor: HTMLElement, f: ColorFolder): void => {
     ui.menu(anchor, [
+      { texte: t('colorpicker.copyFolder'), icone: 'copy', action: () => void copyFolder(f) },
       {
         texte: t('colorpicker.rename'),
         icone: 'edit',
@@ -152,6 +163,9 @@ export function ColorPickerPanel(): ReactNode {
               </button>
             ))}
           </div>
+          <button type="button" className="btn" onClick={() => setPalette(true)}>
+            <Icon name="image" /> {t('colorpicker.palette')}
+          </button>
           <button
             type="button"
             className="btn pri cp-pick"
@@ -175,6 +189,8 @@ export function ColorPickerPanel(): ReactNode {
           </button>
         </div>
       </div>
+
+      {palette && <PaletteSheet onClose={() => setPalette(false)} />}
 
         {current && (
           <button

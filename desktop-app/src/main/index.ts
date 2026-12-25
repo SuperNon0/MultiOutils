@@ -27,6 +27,8 @@ import { ShortcutManager } from './shortcuts';
 import { TrayController } from './tray';
 import { streamDeckTheme } from '../common/streamdeck';
 import { setupStreamDeckPlugin } from './streamdeck-plugin';
+import { setupAwake } from './awake';
+import { setupReminders } from './reminders';
 import { setupUpdater } from './updater';
 import { noterMajDispo, surveillerErreursPrincipal } from './passerelle/agent';
 import { SCHEMA_COMMUN_PRIVILEGES, servirCommun } from './passerelle/commun';
@@ -119,10 +121,14 @@ async function bootstrap(): Promise<void> {
   // Résolution des images (l'accès fichier reste confiné au process main).
   const repo = new CaptureRepo(db);
   let audioMedia: ((id: string, request: Request) => Promise<Response>) | undefined;
+  let recordingMedia: ((host: string, id: string, request: Request) => Promise<Response>) | undefined;
   protocol.handle('mo-media', (request) => {
     const url = new URL(request.url);
     const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
     if (url.host === 'audio') return audioMedia?.(id, request) ?? new Response(null, { status: 404 });
+    if (url.host === 'recording' || url.host === 'montage') {
+      return recordingMedia?.(url.host, id, request) ?? new Response(null, { status: 404 });
+    }
     const capture = repo.get(id);
     if (!capture) return new Response('not found', { status: 404 });
     let file = capture.path;
@@ -138,8 +144,12 @@ async function bootstrap(): Promise<void> {
     return net.fetch(pathToFileURL(file).toString());
   });
 
+  // Minuteurs et rappels tapés dans le lanceur : prêts avant lui, démarrés après.
+  const reminders = setupReminders(ctx);
+  const awake = setupAwake(ctx);
+
   // Modules : la capture est le premier outil, l'hôte n'en code aucun en dur.
-  registry.register(createScreenshotMainModule());
+  registry.register(createScreenshotMainModule((handler) => { recordingMedia = handler; }));
   registry.register(createColorPickerMainModule());
   registry.register(createIconsMainModule());
   registry.register(createOcrMainModule());
@@ -182,6 +192,7 @@ async function bootstrap(): Promise<void> {
     { nativeOnly: true }
   );
   localService.start();
+  reminders.start();
 
   const statuses = shortcuts.applyAll();
   // Un raccourci laissé vide (nouvelles captures) n'est pas un conflit.
@@ -194,7 +205,7 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  const tray = new TrayController();
+  const tray = new TrayController(() => [awake.trayItem()]);
   tray.create(ctx, registry);
 
   // Synchronise l'enregistrement au démarrage avec le réglage courant.
@@ -208,6 +219,8 @@ async function bootstrap(): Promise<void> {
 
   app.on('will-quit', () => {
     passerelle.arreter();
+    reminders.stop();
+    awake.stop();
     shortcuts.dispose();
     registry.deactivateAll();
     localService.stop();

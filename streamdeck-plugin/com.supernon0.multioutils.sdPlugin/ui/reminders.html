@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minuteurs et rappels</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <p>La touche montre le temps qui reste avant ton prochain minuteur ou rappel.</p>
+  <p class="muted">Pour en créer un, ouvre le lanceur et tape par exemple « minuteur 10 min » ou « rappel 18h30 appeler Paul ». Appui : ouvrir le lanceur. Appui long : arrêter le prochain rappel. MultiOutils doit être ouvert.</p>
+</main>
+<script src="extras-pi.js"></script>
+<script>moPanel(() => {});</script>

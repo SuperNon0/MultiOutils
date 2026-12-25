@@ -1,3 +1,4 @@
+import { awakeImage, nextReminder, remindersImage } from './render';
 import { describe, expect, it, vi } from 'vitest';
 import manifest from '../../com.supernon0.multioutils.sdPlugin/manifest.json';
 import { clock, colorImage, hasUpdate, inkOn, rasterLogo, siteImage, siteStatus, timerImage, type SiteInfo } from './render';
@@ -97,9 +98,35 @@ describe('dernière couleur', () => {
   });
 });
 
+describe('PC : rester allumé', () => {
+  it('shows the time left, no end, or the normal state', () => {
+    expect(decode(awakeImage({ now: 0, active: true, until: 3_600_000 }, 60_000))).toContain('>59:00<');
+    expect(decode(awakeImage({ now: 0, active: true, until: null }, 0))).toContain('Reste allumé');
+    expect(decode(awakeImage({ now: 0, active: false, until: null }, 0))).toContain('Veille normale');
+    expect(decode(awakeImage({ now: 0, active: true, until: 10 }, 20))).toContain('Veille normale');
+    expect(decode(awakeImage(null, 0))).toContain('Logiciel fermé');
+  });
+});
+
+describe('minuteurs et rappels', () => {
+  it('shows the next one and how many follow', () => {
+    const items = [
+      { id: 'b', label: 'Appeler <Paul>', at: 9_000_000 },
+      { id: 'a', label: 'Pâtes', at: 65_000, durationMs: 130_000 },
+      { id: 'vieux', label: 'Passé', at: -5 }
+    ];
+    expect(nextReminder(items, 0)?.id).toBe('a');
+    const svg = decode(remindersImage(items, 0));
+    for (const part of ['>1:05<', 'Pâtes', 'et 1 de plus', 'width="50.0"']) expect(svg).toContain(part);
+    expect(decode(remindersImage(items, 70_000))).not.toContain('<Paul>');
+    expect(decode(remindersImage([], 0))).toContain('Aucun rappel');
+    expect(decode(remindersImage(null, 0))).toContain('Logiciel fermé');
+  });
+});
+
 describe('manifeste', () => {
-  it('declares the three new keys with their panel and images', () => {
-    for (const [uuid, pi] of [['timer', 'ui/timer.html'], ['site-status', 'ui/site-status.html'], ['color-last', 'ui/color-last.html']]) {
+  it('declares each key with their panel and images', () => {
+    for (const [uuid, pi] of [['timer', 'ui/timer.html'], ['site-status', 'ui/site-status.html'], ['color-last', 'ui/color-last.html'], ['awake', 'ui/awake.html'], ['reminders', 'ui/reminders.html']]) {
       const a = manifest.Actions.find((x) => x.UUID === `com.supernon0.multioutils.${uuid}`);
       expect(a, uuid).toBeDefined();
       expect(a?.PropertyInspectorPath).toBe(pi);

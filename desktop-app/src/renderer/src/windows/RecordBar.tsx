@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { RecordState } from '../../../common/types';
+import type { RecordOptions, RecordState } from '../../../common/types';
 import { Icon } from '../host/Icon';
 import { useI18n } from '../i18n';
 
@@ -21,6 +21,8 @@ export function RecordBar(): ReactNode {
     };
   }, []);
 
+  if (state?.ready) return <ReadyBar state={state} />;
+
   const elapsed = state?.startedAt ? Math.max(0, Math.floor((now - state.startedAt) / 1000)) : 0;
   const left = state ? state.maxSeconds - elapsed : 0;
   const saving = state?.saving ?? false;
@@ -39,6 +41,48 @@ export function RecordBar(): ReactNode {
         type="button"
         className="btn gh sm ico"
         disabled={saving}
+        title={t('record.cancel')}
+        aria-label={t('record.cancel')}
+        onClick={() => window.api.record.cancel()}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** Avant de commencer : ce qu'on ajoute à l'image. */
+function ReadyBar({ state }: { state: RecordState }): ReactNode {
+  const { t } = useI18n();
+  const choices: Array<{ id: keyof RecordOptions; icon: string }> = [
+    ...(state.format === 'video'
+      ? ([{ id: 'system', icon: 'speaker' }, { id: 'mic', icon: 'mic' }] as const)
+      : []),
+    { id: 'clicks', icon: 'mouse' }
+  ];
+  return (
+    <div className="mo-record-bar verre-barre" role="toolbar" aria-label={t('record.bar')}>
+      {choices.map(({ id, icon }) => (
+        <button
+          key={id}
+          type="button"
+          className={`chip${state.options[id] ? ' on' : ''}`}
+          aria-pressed={state.options[id]}
+          title={t(`record.option.${id}.hint`)}
+          onClick={() => window.api.record.options({ ...state.options, [id]: !state.options[id] })}
+        >
+          <Icon name={icon} size={16} />
+          {t(`record.option.${id}`)}
+        </button>
+      ))}
+      <span className="mo-record-format" />
+      <button type="button" className="btn pri sm" autoFocus onClick={() => window.api.record.begin()}>
+        <Icon name="play" size={16} />
+        {t('record.begin')}
+      </button>
+      <button
+        type="button"
+        className="btn gh sm ico"
         title={t('record.cancel')}
         aria-label={t('record.cancel')}
         onClick={() => window.api.record.cancel()}

@@ -30,6 +30,8 @@ export interface ProviderItem {
   confirm?: string;
   secondary?: string;
   canAdmin?: boolean;
+  /** Moment où un minuteur sonne : le temps restant s'affiche à droite. */
+  until?: number;
   /** Ne pas compter dans la mémoire d'usage (ex. résultat de calcul). */
   noRecord?: boolean;
   /** Données propres au fournisseur (chemin, URL, PID…). */
@@ -167,7 +169,8 @@ export class LauncherEngine {
           confirm: s.item.confirm,
           hasContext: actions.length > 0,
           secondary: s.item.secondary,
-          canAdmin: s.item.canAdmin
+          canAdmin: s.item.canAdmin,
+          until: s.item.until
         };
       });
       this.current = store;

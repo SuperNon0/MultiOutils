@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { clampRange, peaksOf, readDuration, readPercent, safeFileName, serveRange, videoLink } from './video';
+import { readDuration, serveRange } from '../../ffmpeg';
+import { clampRange, peaksOf, readPercent, safeFileName, videoLink } from './video';
 import { formatTime, parseTime } from '../../../common/time';
 
 describe('Son d’une vidéo', () => {

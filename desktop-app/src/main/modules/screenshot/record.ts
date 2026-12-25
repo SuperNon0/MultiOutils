@@ -3,12 +3,22 @@ import type { Display, Rectangle } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCaptureName } from '@multioutils/shared';
-import type { RecordConfig, RecordFormat, RecordState, RegionRect } from '../../../common/types';
+import type {
+  RecordConfig,
+  RecordFormat,
+  RecordMissing,
+  RecordOptions,
+  RecordState,
+  RegionRect
+} from '../../../common/types';
 import type { MainHostContext } from '../../module-registry';
 import { loadRenderer, preloadPath } from '../../windows';
+import { watchClicks } from './click-watch';
 import { physicalSize } from './utils';
 
 const BAR_WIDTH = 300;
+/** Avec les choix avant de commencer (vidéo : son du PC, micro, clics). */
+const READY_WIDTH = { gif: 380, video: 590 };
 const BAR_HEIGHT = 48;
 const BORDER = 2;
 /** GIF : peu d'images par seconde et une durée courte, sinon le fichier devient énorme. */
@@ -29,7 +39,8 @@ interface Session {
   display: Display;
   config: RecordConfig;
   state: RecordState;
-  recorder: BrowserWindow;
+  /** Créée au vrai départ : absente pendant les choix. */
+  recorder: BrowserWindow | null;
   bar: BrowserWindow | null;
   frame: BrowserWindow[];
   restore(): void;
@@ -37,6 +48,7 @@ interface Session {
   out: fs.WriteStream | null;
   timer: NodeJS.Timeout | null;
   cancelled: boolean;
+  stopClicks: (() => void) | null;
 }
 
 /**
@@ -66,9 +78,11 @@ export class RecordController {
       const s = this.fromRecorder(event.sender);
       if (s) this.fail(s, message);
     });
-    ipcMain.on('record:started', (event) => {
-      if (this.fromRecorder(event.sender)) this.started();
+    ipcMain.on('record:started', (event, missing: RecordMissing[]) => {
+      if (this.fromRecorder(event.sender)) this.started(missing);
     });
+    ipcMain.on('record:options', (_event, options: RecordOptions) => this.setOptions(options));
+    ipcMain.on('record:begin', () => this.begin());
     ipcMain.on('record:stop', () => this.stop());
     ipcMain.on('record:cancel', () => this.cancel());
   }
@@ -117,7 +131,8 @@ export class RecordController {
       physicalHeight: physical.height,
       rect,
       fps: limits.fps,
-      maxSeconds: limits.maxSeconds
+      maxSeconds: limits.maxSeconds,
+      options: { ...this.ctx.settings.get().recordOptions }
     };
 
     const settings = this.ctx.settings.get();
@@ -125,6 +140,58 @@ export class RecordController {
     fs.mkdirSync(dir, { recursive: true });
     const base = buildCaptureName(settings.filenameTemplate, { date: new Date() });
 
+    const session: Session = {
+      display,
+      config,
+      state: {
+        format,
+        startedAt: 0,
+        maxSeconds: limits.maxSeconds,
+        ready: settings.recordAsk,
+        options: config.options,
+        saving: false
+      },
+      recorder: null,
+      bar: null,
+      frame: [],
+      restore: target.restore,
+      file: path.join(dir, base),
+      out: null,
+      timer: null,
+      cancelled: false,
+      stopClicks: null
+    };
+    this.session = session;
+    const area = this.area(session);
+    if (settings.recordAsk) {
+      session.frame = this.openFrame(area);
+      session.bar = this.openBar(area, READY_WIDTH[format]);
+      return;
+    }
+    this.launch(session);
+  }
+
+  /** Choix faits (« Commencer », ou second appui sur le raccourci). */
+  private begin(): void {
+    const s = this.session;
+    if (!s || !s.state.ready) return;
+    s.state.ready = false;
+    this.ctx.broadcast('record:state', s.state);
+    this.launch(s);
+  }
+
+  private setOptions(options: RecordOptions): void {
+    const s = this.session;
+    if (!s || !s.state.ready) return;
+    const next = { system: options.system === true, mic: options.mic === true, clicks: options.clicks === true };
+    s.config.options = next;
+    s.state.options = next;
+    this.ctx.settings.set({ recordOptions: next });
+    this.ctx.broadcast('record:state', s.state);
+  }
+
+  /** Ouvre la fenêtre cachée qui filme. */
+  private launch(session: Session): void {
     const recorder = new BrowserWindow({
       show: false,
       width: 320,
@@ -137,20 +204,7 @@ export class RecordController {
         backgroundThrottling: false
       }
     });
-    const session: Session = {
-      display,
-      config,
-      state: { format, startedAt: 0, maxSeconds: limits.maxSeconds, saving: false },
-      recorder,
-      bar: null,
-      frame: [],
-      restore: target.restore,
-      file: path.join(dir, base),
-      out: null,
-      timer: null,
-      cancelled: false
-    };
-    this.session = session;
+    session.recorder = recorder;
     // Fenêtre fermée ou plantée sans fin propre, même pendant l'écriture : on
     // range tout, sinon plus aucun enregistrement ne pourrait démarrer.
     const lost = (): void => {
@@ -163,7 +217,7 @@ export class RecordController {
   }
 
   /** La fenêtre cachée a démarré : on montre le cadre et la barre. */
-  private started(): void {
+  private started(missing: RecordMissing[]): void {
     const s = this.session;
     if (!s || s.state.startedAt) return;
     s.state.startedAt = Date.now();
@@ -173,23 +227,55 @@ export class RecordController {
     s.out.on('error', (err) => {
       if (this.session === s) this.fail(s, err.message);
     });
-    const abs: Rectangle = {
-      x: s.display.bounds.x + s.config.rect.x,
-      y: s.display.bounds.y + s.config.rect.y,
-      width: s.config.rect.width,
-      height: s.config.rect.height
-    };
-    s.frame = this.openFrame(abs);
-    s.bar = this.openBar(abs);
+    const area = this.area(s);
+    if (s.frame.length === 0) s.frame = this.openFrame(area);
+    if (s.bar && !s.bar.isDestroyed()) s.bar.setBounds(this.barBounds(area, BAR_WIDTH));
+    else s.bar = this.openBar(area, BAR_WIDTH);
+    if (s.config.options.clicks) {
+      void watchClicks((click) => {
+        if (s.recorder && !s.recorder.isDestroyed()) {
+          s.recorder.webContents.send('record:click', {
+            x: click.x - area.x,
+            y: click.y - area.y,
+            button: click.button
+          });
+        }
+      }).then((stop) => {
+        if (!stop) this.warn(['clicks']);
+        else if (this.session === s && !s.state.saving) s.stopClicks = stop;
+        else stop();
+      });
+    }
+    if (missing.length > 0) this.warn(missing);
     s.timer = setTimeout(() => this.stop(), s.config.maxSeconds * 1000 + 500);
     this.ctx.events.emit('tray-tooltip', this.ctx.i18n.t('record.running'));
     this.ctx.events.emit('tray-refresh');
     this.ctx.broadcast('record:state', s.state);
   }
 
+  /** Micro absent, son refusé… : on enregistre quand même, et on le dit. */
+  private warn(missing: RecordMissing[]): void {
+    const { t } = this.ctx.i18n;
+    for (const what of missing) this.ctx.notify(t(`record.missing.${what}`), t('record.missing.sub'));
+  }
+
+  /** La zone, en points sur le bureau entier. */
+  private area(s: Session): Rectangle {
+    return {
+      x: s.display.bounds.x + s.config.rect.x,
+      y: s.display.bounds.y + s.config.rect.y,
+      width: s.config.rect.width,
+      height: s.config.rect.height
+    };
+  }
+
   stop(): void {
     const s = this.session;
     if (!s || s.state.saving) return;
+    if (s.state.ready) {
+      this.begin();
+      return;
+    }
     // Pas encore démarré (deuxième appui rapide) : il n'y a rien à garder.
     if (!s.state.startedAt) {
       this.cancel();
@@ -200,15 +286,16 @@ export class RecordController {
     s.timer = setTimeout(() => {
       if (this.session === s) this.fail(s, this.ctx.i18n.t('record.lost'));
     }, SAVE_TIMEOUT_MS);
+    s.stopClicks?.();
     this.ctx.broadcast('record:state', s.state);
-    if (!s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
+    if (s.recorder && !s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
   }
 
   cancel(): void {
     const s = this.session;
     if (!s) return;
     s.cancelled = true;
-    if (!s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
+    if (s.recorder && !s.recorder.isDestroyed()) s.recorder.webContents.send('record:stop');
     this.cleanup(s);
     this.discard(s);
   }
@@ -238,7 +325,19 @@ export class RecordController {
     const { t } = this.ctx.i18n;
     this.ctx.notify(t('record.saved.title'), path.basename(target), {
       onClick: () => shell.showItemInFolder(target),
-      actions: [{ title: t('record.saved.open'), run: () => void shell.openPath(target) }]
+      actions: [
+        { title: t('record.saved.open'), run: () => void shell.openPath(target) },
+        {
+          title: t('record.saved.montage'),
+          run: () =>
+            this.ctx.showMainWindow({
+              view: 'tool',
+              toolId: 'screenshot',
+              captureId: path.basename(target),
+              action: 'montage'
+            })
+        }
+      ]
     });
   }
 
@@ -270,7 +369,8 @@ export class RecordController {
     }
     s.frame = [];
     s.bar = null;
-    if (!s.recorder.isDestroyed()) {
+    s.stopClicks?.();
+    if (s.recorder && !s.recorder.isDestroyed()) {
       // laisse la fenêtre finir d'envoyer ses derniers morceaux
       const rec = s.recorder;
       setTimeout(() => {
@@ -286,7 +386,7 @@ export class RecordController {
 
   private fromRecorder(sender: Electron.WebContents): Session | null {
     const s = this.session;
-    return s && !s.recorder.isDestroyed() && s.recorder.webContents === sender ? s : null;
+    return s && s.recorder && !s.recorder.isDestroyed() && s.recorder.webContents === sender ? s : null;
   }
 
   /** Quatre traits fins autour de la zone (dehors : jamais dans l'image). */
@@ -319,21 +419,21 @@ export class RecordController {
     });
   }
 
-  /** Barre « temps + Arrêter » sous la zone (au-dessus s'il n'y a pas la place). */
-  private openBar(r: Rectangle): BrowserWindow {
+  /** Sous la zone (au-dessus s'il n'y a pas la place). */
+  private barBounds(r: Rectangle, wanted: number): Rectangle {
     const area = screen.getDisplayMatching(r).workArea;
+    const width = Math.min(wanted, area.width);
     let y = r.y + r.height + BORDER + 8;
     if (y + BAR_HEIGHT > area.y + area.height) y = r.y - BORDER - 8 - BAR_HEIGHT;
     if (y < area.y) y = r.y + r.height - BAR_HEIGHT - 8; // dans la zone, mais exclue de l'image
-    const x = Math.min(
-      Math.max(Math.round(r.x + (r.width - BAR_WIDTH) / 2), area.x),
-      area.x + area.width - BAR_WIDTH
-    );
+    const x = Math.min(Math.max(Math.round(r.x + (r.width - width) / 2), area.x), area.x + area.width - width);
+    return { x, y: Math.round(y), width, height: BAR_HEIGHT };
+  }
+
+  /** Barre des choix, puis « temps + Arrêter ». */
+  private openBar(r: Rectangle, width: number): BrowserWindow {
     const bar = new BrowserWindow({
-      x,
-      y,
-      width: BAR_WIDTH,
-      height: BAR_HEIGHT,
+      ...this.barBounds(r, width),
       frame: false,
       transparent: true,
       show: false,

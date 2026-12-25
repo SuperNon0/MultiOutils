@@ -11,6 +11,7 @@ import type {
   RegionRect,
   ShortcutId
 } from '../../../common/types';
+import type { MontageExport } from '../../../common/montage';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { CaptureRepo, originalPathFor, thumbPathFor } from '../../storage/captures';
 import { FolderRepo } from '../../storage/folders';
@@ -19,7 +20,9 @@ import { getMainWindow } from '../../windows';
 import { CaptureEngine } from './capture';
 import { QuickBarController } from './quickbar';
 import { PinManager } from './pin';
-import { RecordController } from './record';
+import { Montage } from './montage';
+import { RECORDINGS_FOLDER, RecordController } from './record';
+import { copyText } from './copy-text';
 import { RegionFlow, type RegionSelection } from './region';
 import { RemoteClient } from './remote';
 import { ScrollCapture } from './scrolling';
@@ -34,7 +37,8 @@ const SHORTCUT_IDS: ShortcutId[] = [
   'lastRegion',
   'scrolling',
   'record',
-  'pin'
+  'pin',
+  'text'
 ];
 
 /**
@@ -42,7 +46,9 @@ const SHORTCUT_IDS: ShortcutId[] = [
  * capture vit ici : l'hôte n'en connaît que le contrat MainToolModule
  * (docs/00 §0.1, docs/01 §2).
  */
-export function createScreenshotMainModule(): MainToolModule {
+export function createScreenshotMainModule(
+  registerMedia: (handler: (host: string, id: string, request: Request) => Promise<Response>) => void
+): MainToolModule {
   let engine: CaptureEngine;
   let region: RegionFlow;
   let picker: WindowPickerFlow;
@@ -98,6 +104,18 @@ export function createScreenshotMainModule(): MainToolModule {
         }
       });
       recorder = new RecordController(ctx);
+      const montage = new Montage(
+        () => path.join(ctx.settings.get().storageDir, RECORDINGS_FOLDER),
+        (progress) => ctx.broadcast('montage:progress', progress)
+      );
+      registerMedia((host, id, request) => montage.serve(host, id, request.headers.get('range')));
+      ipcMain.handle('montage:list', () => montage.list());
+      ipcMain.handle('montage:open', (_event, name: string) => montage.open(String(name)));
+      ipcMain.handle('montage:export', (_event, request: MontageExport) => montage.export(request));
+      ipcMain.on('montage:close', () => montage.close());
+      ipcMain.handle('montage:act', (_event, name: string, action: 'open' | 'reveal' | 'trash') =>
+        montage.act(String(name), action)
+      );
       region = new RegionFlow((sel: RegionSelection) => {
         try {
           switch (sel.purpose) {
@@ -115,6 +133,9 @@ export function createScreenshotMainModule(): MainToolModule {
                 },
                 scale: sel.image.getSize().width / sel.rect.width
               });
+              break;
+            case 'text':
+              void copyText(ctx, sel.image);
               break;
             case 'scroll':
               void scroller.run(sel).catch(report);
@@ -180,7 +201,8 @@ export function createScreenshotMainModule(): MainToolModule {
         lastRegion: () => void engine.take('lastRegion'),
         scrolling: () => void engine.take('scrolling'),
         record: () => void engine.take('record'),
-        pin: () => void engine.take('pin')
+        pin: () => void engine.take('pin'),
+        text: () => void engine.take('text')
       };
       for (const id of SHORTCUT_IDS) {
         ctx.shortcuts.register({
@@ -201,6 +223,7 @@ export function createScreenshotMainModule(): MainToolModule {
       ctx.registerLocalCommand('capture.recordGif', () => engine.take('record', { format: 'gif' }));
       ctx.registerLocalCommand('capture.recordVideo', () => engine.take('record', { format: 'video' }));
       ctx.registerLocalCommand('capture.pin', () => engine.take('pin'));
+      ctx.registerLocalCommand('capture.text', () => engine.take('text'));
       ctx.registerLocalCommand('capture.pinLast', () => pinLast());
       ctx.registerLocalCommand('capture.unpinAll', () => pins.closeAll());
 
@@ -595,6 +618,12 @@ export function createScreenshotMainModule(): MainToolModule {
               registerAccelerator: false,
               enabled: settings.lastRegion !== null,
               click: () => void engine.take('lastRegion')
+            },
+            {
+              label: t('tray.capture.text'),
+              accelerator: settings.shortcuts.text || undefined,
+              registerAccelerator: false,
+              click: () => void engine.take('text')
             },
             {
               label: t('tray.capture.scrolling'),

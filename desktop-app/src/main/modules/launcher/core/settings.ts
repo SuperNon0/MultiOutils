@@ -34,7 +34,9 @@ export const DEFAULT_PROVIDERS: Record<ProviderKey, LauncherProviderConfig> = {
   steam: { enabled: true, keyword: '' },
   homeassistant: { enabled: true, keyword: 'ha' },
   spotify: { enabled: true, keyword: 'sp' },
-  sites: { enabled: true, keyword: '' }
+  sites: { enabled: true, keyword: '' },
+  units: { enabled: true, keyword: '' },
+  reminders: { enabled: true, keyword: '' }
 };
 
 export function defaultLauncherSettings(): LauncherSettings {

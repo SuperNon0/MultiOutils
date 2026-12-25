@@ -1,15 +1,11 @@
 /**
- * Plugin « Jeux Steam » : détecte les jeux installés (toutes les
- * bibliothèques) et les lance par le client Steam (steam://rungameid/…).
+ * Jeux Steam installés, dans toutes les bibliothèques. Le plugin « Jeux » du
+ * lanceur (games.ts) les réunit avec ceux d'Epic et de Battle.net.
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LauncherAction, LauncherOutcome } from '../../../../common/launcher';
-import type { Provider, ProviderItem, ProviderQuery } from '../core/engine';
-import { bestMatch } from '../core/matcher';
-import { parseAppManifest, parseLibraryFolders, steamRunUrl, type SteamGame } from '../core/steam';
-import type { LauncherEnv } from './env';
+import { parseAppManifest, parseLibraryFolders, type SteamGame } from '../core/steam';
 
 /** Dossier d'installation de Steam (registre, sinon emplacements habituels). */
 function steamRoot(): Promise<string | null> {
@@ -75,76 +71,4 @@ export class SteamLibrary {
   ensure(): Promise<void> {
     return this.loading ?? this.refresh();
   }
-}
-
-export function createSteamProvider(env: LauncherEnv, library: SteamLibrary): Provider {
-  const play = (g: SteamGame): LauncherOutcome => {
-    void env.openExternal(steamRunUrl(g.appId));
-    return { kind: 'hide' };
-  };
-  return {
-    id: 'steam',
-    global: true,
-    async query({ parsed, byKeyword }: ProviderQuery): Promise<ProviderItem[]> {
-      await library.ensure();
-      const search = parsed.search;
-      // « steam » tapé seul (mot-clé) : tous les jeux
-      if (!search) {
-        return byKeyword
-          ? library.games.map((g) => ({
-              title: g.name,
-              subtitle: env.t('launcher.steam.sub'),
-              icon: { kind: 'sprite', name: 'play' },
-              score: 100,
-              recordKey: g.appId,
-              data: g
-            }))
-          : [];
-      }
-      const out: ProviderItem[] = [];
-      for (const g of library.games) {
-        const m = bestMatch(search, [{ text: g.name, weight: 1 }]);
-        if (!m) continue;
-        out.push({
-          title: g.name,
-          subtitle: env.t('launcher.steam.sub'),
-          icon: { kind: 'sprite', name: 'play' },
-          titleHl: m.indices,
-          score: m.score,
-          priority: 8,
-          recordKey: g.appId,
-          secondary: g.dir ? env.t('launcher.action.openFolder') : undefined,
-          data: g
-        });
-      }
-      return out;
-    },
-    execute(item, mode): LauncherOutcome {
-      const g = item.data as SteamGame;
-      if (mode === 'secondary' && g.dir) {
-        void env.openPath(g.dir);
-        return { kind: 'hide' };
-      }
-      return play(g);
-    },
-    actions(item): LauncherAction[] {
-      const g = item.data as SteamGame;
-      const list: LauncherAction[] = [{ id: 'play', title: env.t('launcher.steam.play'), icon: 'play', hint: 'Entrée' }];
-      if (g.dir) list.push({ id: 'folder', title: env.t('launcher.action.openFolder'), icon: 'folderopen', hint: 'Ctrl Entrée' });
-      list.push({ id: 'store', title: env.t('launcher.steam.store'), icon: 'external' });
-      return list;
-    },
-    runAction(item, actionId): LauncherOutcome {
-      const g = item.data as SteamGame;
-      if (actionId === 'folder' && g.dir) {
-        void env.openPath(g.dir);
-        return { kind: 'hide' };
-      }
-      if (actionId === 'store') {
-        void env.openExternal(`steam://store/${g.appId}`);
-        return { kind: 'hide' };
-      }
-      return play(g);
-    }
-  };
 }

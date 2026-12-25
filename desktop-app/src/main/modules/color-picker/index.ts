@@ -1,6 +1,7 @@
-import { BrowserWindow, clipboard, ipcMain, screen } from 'electron';
+import { BrowserWindow, clipboard, ipcMain, nativeImage, screen } from 'electron';
 import type { Display, NativeImage } from 'electron';
 import {
+  addColorFolder,
   cleanColorFolder,
   cleanColorLibrary,
   cleanSavedColor,
@@ -10,6 +11,7 @@ import {
 import type { ColorShot } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { captureDisplays, hideAppWindows } from '../../screen-utils';
+import { CaptureRepo } from '../../storage/captures';
 import { loadRenderer, preloadPath, showWhenPainted } from '../../windows';
 
 export interface PickedColor {
@@ -26,6 +28,8 @@ const FORMAT_KEY = 'colorpicker.format';
 const HISTORY_KEY = 'colorpicker.history';
 const HISTORY_MAX = 12;
 const LIBRARY_KEY = 'colorpicker.library';
+/** Couleurs prises d'affilée (Maj + clic) : au-delà, les suivantes sont ignorées. */
+const KEPT_MAX = 24;
 
 /**
  * Module « Pipette de couleur » (docs/00 §9.2) : loupe plein écran sur image
@@ -39,6 +43,8 @@ export function createColorPickerMainModule(): MainToolModule {
   let restoreWindows: (() => void) | null = null;
   /** Entre l'appui et l'affichage : un second appui est ignoré (sinon l'app restait masquée). */
   let starting = false;
+  /** Couleurs gardées avec Maj + clic pendant la pipette ouverte (tous écrans confondus). */
+  let kept: Array<Omit<PickedColor, 'pickedAt'>> = [];
 
   const kvGet = (key: string): string | null => {
     const row = ctx.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
@@ -83,7 +89,32 @@ export function createColorPickerMainModule(): MainToolModule {
     }
   };
 
+  const addToHistory = (list: PickedColor[]): void => {
+    const fresh = new Set(list.map((c) => c.hex));
+    const history = [...list, ...getHistory().filter((c) => !fresh.has(c.hex))].slice(0, HISTORY_MAX);
+    kvSet(HISTORY_KEY, JSON.stringify(history));
+  };
+
+  const sendKept = (): void => {
+    const list = kept.map((c) => c.hex);
+    for (const win of overlays) if (!win.isDestroyed()) win.webContents.send('colorpicker:kept', list);
+  };
+
+  /** Fin d'une pipette où des couleurs ont été gardées : un dossier à elles, codes copiés. */
+  const storeKept = (list: Array<Omit<PickedColor, 'pickedAt'>>): void => {
+    const now = new Date();
+    const lang = ctx.settings.get().language === 'en' ? 'en-GB' : 'fr-FR';
+    const when = now.toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const res = addColorFolder(getLibrary(), ctx.i18n.t('colorpicker.keptFolder', { when }), list.map((c) => c.hex));
+    if (!res) return;
+    clipboard.writeText(list.map((c) => c.formatted).join('\n'));
+    addToHistory([...list].reverse().map((c) => ({ ...c, pickedAt: now.toISOString() })));
+    setLibrary(res.library);
+    ctx.notify(ctx.i18n.t(res.count > 1 ? 'colorpicker.keptDone' : 'colorpicker.keptDoneOne', { n: res.count, name: res.folder.name }));
+  };
+
   const finish = (): void => {
+    kept = [];
     for (const win of overlays) {
       if (!win.isDestroyed()) win.destroy();
     }
@@ -155,7 +186,26 @@ export function createColorPickerMainModule(): MainToolModule {
       ctx = hostCtx;
 
       ipcMain.handle('colorpicker:start', () => start());
-      ipcMain.on('colorpicker:cancel', () => finish());
+      // Échap : ferme, sans perdre les couleurs déjà gardées avec Maj + clic.
+      ipcMain.on('colorpicker:cancel', () => {
+        const list = kept;
+        finish();
+        if (list.length) storeKept(list);
+      });
+      ipcMain.on('colorpicker:keep', (_event, payload: Omit<PickedColor, 'pickedAt'>) => {
+        if (!overlays.length) return;
+        if (kept.length < KEPT_MAX && !kept.some((c) => c.hex === payload.hex)) kept.push(payload);
+        sendKept();
+      });
+      ipcMain.on('colorpicker:unkeep', () => {
+        kept.pop();
+        sendKept();
+      });
+      // Les flèches et Entrée vont à l'écran où se trouve la souris.
+      ipcMain.on('colorpicker:hover', (event) => {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        if (win && overlays.includes(win) && !win.isFocused()) win.focus();
+      });
 
       ipcMain.handle('colorpicker:shot', (_event, displayId: string): ColorShot | null => {
         const entry = shots.get(displayId);
@@ -172,14 +222,16 @@ export function createColorPickerMainModule(): MainToolModule {
       ipcMain.on(
         'colorpicker:pick',
         (_event, payload: Omit<PickedColor, 'pickedAt'>) => {
+          const list = kept;
           finish();
-          clipboard.writeText(payload.formatted);
           const entry: PickedColor = { ...payload, pickedAt: new Date().toISOString() };
-          const history = [
-            entry,
-            ...getHistory().filter((c) => c.hex !== entry.hex)
-          ].slice(0, HISTORY_MAX);
-          kvSet(HISTORY_KEY, JSON.stringify(history));
+          if (list.length) {
+            storeKept([...list.filter((c) => c.hex !== payload.hex), payload]);
+            ctx.events.emit('colorpicker:picked', entry);
+            return;
+          }
+          clipboard.writeText(payload.formatted);
+          addToHistory([entry]);
           // d'autres modules peuvent attendre une couleur (Bureau : couleur prise sur le fond d'écran)
           ctx.events.emit('colorpicker:picked', entry);
           ctx.notify(ctx.i18n.t('colorpicker.copied', { code: payload.formatted }));
@@ -218,6 +270,24 @@ export function createColorPickerMainModule(): MainToolModule {
           folders: lib.folders.filter((f) => f.id !== id),
           colors: lib.colors.map((c) => (c.folder === id ? { ...c, folder: null } : c))
         });
+      });
+      ipcMain.handle('colorpicker:savePalette', (_event, name: unknown, hexes: unknown) => {
+        if (typeof name !== 'string' || !Array.isArray(hexes)) return null;
+        const res = addColorFolder(getLibrary(), name, hexes.filter((h): h is string => typeof h === 'string').slice(0, KEPT_MAX));
+        if (!res) return null;
+        setLibrary(res.library);
+        return res.folder;
+      });
+      // Capture à résumer en palette ('latest' = la plus récente), réduite pour aller vite.
+      const captures = new CaptureRepo(ctx.db);
+      ipcMain.handle('colorpicker:captureImage', (_event, id: string) => {
+        const capture = id === 'latest' ? captures.latest() : captures.get(id);
+        if (!capture) return null;
+        const image = nativeImage.createFromPath(capture.path);
+        if (image.isEmpty()) return null;
+        const { width, height } = image.getSize();
+        const small = Math.max(width, height) > 900 ? image.resize(width >= height ? { width: 900 } : { height: 900 }) : image;
+        return { name: capture.filename, dataUrl: small.toDataURL() };
       });
       ipcMain.handle('colorpicker:getFormat', () => getFormat());
       ipcMain.handle('colorpicker:setFormat', (_event, format: string) => {

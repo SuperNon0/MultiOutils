@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -15,16 +15,30 @@ import {
   clickerError,
   cursorControlAvailable,
   ensureClicker,
+  gesturesAvailable,
+  keyboardAvailable,
   moveCursor,
   performClick,
-  readCursor
+  readCursor,
+  readHeld,
+  sendButton,
+  sendKey,
+  sendVirtualKey
 } from './clicker';
-import { missingPoints, movedByHand, plannedClicks, targetPoints } from './sequence';
+import { cleanGestures, GesturePlayer, GestureRecorder, MAX_RECORD_MS } from './gestures';
+import { keyChord } from '../../../common/autoclick-keys';
+import { actionOf, missingPoints, movedByHand, plannedClicks, targetPoints } from './sequence';
 
 const STORE_KEY = 'autoclick.store';
 const LEGACY_KEY = 'autoclick.config'; // v0.4.0 : config unique
 const SHORTCUT_ID = 'autoclick.toggle';
 const PROGRESS_MS = 100;
+/** Une touche reste enfoncée ce temps-là : plus court, certains jeux ne la voient pas. */
+const KEY_HOLD_MS = 25;
+/** Relevé du clavier et de la souris pendant l'enregistrement. */
+const RECORD_EVERY_MS = 8;
+/** Lancé depuis la fenêtre de MultiOutils : le temps d'aller dans le jeu. */
+const FROM_APP_DELAY_MS = 3000;
 
 /** Intervalle total (ms) entre deux clics, plancher à 1 ms. */
 function intervalMs(cfg: AutoclickConfig): number {
@@ -59,6 +73,9 @@ export function createAutoclickerMainModule(): MainToolModule {
   let runPoints: AutoclickPoint[] = [];
   let pointIndex = 0;
   let expectedPos: AutoclickPoint | null = null;
+  /** Relâche ce qui est resté enfoncé (touche ou gestes) quand on arrête. */
+  let release: (() => void) | null = null;
+  let recorder: { profileId: string; startedAt: number; gestures: GestureRecorder; timer: NodeJS.Timeout } | null = null;
 
   const kvGet = (key: string): string | null => {
     const row = ctx.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
@@ -75,10 +92,11 @@ export function createAutoclickerMainModule(): MainToolModule {
   };
 
   const makeProfile = (name: string, base?: Partial<AutoclickConfig>): AutoclickProfile => ({
-    id: `p_${randomUUID().replaceAll('-', '').slice(0, 10)}`,
-    name,
     ...DEFAULT_AUTOCLICK,
-    ...base
+    ...base,
+    // en dernier : une copie ne garde ni l'identité ni le nom du profil copié
+    id: `p_${randomUUID().replaceAll('-', '').slice(0, 10)}`,
+    name
   });
 
   const saveStore = (store: AutoclickStore): void =>
@@ -126,6 +144,7 @@ export function createAutoclickerMainModule(): MainToolModule {
     remaining: remaining < 0 ? null : remaining,
     done,
     pointIndex: runningId && runPoints.length > 0 ? pointIndex : null,
+    recording: recorder ? { profileId: recorder.profileId, startedAt: recorder.startedAt, count: recorder.gestures.count } : null,
     available: clickerAvailable()
   });
 
@@ -140,37 +159,112 @@ export function createAutoclickerMainModule(): MainToolModule {
   };
   const broadcastStore = (): void => ctx.broadcast('autoclick:store', getStore());
 
+  const letGo = (): void => {
+    release?.();
+    release = null;
+  };
+  /** Texte d'une notification : clics, appuis ou tours selon le profil. */
+  const said = (key: string, id: string | null): string => {
+    const profile = getStore().profiles.find((p) => p.id === id);
+    const what = profile ? actionOf(profile) : 'mouse';
+    return ctx.i18n.t(`autoclick.notif.${key}`, { name: profile?.name ?? '', n: ctx.i18n.t(`autoclick.done.${what}`, { n: done }) });
+  };
+
   const stop = (notify: boolean): void => {
     if (timer) clearTimeout(timer);
     timer = null;
+    letGo();
     if (!runningId) return;
-    const name = getStore().profiles.find((p) => p.id === runningId)?.name ?? '';
+    const text = said('stopped', runningId);
     runningId = null;
     stoppedAt = Date.now();
-    if (notify) ctx.notify(ctx.i18n.t('autoclick.notif.stopped', { name, n: done }));
+    if (notify) ctx.notify(text);
     ctx.events.emit('tray-refresh');
     broadcastState();
   };
 
   /** Arrêt parce que la souris a été bougée à la main. */
-  const stopMoved = (name: string): void => {
+  const stopMoved = (): void => {
     timer = null;
+    letGo();
+    const text = said('moved', runningId);
     runningId = null;
     stoppedAt = Date.now();
-    ctx.notify(ctx.i18n.t('autoclick.notif.moved', { name, n: done }));
+    ctx.notify(text);
     ctx.events.emit('tray-refresh');
     broadcastState();
   };
 
-  const tick = (profile: AutoclickProfile, interval: number): void => {
-    const watch = profile.stopOnMove === true && cursorControlAvailable();
-    if (watch && expectedPos) {
-      const now = readCursor();
-      if (now && movedByHand(expectedPos, now)) {
-        stopMoved(profile.name);
-        return;
+  /** Souris bougée à la main depuis le dernier geste (si le profil le surveille) ? */
+  const handMoved = (profile: AutoclickProfile): boolean => {
+    if (profile.stopOnMove !== true || !expectedPos || !cursorControlAvailable()) return false;
+    const now = readCursor();
+    return !!now && movedByHand(expectedPos, now);
+  };
+
+  /** Un clic, un appui ou un tour de plus ; false = c'était le dernier. */
+  const counted = (): boolean => {
+    done += 1;
+    if (remaining > 0) {
+      remaining -= 1;
+      if (remaining === 0) {
+        timer = null;
+        letGo();
+        const text = said('done', runningId);
+        runningId = null;
+        stoppedAt = Date.now();
+        ctx.notify(text);
+        ctx.events.emit('tray-refresh');
+        broadcastState();
+        return false;
       }
     }
+    broadcastProgress();
+    return true;
+  };
+
+  /** Touche répétée : enfoncée un court instant, puis relâchée. */
+  const tickKey = (profile: AutoclickProfile, interval: number, chord: NonNullable<ReturnType<typeof keyChord>>): void => {
+    if (handMoved(profile)) return stopMoved();
+    if (profile.stopOnMove === true && !expectedPos) expectedPos = readCursor();
+    for (const key of chord) sendKey(key, true);
+    release = () => {
+      for (const key of [...chord].reverse()) sendKey(key, false);
+    };
+    const hold = Math.min(KEY_HOLD_MS, Math.floor(interval / 2));
+    const up = (): void => {
+      letGo();
+      if (counted()) timer = setTimeout(() => tickKey(profile, interval, chord), Math.max(1, interval - hold));
+    };
+    if (hold < 4) up();
+    else timer = setTimeout(up, hold);
+  };
+
+  /** Gestes enregistrés : rejoués à la même vitesse, puis l'intervalle, puis encore. */
+  const playGestures = (profile: AutoclickProfile, interval: number, player: GesturePlayer): void => {
+    release = () => player.release();
+    const start = Date.now();
+    const next = (): void => {
+      if (handMoved(profile)) return stopMoved();
+      if (profile.stopOnMove === true && !expectedPos) expectedPos = readCursor();
+      while (player.nextAt !== null && start + player.nextAt <= Date.now()) {
+        const point = player.step();
+        if (point) expectedPos = readCursor() ?? point;
+      }
+      if (player.nextAt === null) {
+        player.rewind();
+        if (counted()) timer = setTimeout(() => playGestures(profile, interval, player), interval);
+        return;
+      }
+      // au plus 100 ms : une longue attente laisse quand même voir la souris bouger
+      timer = setTimeout(next, Math.min(PROGRESS_MS, Math.max(1, start + player.nextAt - Date.now())));
+    };
+    next();
+  };
+
+  const tick = (profile: AutoclickProfile, interval: number): void => {
+    const watch = profile.stopOnMove === true && cursorControlAvailable();
+    if (handMoved(profile)) return stopMoved();
     if (runPoints.length > 0) {
       const point = runPoints[pointIndex];
       moveCursor(point);
@@ -184,25 +278,16 @@ export function createAutoclickerMainModule(): MainToolModule {
       expectedPos = readCursor();
     }
     performClick(profile.button, profile.clickType === 'double');
-    done += 1;
-    if (remaining > 0) {
-      remaining -= 1;
-      if (remaining === 0) {
-        timer = null;
-        const name = profile.name;
-        runningId = null;
-        stoppedAt = Date.now();
-        ctx.notify(ctx.i18n.t('autoclick.notif.done', { name, n: done }));
-        ctx.events.emit('tray-refresh');
-        broadcastState();
-        return;
-      }
-    }
-    broadcastProgress();
-    timer = setTimeout(() => tick(profile, interval), interval);
+    if (counted()) timer = setTimeout(() => tick(profile, interval), interval);
   };
 
-  const startProfile = async (id: string): Promise<void> => {
+  const refuse = (text: string): void => {
+    ctx.notify(text, undefined, { error: true });
+    broadcastState();
+  };
+
+  const startProfile = async (id: string, fromApp = false): Promise<void> => {
+    if (recorder) return;
     const store = getStore();
     const profile = store.profiles.find((p) => p.id === id);
     if (!profile) return;
@@ -231,6 +316,20 @@ export function createAutoclickerMainModule(): MainToolModule {
       broadcastState();
       return;
     }
+    const action = actionOf(profile);
+    const chord = action === 'key' ? keyChord(profile.key) : null;
+    const gestures = action === 'gestures' ? cleanGestures(profile.gestures) : [];
+    if (action === 'key') {
+      if (!keyboardAvailable()) return refuse(ctx.i18n.t('autoclick.notif.unavailable'));
+      if (!chord) return refuse(ctx.i18n.t('autoclick.notif.noKey', { name: profile.name }));
+      // sinon la touche arrêterait elle-même l'autoclic
+      if (profile.key?.label && profile.key.label === store.shortcut) return refuse(ctx.i18n.t('autoclick.notif.sameKey', { name: profile.name }));
+    }
+    if (action === 'gestures') {
+      if (!gesturesAvailable()) return refuse(ctx.i18n.t('autoclick.notif.unavailable'));
+      if (!gestures.length) return refuse(ctx.i18n.t('autoclick.notif.noGestures', { name: profile.name }));
+    }
+    letGo();
     if (timer) clearTimeout(timer); // stoppe un éventuel profil en cours
     // Mémorise ce profil comme sélection courante (raccourci / Stream Deck).
     if (store.selectedId !== id) {
@@ -251,8 +350,69 @@ export function createAutoclickerMainModule(): MainToolModule {
     ctx.notify(ctx.i18n.t('autoclick.notif.started', { name: profile.name }));
     ctx.events.emit('tray-refresh');
     broadcastState();
-    timer = setTimeout(() => tick(profile, intervalMs(profile)), Math.max(0, Math.floor(profile.startDelayMs)));
+    const interval = intervalMs(profile);
+    const delay = Math.max(0, Math.floor(profile.startDelayMs), fromApp && action !== 'mouse' ? FROM_APP_DELAY_MS : 0);
+    timer = setTimeout(() => {
+      if (chord) tickKey(profile, interval, chord);
+      else if (gestures.length) {
+        playGestures(profile, interval, new GesturePlayer(gestures, { key: sendVirtualKey, button: sendButton, move: (pt) => void moveCursor(pt) }));
+      } else tick(profile, interval);
+    }, delay);
   };
+
+  /* ── enregistrer mes gestes ─────────────────────────────────────── */
+
+  /** Ce point de l'écran est-il sur la fenêtre de MultiOutils au premier plan ? */
+  const onApp = ({ x, y }: AutoclickPoint): boolean => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (!win || win.isDestroyed()) return false;
+    const b = win.getBounds();
+    return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+  };
+
+  const startRecord = async (id: string): Promise<boolean> => {
+    if (recorder || !getStore().profiles.some((p) => p.id === id)) return false;
+    if (!(await ensureClicker()) || !gesturesAvailable()) return false;
+    stop(false);
+    const gestures = new GestureRecorder(readHeld());
+    const startedAt = Date.now();
+    let shown = 0;
+    recorder = {
+      profileId: id,
+      startedAt,
+      gestures,
+      timer: setInterval(() => {
+        gestures.sample(Date.now(), readHeld(), onApp(screen.getCursorScreenPoint()) ? null : readCursor());
+        if (gestures.full || Date.now() - startedAt > MAX_RECORD_MS) return endRecord(false);
+        if (gestures.count !== shown) {
+          shown = gestures.count;
+          broadcastProgress();
+        }
+      }, RECORD_EVERY_MS)
+    };
+    broadcastState();
+    return true;
+  };
+
+  /** `byButton` : terminé en cliquant dans MultiOutils, ce clic-là ne compte pas. */
+  function endRecord(byButton: boolean): void {
+    if (!recorder) return;
+    const { profileId, gestures, timer: poll } = recorder;
+    clearInterval(poll);
+    recorder = null;
+    // les gestes sont en pixels réels, les fenêtres en pixels d'affichage
+    if (byButton) gestures.dropLastClick((p) => onApp(process.platform === 'win32' ? screen.screenToDipPoint(p) : p));
+    const steps = gestures.finish();
+    const store = getStore();
+    const profile = store.profiles.find((p) => p.id === profileId);
+    if (profile && steps.length) {
+      profile.gestures = steps;
+      saveStore(store);
+      broadcastStore();
+    }
+    ctx.notify(ctx.i18n.t(steps.length ? 'autoclick.notif.recorded' : 'autoclick.notif.recordedNone'));
+    broadcastState();
+  }
 
   /** Explicit start must not stop a running profile (unlike toggle). */
   const startSelected = (): void => {
@@ -262,13 +422,17 @@ export function createAutoclickerMainModule(): MainToolModule {
     if (id) void startProfile(id);
   };
 
-  const toggleProfile = (id: string): void => {
+  const toggleProfile = (id: string, fromApp = false): void => {
     if (runningId === id) stop(true);
-    else void startProfile(id);
+    else void startProfile(id, fromApp);
   };
 
   /** Raccourci global / tray : bascule le profil sélectionné. */
   const toggleSelected = (): void => {
+    if (recorder) {
+      endRecord(false);
+      return;
+    }
     if (runningId) {
       stop(true);
       return;
@@ -426,9 +590,11 @@ export function createAutoclickerMainModule(): MainToolModule {
         await ensureClicker();
         return readCursor();
       });
-      ipcMain.handle('autoclick:start', (_e, id: string) => startProfile(id));
+      ipcMain.handle('autoclick:record', (_e, id: string) => startRecord(id));
+      ipcMain.handle('autoclick:stopRecord', () => endRecord(true));
+      ipcMain.handle('autoclick:start', (_e, id: string) => startProfile(id, true));
       ipcMain.handle('autoclick:stop', () => stop(true));
-      ipcMain.handle('autoclick:toggle', (_e, id: string) => toggleProfile(id));
+      ipcMain.handle('autoclick:toggle', (_e, id: string) => toggleProfile(id, true));
     },
 
     trayMenuItems(hostCtx: MainHostContext): MenuItemConstructorOptions[] {
@@ -447,6 +613,8 @@ export function createAutoclickerMainModule(): MainToolModule {
     },
 
     deactivate(): void {
+      if (recorder) clearInterval(recorder.timer);
+      recorder = null;
       stop(false);
     }
   };

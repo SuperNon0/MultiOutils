@@ -21,6 +21,7 @@ import type {
 } from '../../../common/launcher';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { sourceSites } from '../../passerelle/registre';
+import { reminders } from '../../reminders';
 import { LauncherEngine, type Provider } from './core/engine';
 import { pushHistory, UsageRecord } from './core/ranking';
 import {
@@ -33,7 +34,8 @@ import { createAliasesProvider } from './providers/aliases';
 import { createHomeAssistantProvider, HomeAssistantClient } from './providers/homeassistant';
 import { createSpotifyProvider, SpotifyClient, type SpotifyTokens } from './providers/spotify';
 import { createSitesProvider } from './providers/sites';
-import { createSteamProvider, SteamLibrary } from './providers/steam';
+import { createGamesProvider, GameLibrary } from './providers/games';
+import { createRemindersProvider, createUnitsProvider } from './providers/convert';
 import { BookmarkIndex, createBookmarksProvider } from './providers/bookmarks';
 import type { LauncherEnv } from './providers/env';
 import { createFilesProvider, FileSearcher } from './providers/files';
@@ -51,6 +53,7 @@ import {
   createToolsProvider,
   createWinSettingsProvider
 } from './providers/system';
+import { RatesStore } from './rates';
 import { LauncherWindow } from './window';
 import { widgetEntity } from './core/widget-controls';
 import type { HaWidgetAction } from '../../../common/desktop';
@@ -65,6 +68,8 @@ const SHELL_KEY = 'launcher.shellHistory';
 const SPOTIFY_KEY = 'launcher.spotify.token';
 /** Jeton Home Assistant, chiffré (safeStorage) — jamais envoyé au renderer. */
 const HA_TOKEN_KEY = 'launcher.ha.token';
+/** Derniers taux de change lus. */
+const RATES_KEY = 'launcher.rates';
 const SHORTCUT_ID = 'launcher';
 const REINDEX_MS = 30 * 60_000;
 
@@ -118,7 +123,7 @@ export function createLauncherMainModule(): MainToolModule {
   let fileSearcher: FileSearcher;
   let engine: LauncherEngine;
   let providers: Record<string, Provider> = {};
-  const steamLibrary = new SteamLibrary(process.platform === 'win32');
+  const gameLibrary = new GameLibrary(process.platform === 'win32');
 
   const haToken = (): string | null => {
     const stored = kvGet<string>(HA_TOKEN_KEY, '');
@@ -183,7 +188,7 @@ export function createLauncherMainModule(): MainToolModule {
     reveal: (p) => shell.showItemInFolder(p),
     openExternal: async (url) => {
       // uniquement des schémas sûrs (pas de file:// ni de javascript:)
-      if (/^(https?|ftp|mailto|ms-settings|steam|spotify):/i.test(url)) await shell.openExternal(url);
+      if (/^(https?|ftp|mailto|ms-settings|steam|spotify|com\.epicgames\.launcher):/i.test(url)) await shell.openExternal(url);
     },
     userDataDir: '',
     history: () => history,
@@ -192,7 +197,7 @@ export function createLauncherMainModule(): MainToolModule {
 
   const reindex = (): void => {
     void programIndex.refresh().then(() => ctx.broadcast('launcher:stats', stats()));
-    void steamLibrary.refresh().catch(() => undefined);
+    void gameLibrary.refresh().catch(() => undefined);
     haClient.invalidate();
     try {
       bookmarkIndex.load();
@@ -207,7 +212,9 @@ export function createLauncherMainModule(): MainToolModule {
     bookmarks: bookmarkIndex.items.length,
     indexedAt: programIndex.indexedAt,
     everything: !!fileSearcher.everything(),
-    steamGames: steamLibrary.games.length
+    steamGames: gameLibrary.count('steam'),
+    epicGames: gameLibrary.count('epic'),
+    battleNetGames: gameLibrary.count('battlenet')
   });
 
   const activeProviders = (): Array<{ provider: Provider; keyword: string }> => {
@@ -318,6 +325,7 @@ export function createLauncherMainModule(): MainToolModule {
       bookmarkIndex = new BookmarkIndex(path.join(os.tmpdir(), 'multioutils-launcher'));
       fileSearcher = new FileSearcher(env);
 
+      const rates = new RatesStore(kvGet<unknown>(RATES_KEY, null), (v) => kvSet(RATES_KEY, v));
       providers = {
         programs: createProgramsProvider(env, programIndex),
         files: createFilesProvider(env, fileSearcher),
@@ -340,7 +348,7 @@ export function createLauncherMainModule(): MainToolModule {
         bookmarks: createBookmarksProvider(env, bookmarkIndex),
         tools: createToolsProvider(env),
         aliases: createAliasesProvider(env),
-        steam: createSteamProvider(env, steamLibrary),
+        steam: createGamesProvider(env, gameLibrary),
         homeassistant: createHomeAssistantProvider(env, haClient, {
           openDashboard: (path) => {
             launcher.hide();
@@ -350,6 +358,8 @@ export function createLauncherMainModule(): MainToolModule {
         }),
         spotify: createSpotifyProvider(env, spotifyClient),
         sites: createSitesProvider(env, () => sourceSites()?.etat() ?? null),
+        units: createUnitsProvider(env, () => rates.get()),
+        reminders: createRemindersProvider(env, reminders),
         history: createHistoryProvider(env, (q) => {
           history = history.filter((h) => h !== q);
           scheduleSave();
@@ -500,7 +510,7 @@ export function createLauncherMainModule(): MainToolModule {
       });
       ipcMain.handle('launcher:reindex', async () => {
         reindex();
-        await Promise.all([programIndex.refresh(), steamLibrary.refresh().catch(() => undefined)]);
+        await Promise.all([programIndex.refresh(), gameLibrary.refresh().catch(() => undefined)]);
         return stats();
       });
       ipcMain.handle('launcher:clearHistory', () => {

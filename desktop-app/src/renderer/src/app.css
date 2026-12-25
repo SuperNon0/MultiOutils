@@ -1078,6 +1078,23 @@ input[type='radio'] {
 .cp-name { display: block; padding: 8px 11px 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-name + .cp-code { padding-top: 2px; }
 .cp-color { position: relative; }
+/* Palette d'une image */
+.cp-palette-img {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  max-height: 300px;
+  border: 1px dashed var(--line2);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card2, var(--card));
+}
+.cp-palette-img.dessus { border-color: var(--accent); background: var(--acc-dim); }
+.cp-palette-img img { display: block; max-width: 100%; max-height: 298px; object-fit: contain; }
+.cp-palette-band { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.cp-palette-band .cp-swatch { min-width: 0; }
+.cp-palette-band .cp-color { height: 54px; }
+.cp-palette-band .cp-code { padding: 7px 4px; text-align: center; font-size: 11px; }
 .cp-save {
   position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 8px;
   display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); color: #fff;
@@ -1327,6 +1344,50 @@ input[type='radio'] {
   50% {
     filter: drop-shadow(0 0 12px var(--acc-line));
   }
+}
+/* touche ou gestes : à la place de la grande souris */
+.ac-big {
+  display: grid;
+  place-items: center;
+  width: 210px;
+  min-height: 180px;
+  border-radius: 20px;
+  color: var(--muted);
+}
+.ac-big.running {
+  animation: ac-mouse-pulse 1.3s var(--ease) infinite;
+}
+.ac-keycap {
+  display: grid;
+  place-items: center;
+  min-width: 104px;
+  max-width: 210px;
+  min-height: 104px;
+  padding: 0 18px;
+  border: 1px solid var(--line2);
+  border-bottom-width: 5px;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  font: 600 26px/1.2 var(--f-mono);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ac-label-aide {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ac-key {
+  align-self: center;
+  font-size: 14px;
+}
+.ac-seg button {
+  padding-inline: 14px;
+}
+.ac-recording {
+  color: var(--danger);
+  font-weight: 600;
 }
 .ac-zone {
   cursor: pointer;
@@ -1792,6 +1853,171 @@ body[data-fenetre='launcher'] #root {
   }
 }
 
+.mo-record-bar .chip {
+  flex: none;
+}
+
+/* Mes enregistrements et montage. */
+.mo-rec-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.mo-rec {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  overflow: hidden;
+}
+.mo-rec-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--img-bg);
+  cursor: pointer;
+}
+.mo-rec-img img,
+.mo-rec-img video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mo-rec-pied {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+}
+.mo-rec-pied .tx {
+  flex: 1;
+  min-width: 0;
+}
+.mo-rec-pied b,
+.mo-rec-pied small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mo-rec-pied b {
+  font-size: 13px;
+}
+.mo-rec-pied small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.mo-montage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mo-montage-image {
+  position: relative;
+  height: calc(100vh - 270px);
+  min-height: 200px;
+  overflow: hidden;
+  background: var(--img-bg);
+}
+.mo-montage-image video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mo-montage-attente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: var(--card);
+}
+.mo-prog {
+  width: 260px;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line2);
+}
+.mo-prog i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.mo-prog i.attente {
+  width: 40%;
+  animation: mo-record-pulse 1.2s ease-in-out infinite;
+}
+.mo-montage-outils {
+  flex: none;
+}
+.mo-montage-outils .esp {
+  flex: 1;
+}
+.mo-montage-temps {
+  min-width: 118px;
+  font-variant-numeric: tabular-nums;
+}
+.mo-frise {
+  position: relative;
+  flex: none;
+  display: flex;
+  height: 64px;
+  touch-action: none;
+  cursor: pointer;
+}
+.mo-morceau {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--soft);
+  user-select: none;
+}
+.mo-morceau.on {
+  border-color: var(--accent);
+  background: var(--acc-dim);
+  color: var(--text);
+}
+.mo-poignee {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  background: var(--accent);
+  cursor: ew-resize;
+}
+.mo-poignee.deb {
+  left: 0;
+}
+.mo-poignee.fin {
+  right: 0;
+}
+.mo-tete {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text);
+  pointer-events: none;
+}
+
 /* Overlay de zone et pipette : écran gelé, voile, loupe. */
 .region-root {
   position: fixed;
@@ -1883,6 +2109,39 @@ body[data-fenetre='launcher'] #root {
   border-radius: 6px;
   border: 1px solid var(--line2);
   flex: none;
+}
+.eyedropper-root.par-touches { cursor: none; }
+/* Pixel visé aux flèches : quatre traits qui laissent le pixel visible. */
+.eyedropper-cross {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.eyedropper-cross::before,
+.eyedropper-cross::after {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: -0.5px;
+  width: 26px;
+  height: 1.5px;
+  background: linear-gradient(90deg, var(--accent) 0 9px, transparent 9px 17px, var(--accent) 17px);
+}
+.eyedropper-cross::after { transform: rotate(90deg); }
+.eyedropper-hint { white-space: nowrap; }
+.eyedropper-kept {
+  display: grid;
+  grid-template-columns: repeat(6, 16px);
+  gap: 6px;
+  width: 132px;
+  padding: 7px 0 9px 3px;
+  border-top: 1px solid var(--line);
+}
+.eyedropper-kept span {
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid var(--line2);
 }
 
 /* Sélecteur de fenêtre à capturer. */

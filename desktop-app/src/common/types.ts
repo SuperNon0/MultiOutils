@@ -15,7 +15,8 @@ export type ShortcutId =
   | 'lastRegion'
   | 'scrolling'
   | 'record'
-  | 'pin';
+  | 'pin'
+  | 'text';
 
 /**
  * Raccourcis par défaut (docs/00 §1.2). Les outils ajoutés en 0.24 n'en ont
@@ -29,11 +30,30 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   lastRegion: '',
   scrolling: '',
   record: '',
-  pin: ''
+  pin: '',
+  text: ''
 };
+
+/** Empêcher la mise en veille : coupé, une heure, ou jusqu'à l'arrêt. */
+export type AwakeMode = 'off' | 'hour' | 'on';
+export interface AwakeState {
+  active: boolean;
+  /** Fin prévue (ms) ; null = jusqu'à l'arrêt, ou coupé. */
+  until: number | null;
+}
 
 /** Format d'un enregistrement de zone. */
 export type RecordFormat = 'gif' | 'video';
+
+/** Ce qu'on ajoute à un enregistrement de zone (le son : vidéo seulement). */
+export interface RecordOptions {
+  /** Le son du PC. */
+  system: boolean;
+  /** La voix, par le micro par défaut de Windows. */
+  mic: boolean;
+  /** Un cercle à chaque clic de souris. */
+  clicks: boolean;
+}
 
 /** Dernière zone capturée (coordonnées de l'écran, en points, pas en pixels). */
 export interface LastRegion {
@@ -103,6 +123,10 @@ export interface AppSettings {
   delayedSeconds: number;
   /** Enregistrement d'une zone : GIF ou vidéo. */
   recordFormat: RecordFormat;
+  /** Derniers choix de son et de clics pour un enregistrement. */
+  recordOptions: RecordOptions;
+  /** Montrer ces choix avant chaque enregistrement (sinon il part tout de suite). */
+  recordAsk: boolean;
   /** Dernière zone capturée, refaite par « Refaire la dernière zone ». */
   lastRegion: LastRegion | null;
   /** Compteur pour la variable {counter} du modèle de nom. */
@@ -318,7 +342,7 @@ export type { Folder, Tag };
 export type QuickbarAction = 'edit' | 'copy' | 'saveAs' | 'send' | 'delete' | 'translate' | 'pin';
 
 /** Ce que deviendra la zone tracée. */
-export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin';
+export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin' | 'text';
 
 export interface RegionShot {
   dataUrl: string;
@@ -367,13 +391,20 @@ export interface RecordConfig {
   fps: number;
   /** Durée maximale (s) : l'enregistrement s'arrête seul. */
   maxSeconds: number;
+  options: RecordOptions;
 }
+
+/** Ce qui n'a pas pu être ajouté : l'enregistrement continue sans. */
+export type RecordMissing = 'system' | 'mic' | 'clicks';
 
 /** État affiché par la petite barre d'enregistrement. */
 export interface RecordState {
   format: RecordFormat;
   startedAt: number;
   maxSeconds: number;
+  /** Zone tracée, on choisit le son et les clics avant de commencer. */
+  ready: boolean;
+  options: RecordOptions;
   /** Enregistrement terminé, fichier en cours d'écriture. */
   saving: boolean;
 }
@@ -413,7 +444,7 @@ export type UpdateStatus =
   | { state: 'installing'; version: string }
   | { state: 'error'; message: string };
 
-export type NavAction = 'select' | 'edit' | 'ocr' | 'translate';
+export type NavAction = 'select' | 'edit' | 'ocr' | 'translate' | 'montage';
 
 export type NavigateMsg =
   | { view: 'settings'; section?: string }
@@ -425,7 +456,8 @@ export type NavigateMsg =
       captureId?: string;
       /** 'edit' ouvre l'éditeur sur la capture, 'select' la met en avant,
        * 'ocr' / 'translate' ouvrent la feuille « Extraire le texte » /
-       * « Traduire (IA) » (captureId 'latest' = la plus récente). */
+       * « Traduire (IA) » (captureId 'latest' = la plus récente),
+       * 'montage' ouvre un enregistrement (captureId = nom du fichier). */
       action?: NavAction;
     };
 
@@ -480,6 +512,31 @@ export interface AutoclickPoint {
   y: number;
 }
 
+/** Ce que fait un profil : cliquer, appuyer sur une touche, ou refaire des gestes enregistrés. */
+export type AutoclickAction = 'mouse' | 'key' | 'gestures';
+
+/** Touche répétée : sa place sur le clavier (`code`) et son nom affiché. */
+export interface AutoclickKey {
+  code: string;
+  /** Comme un raccourci : « Control+C », « E ». */
+  label: string;
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+}
+
+/** Un geste enregistré : une touche (code virtuel Windows) ou un bouton de souris. */
+export interface AutoclickGesture {
+  /** Millisecondes depuis le premier geste. */
+  at: number;
+  down: boolean;
+  key?: number;
+  button?: AutoclickButton;
+  /** Endroit du clic, en pixels réels. */
+  x?: number;
+  y?: number;
+}
+
 /** Réglages d'un clic (indépendants du nom/id de profil). */
 export interface AutoclickConfig {
   /** Intervalle entre deux clics : décomposé pour l'UI (h/m/s/ms). */
@@ -500,6 +557,12 @@ export interface AutoclickConfig {
   points?: AutoclickPoint[];
   /** S'arrête dès que la souris est bougée à la main. Absent : non. */
   stopOnMove?: boolean;
+  /** Absent dans les profils d'avant la 0.25.0 : 'mouse'. */
+  action?: AutoclickAction;
+  /** Touche appuyée quand action = 'key'. */
+  key?: AutoclickKey | null;
+  /** Gestes refaits quand action = 'gestures'. */
+  gestures?: AutoclickGesture[];
 }
 
 /** Un profil d'autoclic nommé : des réglages + une identité. */
@@ -529,7 +592,10 @@ export const DEFAULT_AUTOCLICK: AutoclickConfig = {
   startDelayMs: 0,
   target: 'cursor',
   points: [],
-  stopOnMove: true
+  stopOnMove: true,
+  action: 'mouse',
+  key: null,
+  gestures: []
 };
 
 export interface AutoclickState {
@@ -541,6 +607,8 @@ export interface AutoclickState {
   done: number;
   /** Mode « plusieurs endroits » : numéro (à partir de 0) du prochain endroit cliqué. */
   pointIndex: number | null;
+  /** Enregistrement de gestes en cours : profil, départ, nombre de gestes. */
+  recording: { profileId: string; startedAt: number; count: number } | null;
   /** Clic système disponible (faux hors Windows ou si le natif manque). */
   available: boolean;
 }

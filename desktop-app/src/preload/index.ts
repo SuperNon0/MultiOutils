@@ -68,6 +68,9 @@ const api: PreloadApi = {
     arts: (refs) => ipcRenderer.invoke('icons:arts', refs),
     exportFiles: (files) => ipcRenderer.invoke('icons:exportFiles', files),
     copyImage: (dataUrl) => ipcRenderer.invoke('icons:copyImage', dataUrl),
+    startDrag: (files) => ipcRenderer.send('icons:startDrag', files),
+    deckPack: () => ipcRenderer.invoke('icons:deckPack'),
+    installDeckPack: (items, preview, signature) => ipcRenderer.invoke('icons:installDeckPack', items, preview, signature),
     hubPret: () => ipcRenderer.invoke('icons:hubPret'),
     envoyerHub: (items) => ipcRenderer.invoke('icons:envoyerHub', items),
     onChanged: (cb) => subscribe('icons:changed', cb)
@@ -211,6 +214,14 @@ const api: PreloadApi = {
     cancel: () => ipcRenderer.send('colorpicker:cancel'),
     shot: (displayId: string) => ipcRenderer.invoke('colorpicker:shot', displayId),
     pick: (payload) => ipcRenderer.send('colorpicker:pick', payload),
+    keep: (payload) => ipcRenderer.send('colorpicker:keep', payload),
+    unkeep: () => ipcRenderer.send('colorpicker:unkeep'),
+    hover: () => ipcRenderer.send('colorpicker:hover'),
+    onKept: (cb) => {
+      const listener = (_e: unknown, hexes: string[]): void => cb(hexes);
+      ipcRenderer.on('colorpicker:kept', listener);
+      return () => ipcRenderer.removeListener('colorpicker:kept', listener);
+    },
     history: () => ipcRenderer.invoke('colorpicker:history'),
     clearHistory: () => ipcRenderer.invoke('colorpicker:clearHistory'),
     library: () => ipcRenderer.invoke('colorpicker:library'),
@@ -218,6 +229,8 @@ const api: PreloadApi = {
     removeColor: (id) => ipcRenderer.invoke('colorpicker:removeColor', id),
     saveFolder: (f) => ipcRenderer.invoke('colorpicker:saveFolder', f),
     removeFolder: (id) => ipcRenderer.invoke('colorpicker:removeFolder', id),
+    savePalette: (name, hexes) => ipcRenderer.invoke('colorpicker:savePalette', name, hexes),
+    captureImage: (id) => ipcRenderer.invoke('colorpicker:captureImage', id),
     getFormat: () => ipcRenderer.invoke('colorpicker:getFormat'),
     setFormat: (format) => ipcRenderer.invoke('colorpicker:setFormat', format),
     onHistoryChanged: (cb) => subscribe('colorpicker:historyChanged', cb)
@@ -257,6 +270,8 @@ const api: PreloadApi = {
     start: (id) => ipcRenderer.invoke('autoclick:start', id),
     stop: () => ipcRenderer.invoke('autoclick:stop'),
     toggle: (id) => ipcRenderer.invoke('autoclick:toggle', id),
+    record: (id) => ipcRenderer.invoke('autoclick:record', id),
+    stopRecord: () => ipcRenderer.invoke('autoclick:stopRecord'),
     onState: (cb) => subscribe('autoclick:state', cb),
     onStore: (cb) => subscribe('autoclick:store', cb)
   },
@@ -325,7 +340,10 @@ const api: PreloadApi = {
   },
   record: {
     config: () => ipcRenderer.invoke('record:config'),
-    started: () => ipcRenderer.send('record:started'),
+    started: (missing) => ipcRenderer.send('record:started', missing),
+    options: (options) => ipcRenderer.send('record:options', options),
+    begin: () => ipcRenderer.send('record:begin'),
+    onClick: (cb) => subscribe('record:click', cb),
     chunk: (data) => ipcRenderer.send('record:chunk', data),
     done: (ext) => ipcRenderer.send('record:done', ext),
     failed: (message) => ipcRenderer.send('record:failed', message),
@@ -334,6 +352,14 @@ const api: PreloadApi = {
     stop: () => ipcRenderer.send('record:stop'),
     cancel: () => ipcRenderer.send('record:cancel'),
     onStop: (cb) => subscribe<void>('record:stop', () => cb())
+  },
+  montage: {
+    list: () => ipcRenderer.invoke('montage:list'),
+    open: (name) => ipcRenderer.invoke('montage:open', name),
+    export: (request) => ipcRenderer.invoke('montage:export', request),
+    close: () => ipcRenderer.send('montage:close'),
+    act: (name, action) => ipcRenderer.invoke('montage:act', name, action),
+    onProgress: (cb) => subscribe('montage:progress', cb)
   },
   remote: {
     getConfig: () => ipcRenderer.invoke('remote:getConfig'),
@@ -346,6 +372,7 @@ const api: PreloadApi = {
     etat: () => ipcRenderer.invoke('sites:etat'),
     onEtat: (cb) => subscribe('sites:etat', cb),
     ouvrir: (id, chemin) => ipcRenderer.send('sites:ouvrir', id, chemin),
+    ouvrirFenetre: (id) => ipcRenderer.send('sites:ouvrir-fenetre', id),
     quitter: () => ipcRenderer.send('sites:quitter'),
     zone: (id, rect) => ipcRenderer.send('sites:zone', id, rect),
     ouvrirACote: (id, chemin) => ipcRenderer.send('sites:ouvrir-a-cote', id, chemin),
@@ -365,6 +392,11 @@ const api: PreloadApi = {
     etat: () => ipcRenderer.invoke('panel:etat'),
     onChange: (cb) => subscribe('panel:change', cb),
     erreur: (e) => ipcRenderer.send('panel:erreur', e)
+  },
+  awake: {
+    get: () => ipcRenderer.invoke('awake:get'),
+    set: (mode) => ipcRenderer.invoke('awake:set', mode),
+    onChanged: (cb) => subscribe('awake:changed', cb)
   },
   update: {
     check: () => ipcRenderer.invoke('update:check'),

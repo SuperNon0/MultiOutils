@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { formatSize, type HaEntity, type WidgetType, type Zone, type ZoneContent } from '../../../../common/desktop';
 import type { LauncherResult } from '../../../../common/launcher';
 import type { ClipItem } from '../../../../common/types';
+import type { EtatSites, SiteLanceur } from '../../../../common/passerelle';
+import { LogoSite } from '../../host/sites/SitesNav';
 import { HaCards } from './HaCards';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
@@ -14,7 +16,8 @@ export const WIDGET_ICONS: Record<WidgetType, string> = {
   'ha-sensor': 'signal',
   'ha-chart': 'chart',
   search: 'search',
-  cloud: 'cloud'
+  cloud: 'cloud',
+  sites: 'compass'
 };
 
 /** Les clics dans un widget ne doivent ni déplacer la zone ni lancer le lasso. */
@@ -37,6 +40,8 @@ export function WidgetBody({ zone, content }: { zone: Zone; content: ZoneContent
       return <SearchWidget />;
     case 'cloud':
       return <CloudWidget content={content} />;
+    case 'sites':
+      return <SitesWidget />;
     default:
       return null;
   }
@@ -426,6 +431,64 @@ function SearchWidget(): ReactNode {
           <span className="kbd">↓</span> {t('desktop.search.hintMove')} · <span className="kbd">↵</span> {t('desktop.search.hintOpen')}
         </p>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- mes sites */
+/** Même état que la touche Stream Deck « État d'un site ». */
+function siteState(site: SiteLanceur, offline: boolean): { key: string; tone: string } {
+  if (offline) return { key: 'offline', tone: 'mute' };
+  if (site.etat === 'panne') return { key: 'down', tone: 'err' };
+  if (site.etat === 'maintenance') return { key: 'maintenance', tone: 'warn' };
+  return { key: 'online', tone: 'ok' };
+}
+
+function SitesWidget(): ReactNode {
+  const { t } = useI18n();
+  const [etat, setEtat] = useState<EtatSites | null>(null);
+  const [logos, setLogos] = useState<Record<number, string>>({});
+  useEffect(() => {
+    const load = (): void =>
+      void window.api.sites.etat().then((r) => {
+        setEtat(r.etat);
+        setLogos(r.logos);
+      });
+    load();
+    // relue avec les logos : ils arrivent après la liste
+    return window.api.sites.onEtat(load);
+  }, []);
+
+  if (!etat) return null;
+  if (!etat.sites.length) {
+    return <div className="zw-vide">{t(etat.connexion ? 'desktop.sites.login' : etat.horsLigne ? 'desktop.sites.offline' : 'desktop.sites.none')}</div>;
+  }
+  return (
+    <div className="wg-list" onPointerDown={keepInside}>
+      {etat.connexion && (
+        <button type="button" className="wg-row" onClick={() => window.api.sites.ouvrirFenetre(0)}>
+          <Tile icon="lock" />
+          <span className="wg-row-tx">{t('desktop.sites.login')}</span>
+        </button>
+      )}
+      {etat.sites.map((s) => {
+        const state = siteState(s, etat.horsLigne || etat.connexion);
+        const update = s.nouvelle_version && s.nouvelle_version !== s.version;
+        return (
+          <button key={s.id} type="button" className="wg-row wg-site" title={t('desktop.sites.open', { name: s.nom })} onClick={() => window.api.sites.ouvrirFenetre(s.id)}>
+            <LogoSite site={s} logo={logos[s.id]} />
+            <span className="wg-row-tx two">
+              <b>{s.nom}</b>
+              <small className={`wg-site-etat ${state.tone}`}>{t(`desktop.sites.${state.key}`)}</small>
+            </span>
+            {update && (
+              <span className="wg-pill maj" title={t('desktop.sites.updateTo', { v: s.nouvelle_version })}>
+                {t('desktop.sites.update')}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

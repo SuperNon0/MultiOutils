@@ -14,6 +14,7 @@ import type {
   LauncherResult,
   LauncherState
 } from '../../../../common/launcher';
+import { countdown } from '../../../../common/reminders';
 import { useAppearance } from '../../encre/appearance';
 import { I18nProvider, useI18n } from '../../i18n';
 import { cycleIndex, splitHighlight } from './highlight';
@@ -117,8 +118,20 @@ const PROVIDER_LABEL: Record<string, string> = {
   homeassistant: 'launcher.provider.homeassistant',
   spotify: 'launcher.provider.spotify',
   sites: 'launcher.provider.sites',
+  units: 'launcher.provider.units',
+  reminders: 'launcher.provider.reminders',
   history: 'launcher.provider.history'
 };
+
+/** Temps restant d'un minuteur ou d'un rappel, chaque seconde. */
+function Countdown({ until }: { until: number }): ReactNode {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="lz-reste mono">{countdown(until - now)}</span>;
+}
 
 function Launcher({ state }: { state: LauncherState }): ReactNode {
   const { t } = useI18n();
@@ -460,46 +473,51 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
           </div>
         ) : results.length > 0 ? (
           <div className="res-p lz-list" ref={listRef} id="lz-list" role="listbox">
-            {emptyQuery && <div className="pal-g">{t('launcher.recent')}</div>}
             {results.map((r, i) => (
-              <button
-                key={r.id}
-                id={`lz-r-${i}`}
-                type="button"
-                role="option"
-                aria-selected={i === selected}
-                className={`pal-it ${i === selected ? 'on' : ''} ${r.providerId === 'calculator' ? 'lz-calc' : ''}`}
-                onMouseMove={() => i !== selected && setSelected(i)}
-                onClick={(e) => execute(r, e.ctrlKey ? 'secondary' : 'primary')}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setSelected(i);
-                  void openActions(r);
-                }}
-              >
-                <ResultIcon result={r} />
-                <span className="tx">
-                  <b>
-                    <Hl text={r.title} indices={r.titleHl} />
-                  </b>
-                  {r.subtitle && (
-                    <span>
-                      <Hl text={r.subtitle} indices={r.subtitleHl} />
-                    </span>
-                  )}
-                </span>
-                {i === selected ? (
-                  <span className="lz-go">
-                    {r.hasContext && <Ico name="dots" className="s16" />}
-                    <span className="kbd">{t('launcher.key.enter')}</span>
-                  </span>
-                ) : (
-                  <>
-                    <span className="etq lz-src">{t(PROVIDER_LABEL[r.providerId] ?? r.providerId)}</span>
-                    {i < 9 && <span className="kbd lz-alt">Alt {i + 1}</span>}
-                  </>
+              <Fragment key={r.id}>
+                {/* barre vide : minuteurs et rappels en cours, puis les recherches récentes */}
+                {emptyQuery && (i === 0 || (results[i - 1].until && !r.until)) && (
+                  <div className="pal-g">{t(r.until ? 'launcher.reminders.running' : 'launcher.recent')}</div>
                 )}
-              </button>
+                <button
+                  id={`lz-r-${i}`}
+                  type="button"
+                  role="option"
+                  aria-selected={i === selected}
+                  className={`pal-it ${i === selected ? 'on' : ''} ${r.providerId === 'calculator' || r.providerId === 'units' ? 'lz-calc' : ''}`}
+                  onMouseMove={() => i !== selected && setSelected(i)}
+                  onClick={(e) => execute(r, e.ctrlKey ? 'secondary' : 'primary')}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSelected(i);
+                    void openActions(r);
+                  }}
+                >
+                  <ResultIcon result={r} />
+                  <span className="tx">
+                    <b>
+                      <Hl text={r.title} indices={r.titleHl} />
+                    </b>
+                    {r.subtitle && (
+                      <span>
+                        <Hl text={r.subtitle} indices={r.subtitleHl} />
+                      </span>
+                    )}
+                  </span>
+                  {r.until && <Countdown until={r.until} />}
+                  {i === selected ? (
+                    <span className="lz-go">
+                      {r.hasContext && <Ico name="dots" className="s16" />}
+                      <span className="kbd">{t('launcher.key.enter')}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="etq lz-src">{t(PROVIDER_LABEL[r.providerId] ?? r.providerId)}</span>
+                      {i < 9 && <span className="kbd lz-alt">Alt {i + 1}</span>}
+                    </>
+                  )}
+                </button>
+              </Fragment>
             ))}
           </div>
         ) : !emptyQuery && !loading ? (

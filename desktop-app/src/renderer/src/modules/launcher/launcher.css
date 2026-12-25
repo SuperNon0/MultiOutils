@@ -147,6 +147,7 @@ mark.lz-hl {
 }
 .lz-go .kbd { color: var(--accent); border-color: var(--acc-line); }
 .lz-src { opacity: 0.85; }
+.lz-reste { flex: none; font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .lz-alt { opacity: 0.7; }
 
 .lz-back {

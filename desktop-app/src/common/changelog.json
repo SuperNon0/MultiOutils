@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-25",
+    "titre": "Vidéos avec son, montage, pipette, lanceur et autoclic",
+    "nouveautes": [
+      "Capture : « Copier le texte d’une zone » lit le texte d’un bout d’écran et le copie, sans garder d’image.",
+      "Vidéos : ajoute le son du PC, ton micro et un rond autour de tes clics.",
+      "Vidéos : un petit montage pour couper le début, la fin ou un passage. L’original reste intact.",
+      "Pipette : les flèches du clavier déplacent la visée d’un pixel. Avec Maj, tu prends plusieurs couleurs d’affilée et tu les ranges dans un dossier.",
+      "Capture : « Palette d’une image » sort les couleurs principales d’une capture.",
+      "Lanceur : conversions d’unités et de monnaies (« 12 km en miles », « 20 usd en eur »).",
+      "Lanceur : minuteurs et rappels (« minuteur 10 min », « rappel 18h30 appeler Paul »).",
+      "Lanceur : les jeux Epic et Battle.net installés se lancent comme ceux de Steam.",
+      "PC : garde le PC allumé une heure ou sans fin, depuis les Paramètres, l’icône près de l’horloge ou le lanceur.",
+      "Bureau : nouvelle zone « Mes sites » avec l’état de chaque site.",
+      "Icônes : « Vers Stream Deck » met toutes tes icônes dans la bibliothèque du logiciel Stream Deck. Tu peux aussi glisser une icône de l’atelier sur une touche.",
+      "Autoclic : il peut aussi répéter une touche du clavier, ou refaire tes gestes enregistrés (clics et touches).",
+      "Le plugin Stream Deck 0.15.0.0 ajoute trois touches : copier le texte d’une zone, garder le PC allumé, minuteurs et rappels. Installe-le dans Paramètres → Mises à jour."
+    ],
+    "corrections": [
+      "Autoclic : la copie d’un profil a maintenant son propre nom et ne modifie plus le profil d’origine."
+    ]
+  },
+  {
     "version": "0.24.2",
     "date": "2026-12-25",
     "titre": "Un logiciel plus rapide et plus solide",

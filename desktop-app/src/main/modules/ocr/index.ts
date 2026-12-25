@@ -1,7 +1,7 @@
-import { app, ipcMain } from 'electron';
-import path from 'node:path';
+import { ipcMain } from 'electron';
 import { OCR_LANGS, type OcrLang } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
+import { readText } from '../../ocr';
 import { CaptureRepo } from '../../storage/captures';
 
 export type OcrResult =
@@ -32,17 +32,7 @@ export function createOcrMainModule(): MainToolModule {
           const capture = repo.get(captureId);
           if (!capture) return { ok: false, error: 'capture introuvable' };
           try {
-            // import paresseux : Tesseract n'est chargé qu'au premier usage
-            const { createWorker } = await import('tesseract.js');
-            const worker = await createWorker(lang, 1, {
-              cachePath: path.join(app.getPath('userData'), 'ocr-cache')
-            });
-            try {
-              const { data } = await worker.recognize(capture.path);
-              return { ok: true, text: data.text.trim() };
-            } finally {
-              await worker.terminate();
-            }
+            return { ok: true, text: await readText(capture.path, lang) };
           } catch (err) {
             return {
               ok: false,

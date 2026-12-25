@@ -15,13 +15,14 @@ import { useHost } from '../../host/context';
 import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { formatDate } from '../../lib/format';
+import { PaletteSheet } from '../color-picker/PaletteSheet';
 
 /**
  * Feuilles « Extraire le texte » (OCR local, Tesseract) et « Traduire (IA) »
  * d'une capture, ouvertes depuis le menu ⋯ / clic droit de la bibliothèque,
  * la barre rapide post-capture ou le lanceur (« latest » = dernière capture).
  */
-type SheetKind = 'ocr' | 'translate';
+type SheetKind = 'ocr' | 'translate' | 'palette';
 interface SheetReq {
   kind: SheetKind;
   captureId: string;
@@ -54,6 +55,7 @@ export function CaptureTextLayer(): ReactNode {
     () => current
   );
   if (!req) return null;
+  if (req.kind === 'palette') return <PaletteSheet key={req.n} captureId={req.captureId} onClose={captureText.close} />;
   return req.kind === 'ocr' ? (
     <OcrSheet key={req.n} captureId={req.captureId} />
   ) : (

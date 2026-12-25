@@ -81,6 +81,12 @@ export interface PreloadApi {
     arts(refs: import('./icons').SymbolRef[]): Promise<Record<string, import('./icons').SymbolArt | null>>;
     exportFiles(files: Array<{ name: string; data: string; base64?: boolean }>): Promise<{ ok: boolean; canceled?: boolean; dir?: string; count?: number }>;
     copyImage(dataUrl: string): Promise<boolean>;
+    /** Glisse des images hors du logiciel (sur une touche de Stream Deck, dans un dossier). */
+    startDrag(files: Array<{ name: string; png: string }>): void;
+    /** Empreinte des icônes au dernier envoi du pack Stream Deck ; vide = jamais envoyé. */
+    deckPack(): Promise<string>;
+    /** Prépare le pack et l'ouvre : Stream Deck l'installe. */
+    installDeckPack(items: Array<{ id: string; name: string; tags: string[]; png: string }>, preview: string, signature: string): Promise<{ ok: boolean; count?: number; error?: 'absent' | 'vide' | 'echec' }>;
     /** Adresse du hub si l'agent du panel a écrit site.json (hub et jeton), sinon vide. */
     hubPret(): Promise<string>;
     /** Envoie au hub toute la liste du dossier « Hub » (PNG en base64). */
@@ -247,6 +253,13 @@ export interface PreloadApi {
       hex: string;
       formatted: string;
     }): void;
+    /** Maj + clic : garde la couleur et laisse la pipette ouverte. */
+    keep(payload: { r: number; g: number; b: number; hex: string; formatted: string }): void;
+    /** Retire la dernière couleur gardée. */
+    unkeep(): void;
+    /** La souris est sur cet écran : il reçoit les touches. */
+    hover(): void;
+    onKept(cb: (hexes: string[]) => void): Unsubscribe;
     history(): Promise<
       Array<{ r: number; g: number; b: number; hex: string; formatted: string; pickedAt: string }>
     >;
@@ -257,6 +270,10 @@ export interface PreloadApi {
     removeColor(id: string): Promise<void>;
     saveFolder(f: ColorFolder): Promise<ColorFolder | null>;
     removeFolder(id: string): Promise<void>;
+    /** Range une liste de couleurs dans un nouveau dossier de « Mes couleurs ». */
+    savePalette(name: string, hexes: string[]): Promise<ColorFolder | null>;
+    /** Image réduite d'une capture ('latest' = la dernière), pour en tirer une palette. */
+    captureImage(id: string): Promise<{ name: string; dataUrl: string } | null>;
     getFormat(): Promise<'hex' | 'rgb' | 'hsl'>;
     setFormat(format: 'hex' | 'rgb' | 'hsl'): Promise<void>;
     onHistoryChanged(cb: () => void): Unsubscribe;
@@ -307,6 +324,10 @@ export interface PreloadApi {
     start(id: string): Promise<void>;
     stop(): Promise<void>;
     toggle(id: string): Promise<void>;
+    /** Enregistre les clics et les touches dans le profil ; false = impossible ici. */
+    record(id: string): Promise<boolean>;
+    /** Termine l'enregistrement et garde les gestes. */
+    stopRecord(): Promise<void>;
     onState(cb: (state: AutoclickState) => void): Unsubscribe;
     onStore(cb: (store: AutoclickStore) => void): Unsubscribe;
   };
@@ -392,7 +413,13 @@ export interface PreloadApi {
   /** Enregistrement d'une zone (record.ts) : fenêtre cachée et petite barre. */
   record: {
     config(): Promise<import('./types').RecordConfig | null>;
-    started(): void;
+    /** Démarré ; `missing` : ce qui n'a pas pu être ajouté (micro absent…). */
+    started(missing: import('./types').RecordMissing[]): void;
+    /** Barre : son et clics choisis avant de commencer. */
+    options(options: import('./types').RecordOptions): void;
+    begin(): void;
+    /** Fenêtre cachée : un clic de souris, en points depuis le coin de la zone. */
+    onClick(cb: (click: { x: number; y: number; button: 'left' | 'right' | 'middle' }) => void): Unsubscribe;
     chunk(data: Uint8Array): void;
     done(ext: string): void;
     failed(message: string): void;
@@ -402,6 +429,17 @@ export interface PreloadApi {
     cancel(): void;
     /** Fenêtre cachée : la barre a demandé l'arrêt. */
     onStop(cb: () => void): Unsubscribe;
+  };
+  /** Mes enregistrements et leur montage (screenshot/montage.ts). */
+  montage: {
+    list(): Promise<import('./montage').Recording[]>;
+    /** Prépare un enregistrement (au premier usage, FFmpeg est téléchargé). */
+    open(name: string): Promise<import('./montage').MontageSource>;
+    /** Nom du nouveau fichier, dans le dossier « Enregistrements ». */
+    export(request: import('./montage').MontageExport): Promise<string>;
+    close(): void;
+    act(name: string, action: 'open' | 'reveal' | 'trash'): Promise<void>;
+    onProgress(cb: (progress: import('./montage').MontageProgress) => void): Unsubscribe;
   };
   remote: {
     getConfig(): Promise<import('./types').RemoteConfig>;
@@ -418,6 +456,8 @@ export interface PreloadApi {
     onEtat(cb: (etat: import('./passerelle').EtatSites) => void): Unsubscribe;
     /** Ouvre un site, et une de ses pages (chemin du site). */
     ouvrir(id: number, chemin?: string): void;
+    /** Depuis une zone du bureau : montre la fenêtre de MultiOutils sur ce site. */
+    ouvrirFenetre(id: number): void;
     /** Revient aux outils (les sites restent chargés). */
     quitter(): void;
     /** Place d'un site affiché, en px CSS (null : il n'est plus affiché). */
@@ -447,6 +487,12 @@ export interface PreloadApi {
     etat(): Promise<import('./passerelle').EtatPanel>;
     onChange(cb: () => void): Unsubscribe;
     erreur(e: { message: string; detail?: string; chemin?: string }): void;
+  };
+  /** Empêcher la mise en veille du PC. */
+  awake: {
+    get(): Promise<import('./types').AwakeState>;
+    set(mode: import('./types').AwakeMode): Promise<import('./types').AwakeState>;
+    onChanged(cb: (state: import('./types').AwakeState) => void): Unsubscribe;
   };
   update: {
     check(): Promise<import('./types').UpdateStatus>;

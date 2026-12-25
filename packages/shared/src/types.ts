@@ -20,7 +20,9 @@ export type CaptureType =
   /** Enregistre une zone en GIF ou en vidéo (un second appui arrête). */
   | 'record'
   /** Épingle une zone de l'écran au-dessus des fenêtres. */
-  | 'pin';
+  | 'pin'
+  /** Copie le texte d'une zone, sans garder d'image. */
+  | 'text';
 
 /** Formats d'export supportés. WebP arrivera avec l'éditeur (voir docs/06). */
 export type ImageFormat = 'png' | 'jpg' | 'webp';

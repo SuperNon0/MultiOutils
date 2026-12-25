@@ -11701,7 +11701,8 @@ let AutoclickCount = (() => {
 })();
 
 /**
- * Dessins des touches « Minuteur », « État d'un site » et « Dernière couleur ».
+ * Dessins des touches « Minuteur », « État d'un site », « Dernière couleur »,
+ * « PC : rester allumé » et « Minuteurs et rappels ».
  * Fonctions pures (testées) : elles rendent une image data:image/svg+xml.
  */
 const LOOK = {
@@ -11834,6 +11835,256 @@ function colorImage(hex) {
     return svg(`<rect x="10" y="10" width="124" height="124" rx="16" fill="${value}"/>` +
         text(72, 82, 24, value, inkOn(hex), 700), LOOK.background);
 }
+/** Une tasse : pleine et fumante quand le PC reste allumé. */
+function cup(color, on) {
+    return (`<g fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path d="M42 46h48v20a20 20 0 0 1-20 20h-8a20 20 0 0 1-20-20z"${on ? ` fill="${color}"` : ''}/>` +
+        '<path d="M90 52h7a9 9 0 0 1 0 18h-8"/>' +
+        (on ? '<path d="M56 36v-10"/><path d="M76 36v-10"/>' : '') +
+        '</g>');
+}
+/** `info` null = le logiciel ne répond pas. */
+function awakeImage(info, now) {
+    const on = !!info?.active && (info.until === null || info.until > now);
+    const label = !info ? 'Logiciel fermé' : !on ? 'Veille normale' : info.until === null ? 'Reste allumé' : clock(info.until - now);
+    const timed = on && info.until !== null;
+    return svg(cup(on ? LOOK.accent : LOOK.muted, on) + text(72, 122, timed ? 24 : 15, label, on ? LOOK.text : LOOK.muted, timed ? 700 : 600));
+}
+/** Le prochain à sonner, ou null. */
+function nextReminder(items, now) {
+    return items.filter((r) => r.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
+}
+/** `items` null = le logiciel ne répond pas. */
+function remindersImage(items, now) {
+    const next = items ? nextReminder(items, now) : null;
+    if (!next) {
+        return svg(`<g fill="none" stroke="${LOOK.muted}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
+            '<path d="M46 76h52l-7-10V50a19 19 0 0 0-38 0v16z"/><path d="M65 88a8 8 0 0 0 14 0"/></g>' +
+            text(72, 122, 15, items ? 'Aucun rappel' : 'Logiciel fermé', LOOK.muted, 600));
+    }
+    const left = next.at - now;
+    const label = clock(left);
+    const others = (items ?? []).filter((r) => r.at > now).length - 1;
+    const part = next.durationMs ? Math.min(1, left / next.durationMs) : 0;
+    return svg((others > 0 ? text(72, 28, 14, `et ${others} de plus`, LOOK.muted, 600) : '') +
+        text(72, 78, label.length > 5 ? 32 : 42, label, LOOK.text, 700) +
+        (part > 0
+            ? `<rect x="22" y="92" width="100" height="6" rx="3" fill="#2a2d35"/><rect x="22" y="92" width="${(100 * part).toFixed(1)}" height="6" rx="3" fill="${LOOK.accent}"/>`
+            : '') +
+        text(72, 126, 17, fit(next.label || 'Minuteur', 13), LOOK.accent, 600));
+}
+
+/** Outils communs aux touches qui dessinent leur image et parlent au logiciel. */
+const APP = 'http://127.0.0.1:41320';
+const LONG_PRESS_MS = 450;
+async function get(path, ms = 2500) {
+    try {
+        const r = await fetch(APP + path, { signal: AbortSignal.timeout(ms) });
+        return r.ok ? (await r.json()) : null;
+    }
+    catch {
+        return null;
+    }
+}
+async function post(path) {
+    try {
+        const r = await fetch(APP + path, { method: 'POST', signal: AbortSignal.timeout(3000) });
+        return r.ok ? (await r.json().catch(() => ({}))) : null;
+    }
+    catch {
+        return null;
+    }
+}
+/** N'envoie l'image au Deck que si elle a changé. */
+class Painter {
+    last = new Map();
+    async paint(key, image) {
+        if (this.last.get(key.id) === image)
+            return;
+        this.last.set(key.id, image);
+        await key.setImage(image);
+    }
+    forget(id) {
+        this.last.delete(id);
+    }
+}
+/** Appui court / appui long sur une touche. */
+class Hold {
+    timers = new Map();
+    down(id, onLong) {
+        const h = { held: false, timer: undefined };
+        h.timer = setTimeout(() => {
+            h.timer = undefined;
+            h.held = true;
+            onLong();
+        }, LONG_PRESS_MS);
+        this.timers.set(id, h);
+    }
+    /** true si c'était un appui court. */
+    up(id) {
+        const h = this.timers.get(id);
+        this.timers.delete(id);
+        if (!h)
+            return false;
+        if (h.timer)
+            clearTimeout(h.timer);
+        return !h.held;
+    }
+}
+
+const REDRAW_MS = 1000;
+/** Relit l'état du logiciel une fois sur trois. */
+const READ_EVERY = 3;
+/** Touches affichées d'un même genre : lecture commune, dessin chaque seconde. */
+class Board {
+    path;
+    image;
+    keys = new Map();
+    paint = new Painter();
+    loop = null;
+    ticks = 0;
+    turn = 0;
+    data = null;
+    /** Décalage d'horloge entre le logiciel et le plugin. */
+    shift = 0;
+    constructor(path, image) {
+        this.path = path;
+        this.image = image;
+    }
+    get value() {
+        return this.data;
+    }
+    get now() {
+        return Date.now() + this.shift;
+    }
+    async show(key) {
+        this.keys.set(key.id, key);
+        this.paint.forget(key.id);
+        await key.setTitle('');
+        this.loop ??= setInterval(() => {
+            if (!this.keys.size) {
+                if (this.loop)
+                    clearInterval(this.loop);
+                this.loop = null;
+                return;
+            }
+            this.ticks = (this.ticks + 1) % READ_EVERY;
+            if (this.ticks === 0)
+                void this.read();
+            else
+                void this.draw();
+        }, REDRAW_MS);
+        await this.read();
+    }
+    hide(id) {
+        this.keys.delete(id);
+    }
+    async read() {
+        const turn = ++this.turn;
+        const data = await get(this.path);
+        if (turn !== this.turn)
+            return;
+        this.data = data;
+        if (data)
+            this.shift = data.now - Date.now();
+        await this.draw();
+    }
+    async draw() {
+        const image = this.image(this.data, this.now);
+        for (const key of this.keys.values())
+            await this.paint.paint(key, image);
+    }
+}
+// ── PC : rester allumé ──────────────────────────────────────────────────
+const awake = new Board('/veille', awakeImage);
+/** Touches réglées sur « jusqu'à ce que je rappuie ». */
+const endless = new Set();
+function rememberMode(id, settings) {
+    if (settings?.duree === 'sans-fin')
+        endless.add(id);
+    else
+        endless.delete(id);
+}
+let AwakeKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.awake' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        async onWillAppear(ev) {
+            const key = ev.action;
+            rememberMode(key.id, ev.payload.settings);
+            await awake.show(key);
+        }
+        onWillDisappear(ev) {
+            awake.hide(ev.action.id);
+        }
+        onDidReceiveSettings(ev) {
+            rememberMode(ev.action.id, ev.payload.settings);
+        }
+        async onKeyDown(ev) {
+            const key = ev.action;
+            if (!(await post(`/veille?mode=${endless.has(key.id) ? 'bascule' : 'bascule-heure'}`)))
+                await key.showAlert();
+            await awake.read();
+        }
+    });
+    return _classThis;
+})();
+// ── Minuteurs et rappels ────────────────────────────────────────────────
+const reminders = new Board('/rappels', (data, now) => remindersImage(data ? data.items : null, now));
+const reminderHold = new Hold();
+async function stopNext(key) {
+    // relu juste avant : on n'arrête que ce qui est vraiment le prochain
+    await reminders.read();
+    const next = nextReminder(reminders.value?.items ?? [], reminders.now);
+    if (!next || !(await post(`/rappels/arreter?id=${encodeURIComponent(next.id)}`)))
+        return key.showAlert();
+    await key.showOk();
+    await reminders.read();
+}
+let RemindersKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.reminders' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        onWillAppear(ev) {
+            return reminders.show(ev.action);
+        }
+        onWillDisappear(ev) {
+            reminders.hide(ev.action.id);
+        }
+        onKeyDown(ev) {
+            const key = ev.action;
+            reminderHold.down(key.id, () => void stopNext(key));
+        }
+        async onKeyUp(ev) {
+            const key = ev.action;
+            if (reminderHold.up(key.id) && !(await post('/command/launcher.open')))
+                await key.showAlert();
+        }
+    });
+    return _classThis;
+})();
 
 /**
  * Logique du minuteur (sans Stream Deck, testée).
@@ -11893,62 +12144,6 @@ function withDuration(t, durationMs) {
     return t.state === 'idle' ? newTimer(durationMs) : { ...t, durationMs };
 }
 
-const APP = 'http://127.0.0.1:41320';
-const LONG_PRESS_MS = 450;
-async function get(path, ms = 2500) {
-    try {
-        const r = await fetch(APP + path, { signal: AbortSignal.timeout(ms) });
-        return r.ok ? (await r.json()) : null;
-    }
-    catch {
-        return null;
-    }
-}
-async function post(path) {
-    try {
-        const r = await fetch(APP + path, { method: 'POST', signal: AbortSignal.timeout(3000) });
-        return r.ok ? (await r.json().catch(() => ({}))) : null;
-    }
-    catch {
-        return null;
-    }
-}
-/** N'envoie l'image au Deck que si elle a changé. */
-class Painter {
-    last = new Map();
-    async paint(key, image) {
-        if (this.last.get(key.id) === image)
-            return;
-        this.last.set(key.id, image);
-        await key.setImage(image);
-    }
-    forget(id) {
-        this.last.delete(id);
-    }
-}
-/** Appui court / appui long sur une touche. */
-class Hold {
-    timers = new Map();
-    down(id, onLong) {
-        const h = { held: false, timer: undefined };
-        h.timer = setTimeout(() => {
-            h.timer = undefined;
-            h.held = true;
-            onLong();
-        }, LONG_PRESS_MS);
-        this.timers.set(id, h);
-    }
-    /** true si c'était un appui court. */
-    up(id) {
-        const h = this.timers.get(id);
-        this.timers.delete(id);
-        if (!h)
-            return false;
-        if (h.timer)
-            clearTimeout(h.timer);
-        return !h.held;
-    }
-}
 const timers = new Map();
 /** Gardé quand la touche disparaît (changement de page) : le minuteur continue. */
 const timerMemory = new Map();
@@ -12276,6 +12471,8 @@ function registerExtraActions() {
     streamDeck.actions.registerAction(new TimerKey());
     streamDeck.actions.registerAction(new SiteStatusKey());
     streamDeck.actions.registerAction(new ColorLastKey());
+    streamDeck.actions.registerAction(new AwakeKey());
+    streamDeck.actions.registerAction(new RemindersKey());
 }
 
 /**
@@ -12457,6 +12654,25 @@ let RecordVideo = (() => {
             __runInitializers(_classThis, _classExtraInitializers);
         }
         command = 'capture.recordVideo';
+    });
+    return _classThis;
+})();
+let CaptureText = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.capture-text' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = IconKey;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        command = 'capture.text';
     });
     return _classThis;
 })();
@@ -12915,6 +13131,7 @@ streamDeck.actions.registerAction(new CaptureLastRegion());
 streamDeck.actions.registerAction(new CaptureScrolling());
 streamDeck.actions.registerAction(new RecordGif());
 streamDeck.actions.registerAction(new RecordVideo());
+streamDeck.actions.registerAction(new CaptureText());
 streamDeck.actions.registerAction(new CapturePin());
 streamDeck.actions.registerAction(new OpenLibrary());
 streamDeck.actions.registerAction(new CopyLast());
