@@ -38,6 +38,8 @@ export interface NotifyOptions {
   color?: string;
   /** Secondes ; 0 = reste jusqu'à fermeture (sinon la durée des réglages). */
   duration?: number;
+  /** Avec son, même si le son des notifications est coupé (minuteur). */
+  sound?: boolean;
   /** Même tag = remplace la précédente. */
   tag?: string;
   /** Clic sur la carte. */
@@ -166,7 +168,7 @@ export function createNotificationCenter(deps: {
       duration: opts.duration ?? (opts.error ? Math.max(cfg.duration, 10) : cfg.duration),
       important: !!opts.important,
       error: !!opts.error,
-      sound: cfg.sound,
+      sound: opts.sound ?? cfg.sound,
       size: cfg.size,
       ...(opts.tag ? { tag: opts.tag } : {}),
       actions: actions.map((a, i) => ({ action: `a${i}`, title: a.title, ...(a.danger ? { danger: true } : {}) })),

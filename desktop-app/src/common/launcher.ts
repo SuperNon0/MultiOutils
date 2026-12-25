@@ -22,6 +22,8 @@ export type LauncherProviderId =
   | 'homeassistant'
   | 'spotify'
   | 'sites'
+  | 'units'
+  | 'reminders'
   | 'history';
 
 export const LAUNCHER_PROVIDER_IDS: LauncherProviderId[] = [
@@ -40,7 +42,9 @@ export const LAUNCHER_PROVIDER_IDS: LauncherProviderId[] = [
   'steam',
   'homeassistant',
   'spotify',
-  'sites'
+  'sites',
+  'units',
+  'reminders'
 ];
 
 /** Icône d'un résultat : symbole du sprite « encre » ou icône de fichier. */
@@ -69,6 +73,8 @@ export interface LauncherResult {
   hasContext: boolean;
   /** Ctrl+Entrée : libellé de l'action secondaire, s'il y en a une. */
   secondary?: string;
+  /** Minuteur ou rappel en cours : moment où il sonne (temps restant affiché). */
+  until?: number;
   /** Ctrl+Maj+Entrée possible (exécuter en administrateur). */
   canAdmin?: boolean;
 }
@@ -226,6 +232,9 @@ export interface LauncherStats {
   everything: boolean;
   /** Jeux Steam détectés. */
   steamGames: number;
+  /** Jeux Epic Games et Battle.net détectés. */
+  epicGames: number;
+  battleNetGames: number;
 }
 
 /* ───────────── Home Assistant : liaison PC ↔ HA ───────────── */

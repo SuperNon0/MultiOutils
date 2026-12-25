@@ -53,7 +53,9 @@ const PROVIDERS: Array<[ProviderKey, string]> = [
   ['steam', 'play'],
   ['homeassistant', 'home'],
   ['spotify', 'play'],
-  ['sites', 'compass']
+  ['sites', 'compass'],
+  ['units', 'cote'],
+  ['reminders', 'hourglass']
 ];
 
 /**
@@ -880,7 +882,7 @@ export function LauncherSettingsView({ onSaved }: { onSaved?: () => void } = {})
           <PluginHeader id="steam" s={s} t={t} onChange={setProvider} />
           <RegSec titre={t('launcher.cat.steam')}>
             <RegLigne
-              titre={t('launcher.steam.found', { n: info.stats.steamGames })}
+              titre={t('launcher.games.found', { steam: info.stats.steamGames, epic: info.stats.epicGames, battlenet: info.stats.battleNetGames })}
               sous={t('launcher.steam.foundDesc')}
             >
               <button

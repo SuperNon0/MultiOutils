@@ -27,6 +27,7 @@ import { ShortcutManager } from './shortcuts';
 import { TrayController } from './tray';
 import { streamDeckTheme } from '../common/streamdeck';
 import { setupStreamDeckPlugin } from './streamdeck-plugin';
+import { setupReminders } from './reminders';
 import { setupUpdater } from './updater';
 import { noterMajDispo, surveillerErreursPrincipal } from './passerelle/agent';
 import { SCHEMA_COMMUN_PRIVILEGES, servirCommun } from './passerelle/commun';
@@ -142,6 +143,9 @@ async function bootstrap(): Promise<void> {
     return net.fetch(pathToFileURL(file).toString());
   });
 
+  // Minuteurs et rappels tapés dans le lanceur : prêts avant lui, démarrés après.
+  const reminders = setupReminders(ctx);
+
   // Modules : la capture est le premier outil, l'hôte n'en code aucun en dur.
   registry.register(createScreenshotMainModule((handler) => { recordingMedia = handler; }));
   registry.register(createColorPickerMainModule());
@@ -186,6 +190,7 @@ async function bootstrap(): Promise<void> {
     { nativeOnly: true }
   );
   localService.start();
+  reminders.start();
 
   const statuses = shortcuts.applyAll();
   // Un raccourci laissé vide (nouvelles captures) n'est pas un conflit.
@@ -212,6 +217,7 @@ async function bootstrap(): Promise<void> {
 
   app.on('will-quit', () => {
     passerelle.arreter();
+    reminders.stop();
     shortcuts.dispose();
     registry.deactivateAll();
     localService.stop();
