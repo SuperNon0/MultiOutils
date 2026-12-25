@@ -55,73 +55,98 @@ function firefoxProfilesDir(): string {
   return path.join(os.homedir(), '.mozilla', 'firefox');
 }
 
-const listDirs = (dir: string): string[] => {
-  try {
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => path.join(dir, e.name));
-  } catch {
-    return [];
-  }
+const listDirs = async (dir: string): Promise<string[]> => {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries.filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
 };
+
+/** Date et taille d'un fichier : inchangées, il n'est pas relu (null : absent). */
+const stampOf = async (file: string): Promise<string | null> => {
+  const s = await fs.promises.stat(file).catch(() => null);
+  return s?.isFile() ? `${s.mtimeMs}:${s.size}` : null;
+};
+
+const FRESH_MS = 10 * 60_000;
 
 export class BookmarkIndex {
   items: Bookmark[] = [];
-  loadedAt = 0;
+  private loadedAt = 0;
+  private job: Promise<void> | null = null;
+  private files = new Map<string, { stamp: string; list: Bookmark[] }>();
 
-  constructor(private tmpDir: string) {}
+  constructor(
+    private tmpDir: string,
+    private roots: Array<{ name: string; dir: string }> = chromiumRoots(),
+    private firefoxDir: string = firefoxProfilesDir()
+  ) {}
 
-  load(): void {
-    const all: Bookmark[] = [];
-    for (const { name, dir } of chromiumRoots()) {
-      for (const profile of listDirs(dir)) {
-        const file = path.join(profile, 'Bookmarks');
-        try {
-          const json = fs.readFileSync(file, 'utf8');
-          const base = path.basename(profile);
-          const label = base === 'Default' ? name : `${name} (${base})`;
-          all.push(...parseChromiumBookmarks(json, label));
-        } catch {
-          // pas de favoris dans ce profil
-        }
-      }
-    }
-    for (const profile of listDirs(firefoxProfilesDir())) {
-      const places = path.join(profile, 'places.sqlite');
-      if (!fs.existsSync(places)) continue;
-      const copy = path.join(this.tmpDir, `places-${path.basename(profile)}.sqlite`);
-      try {
-        fs.mkdirSync(this.tmpDir, { recursive: true });
-        fs.copyFileSync(places, copy);
-        // le journal WAL contient les ajouts récents non encore fusionnés
-        if (fs.existsSync(`${places}-wal`)) fs.copyFileSync(`${places}-wal`, `${copy}-wal`);
-        // c'est notre copie : ouverture en écriture pour que SQLite puisse rejouer le WAL
-        const db = new Database(copy, { fileMustExist: true });
-        try {
-          const rows = db.prepare(FIREFOX_BOOKMARKS_SQL).all() as Array<{ title: string | null; url: string | null }>;
-          all.push(...mapFirefoxRows(rows));
-        } finally {
-          db.close();
-        }
-      } catch {
-        // base illisible (version, verrou) : on ignore ce profil
-      } finally {
-        for (const f of [copy, `${copy}-wal`, `${copy}-shm`]) fs.rmSync(f, { force: true });
-      }
-    }
-    this.items = dedupeBookmarks(all);
-    this.loadedAt = Date.now();
+  /** Relit les favoris en arrière-plan ; la liste connue sert en attendant. */
+  load(): Promise<void> {
+    return (this.job ??= this.read()
+      .catch(() => undefined)
+      .finally(() => {
+        this.loadedAt = Date.now();
+        this.job = null;
+      }));
   }
 
-  /** Recharge si l'index a plus de 10 minutes. */
-  ensureFresh(): void {
-    if (Date.now() - this.loadedAt > 10 * 60_000) {
-      try {
-        this.load();
-      } catch {
-        this.loadedAt = Date.now();
+  /** Attend la toute première lecture, puis ne fait plus jamais attendre. */
+  async ensureFresh(): Promise<void> {
+    if (this.loadedAt === 0) return this.load();
+    if (Date.now() - this.loadedAt > FRESH_MS) void this.load();
+  }
+
+  private async read(): Promise<void> {
+    const seen = new Map<string, { stamp: string; list: Bookmark[] }>();
+    const one = async (file: string, stamp: string | null, parse: () => Promise<Bookmark[]>): Promise<void> => {
+      if (!stamp) return; // pas de favoris dans ce profil
+      const known = this.files.get(file);
+      if (known?.stamp === stamp) {
+        seen.set(file, known);
+        return;
       }
+      try {
+        seen.set(file, { stamp, list: await parse() });
+      } catch {
+        // fichier en cours d'écriture ou illisible : on garde ce qu'on en savait
+        if (known) seen.set(file, known);
+      }
+    };
+
+    for (const { name, dir } of this.roots) {
+      for (const profile of await listDirs(dir)) {
+        const file = path.join(profile, 'Bookmarks');
+        const base = path.basename(profile);
+        await one(file, await stampOf(file), async () =>
+          parseChromiumBookmarks(await fs.promises.readFile(file, 'utf8'), base === 'Default' ? name : `${name} (${base})`)
+        );
+      }
+    }
+    for (const profile of await listDirs(this.firefoxDir)) {
+      const places = path.join(profile, 'places.sqlite');
+      const main = await stampOf(places);
+      await one(places, main && `${main}|${await stampOf(`${places}-wal`)}`, () => this.firefox(places, path.basename(profile)));
+    }
+    this.files = seen;
+    this.items = dedupeBookmarks([...seen.values()].flatMap((f) => f.list));
+  }
+
+  private async firefox(places: string, profile: string): Promise<Bookmark[]> {
+    const copy = path.join(this.tmpDir, `places-${profile}.sqlite`);
+    try {
+      await fs.promises.mkdir(this.tmpDir, { recursive: true });
+      await fs.promises.copyFile(places, copy);
+      // le journal WAL contient les ajouts récents non encore fusionnés
+      if (await stampOf(`${places}-wal`)) await fs.promises.copyFile(`${places}-wal`, `${copy}-wal`);
+      // c'est notre copie : ouverture en écriture pour que SQLite puisse rejouer le WAL
+      const db = new Database(copy, { fileMustExist: true });
+      try {
+        return mapFirefoxRows(db.prepare(FIREFOX_BOOKMARKS_SQL).all() as Array<{ title: string | null; url: string | null }>);
+      } finally {
+        db.close();
+      }
+    } finally {
+      await Promise.all([copy, `${copy}-wal`, `${copy}-shm`].map((f) => fs.promises.rm(f, { force: true }).catch(() => undefined)));
     }
   }
 }
@@ -130,10 +155,10 @@ export function createBookmarksProvider(env: LauncherEnv, index: BookmarkIndex):
   return {
     id: 'bookmarks',
     global: true,
-    query({ parsed }: ProviderQuery): ProviderItem[] {
+    async query({ parsed }: ProviderQuery): Promise<ProviderItem[]> {
       const search = parsed.search;
       if (!search) return [];
-      index.ensureFresh();
+      await index.ensureFresh();
       const out: ProviderItem[] = [];
       for (const b of index.items) {
         const host = b.url.replace(/^\w+:\/\/(www\.)?/, '');

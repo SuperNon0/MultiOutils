@@ -425,7 +425,13 @@
       });
     }
 
+    /* Même limite que le site (LOT_MAXI) : prévenir avant, pas après la feuille remplie. */
+    var LOT_MAXI = 300;
     function agirLot(action) {
+      if (action !== "tout" && choisies().length > LOT_MAXI) {
+        E.toast("Pas plus de " + LOT_MAXI + " à la fois : décoches-en quelques-uns.", { erreur: true });
+        return;
+      }
       if (action === "tout") {
         var toutes = cartes(), on = choisies().length < toutes.length;
         toutes.forEach(function (c) { cocher(c, on); });

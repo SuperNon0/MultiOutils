@@ -9,6 +9,7 @@ import { displayAccelerator } from '../../lib/format';
 import { CaptureTextLayer, captureText } from './CaptureTextSheets';
 import { lastDraft } from './editor/drafts';
 import { Gallery } from './Gallery';
+import { currentMontage, dropMontage, savingMontage } from './montage-draft';
 import { Recordings } from './Recordings';
 
 /** L'éditeur (Konva) pèse autant que le reste du logiciel : chargé à part, juste
@@ -30,13 +31,26 @@ export function ScreenshotPanel(): ReactNode {
 
   // Enregistrements : la liste, puis le montage de celui qu'on choisit.
   const [recordings, setRecordings] = useState(false);
-  const [montage, setMontage] = useState<string | null>(null);
+  // Un montage laissé en cours en changeant d'outil revient, sauf si une capture est demandée.
+  const [montage, setMontage] = useState<string | null>(() => (host.navCaptureId ? null : currentMontage()?.name ?? null));
   useEffect(() => {
     if (!host.navCaptureId || host.navAction !== 'montage') return;
-    setEditing(null);
-    setMontage(host.navCaptureId);
+    const next = host.navCaptureId;
     host.consumeNavCapture();
-  }, [host, host.navCaptureId, host.navAction]);
+    void (async () => {
+      const now = currentMontage();
+      if (now && now.name !== next) {
+        const lose = now.past.length > 0 && !savingMontage(now.name);
+        if (lose && !(await ui.confirmer(t('montage.leave.text'), { titre: t('montage.leave'), ok: t('montage.leave.ok'), danger: true }))) {
+          setMontage(now.name);
+          return;
+        }
+        dropMontage();
+      }
+      setEditing(null);
+      setMontage(next);
+    })();
+  }, [host, host.navCaptureId, host.navAction, t]);
 
   // « Extraire le texte » / « Traduire (IA) » demandés de l'extérieur (barre
   // rapide post-capture, lanceur) : la feuille s'ouvre par-dessus le panneau.
@@ -87,6 +101,7 @@ export function ScreenshotPanel(): ReactNode {
     return (
       <Suspense fallback={null}>
         <MontageView
+          key={montage}
           name={montage}
           onClose={() => {
             setMontage(null);

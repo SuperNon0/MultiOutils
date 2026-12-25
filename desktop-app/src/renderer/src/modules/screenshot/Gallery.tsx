@@ -95,7 +95,6 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
   const [remoteReady, setRemoteReady] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const clickTimer = useRef<number | null>(null);
-  const scrollTargetRef = useRef<string | null>(null);
   // Largeur mesurée de la grille → hauteur de vignette calculée en JS (fiable,
   // là où le ratio CSS en % s'effondrait dans la grille flex) + pagination.
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -191,7 +190,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     });
     const unsubDone = window.api.capture.onDone((capture) => {
       setView('library');
-      scrollTargetRef.current = capture.id;
+      setToShow(capture.id);
       void refresh();
     });
     return () => {
@@ -206,7 +205,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     // feuilles de texte : gérées par ScreenshotPanel
     if (host.navAction === 'ocr' || host.navAction === 'translate' || host.navAction === 'montage') return;
     setView('library');
-    scrollTargetRef.current = host.navCaptureId;
+    setToShow(host.navCaptureId);
     if (host.navAction === 'edit') {
       const capture = items.find((c) => c.id === host.navCaptureId);
       if (!capture) return; // attend le rafraîchissement
@@ -217,12 +216,25 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     host.consumeNavCapture();
   }, [host, host.navCaptureId, items, onEdit]);
 
+  // Nouvelle capture (ou capture demandée) : va à sa page, puis la montre.
+  const [toShow, setToShow] = useState<string | null>(null);
   useEffect(() => {
-    const target = scrollTargetRef.current ?? selectedIds[0];
-    if (!target) return;
-    document.getElementById(`shot-${target}`)?.scrollIntoView({ block: 'nearest' });
-    scrollTargetRef.current = null;
-  }, [selectedIds, items]);
+    if (!toShow) return;
+    const index = items.findIndex((c) => c.id === toShow);
+    if (index < 0) return; // pas encore dans la liste
+    const its = Math.floor(index / pageSize);
+    if (its !== safePage) {
+      setPage(its);
+      return;
+    }
+    document.getElementById(`shot-${toShow}`)?.scrollIntoView({ block: 'nearest' });
+    setToShow(null);
+  }, [toShow, items, pageSize, safePage]);
+  useEffect(() => {
+    // Cachée par un filtre : on n'y saute pas plus tard, sans prévenir.
+    const timer = window.setTimeout(() => setToShow(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toShow]);
 
   // nettoie la sélection quand la liste change
   useEffect(() => {

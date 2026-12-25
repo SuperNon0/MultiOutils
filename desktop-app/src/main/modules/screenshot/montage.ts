@@ -8,6 +8,7 @@ import {
   type MontageExport,
   type MontageProgress,
   type MontageSource,
+  type Piece,
   type Recording
 } from '../../../common/montage';
 import { ensureFfmpeg, readDuration, run, serveRange } from '../../ffmpeg';
@@ -28,6 +29,11 @@ function readTime(line: string): number | null {
 /** Liste des enregistrements et montage (couper, enlever, déplacer, assembler). */
 export class Montage {
   private readonly opened = new Map<string, Opened>();
+  /** Change à chaque fermeture : une ouverture pas encore finie ne laisse pas sa copie. */
+  private round = 0;
+  /** Montages en train de s'écrire : leurs copies de travail attendent la fin. */
+  private exporting = 0;
+  private readonly late: string[] = [];
   private readonly work = path.join(app.getPath('temp'), 'multioutils-montage');
 
   constructor(
@@ -83,6 +89,7 @@ export class Montage {
   async open(name: string): Promise<MontageSource> {
     const original = this.file(name);
     if (!original) throw new Error('gone');
+    const round = this.round;
     const ffmpeg = await this.ffmpeg();
     this.report({ step: 'prepare', percent: null });
     await fs.promises.mkdir(this.work, { recursive: true });
@@ -96,9 +103,9 @@ export class Montage {
     const probe = made.code === 0 ? await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', file]) : made;
     const duration = readDuration(probe.err);
     const size = readSize(probe.err);
-    if (made.code !== 0 || !duration || !size) {
+    if (made.code !== 0 || !duration || !size || round !== this.round) {
       await fs.promises.rm(file, { force: true });
-      throw new Error('unreadable');
+      throw new Error(round === this.round ? 'unreadable' : 'closed');
     }
     const source: Opened = { id, name, duration, ...size, sound: /Audio:/.test(probe.err), file };
     this.opened.set(id, source);
@@ -110,22 +117,39 @@ export class Montage {
     const pieces = safePieces(request?.pieces, this.opened);
     if (pieces.length === 0) throw new Error('empty');
     const format = request.format === 'gif' ? 'gif' : 'video';
+    // Tout est lu maintenant : le montage peut être fermé pendant la conversion.
+    const sources = new Map(this.opened);
+    this.exporting++;
+    try {
+      return await this.write(pieces, sources, format, request.sound !== false);
+    } finally {
+      this.exporting--;
+      if (this.exporting === 0) for (const file of this.late.splice(0)) fs.rm(file, { force: true }, () => undefined);
+    }
+  }
+
+  private async write(pieces: Piece[], sources: Map<string, Opened>, format: MontageExport['format'], sound: boolean): Promise<string> {
     const ffmpeg = await this.ffmpeg();
     this.report({ step: 'export', percent: 0 });
     const total = totalLength(pieces);
     const part = path.join(this.work, `${randomUUID()}.part`);
-    const args = montageArgs(pieces, this.opened, { format, sound: request.sound !== false }, part);
+    const args = montageArgs(pieces, sources, { format, sound }, part);
     const result = await run(ffmpeg, args, (line) => {
       const time = readTime(line);
       if (time !== null) this.report({ step: 'export', percent: Math.min(99, Math.round((time / total) * 100)) });
     });
     try {
       if (result.code !== 0 || !fs.existsSync(part)) throw new Error('export');
-      const base = path.parse(this.opened.get(pieces[0].source)!.name).name.replace(/ - montage( \d+)?$/, '');
+      const base = path.parse(sources.get(pieces[0].source)!.name).name.replace(/ - montage( \d+)?$/, '');
       const ext = format === 'gif' ? '.gif' : '.mp4';
       let name = `${base} - montage${ext}`;
       for (let n = 2; fs.existsSync(path.join(this.folder(), name)); n++) name = `${base} - montage ${n}${ext}`;
-      await fs.promises.copyFile(part, path.join(this.folder(), name));
+      const target = path.join(this.folder(), name);
+      await fs.promises.copyFile(part, target).catch(async (error: unknown) => {
+        // disque plein : pas de fichier à moitié écrit dans la liste
+        await fs.promises.rm(target, { force: true }).catch(() => undefined);
+        throw error;
+      });
       return name;
     } finally {
       await fs.promises.rm(part, { force: true });
@@ -134,7 +158,11 @@ export class Montage {
 
   /** Montage fermé : les copies de travail ne servent plus. */
   close(): void {
-    for (const source of this.opened.values()) fs.rm(source.file, { force: true }, () => undefined);
+    this.round++;
+    for (const { file } of this.opened.values()) {
+      if (this.exporting > 0) this.late.push(file);
+      else fs.rm(file, { force: true }, () => undefined);
+    }
     this.opened.clear();
   }
 

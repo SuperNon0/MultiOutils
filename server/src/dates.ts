@@ -51,3 +51,9 @@ export function debutDuJour(jour: string, plus = 0): string {
   const t = vise - decalage(vise);
   return new Date(vise - decalage(t)).toISOString();
 }
+
+/** Le jour de Paris, « AAAA-MM-JJ », pour les noms de fichiers. */
+export function jourParis(date: Date): string {
+  const p = morceaux(Number.isNaN(date.getTime()) ? Date.now() : date.getTime());
+  return `${p.year}-${p.month}-${p.day}`;
+}

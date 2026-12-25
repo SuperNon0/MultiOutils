@@ -44,6 +44,7 @@ export class GameLibrary {
   battleNetExe: string | null = null;
   private steam: SteamLibrary;
   private loading: Promise<void> | null = null;
+  private loaded = false;
 
   constructor(private isWin: boolean) {
     this.steam = new SteamLibrary(isWin);
@@ -51,20 +52,22 @@ export class GameLibrary {
 
   refresh(): Promise<void> {
     if (!this.isWin) return Promise.resolve();
-    this.loading = (async () => {
+    // Une seule lecture à la fois : les demandes suivantes attendent la même.
+    this.loading ??= (async () => {
       const [, epic, blizzard] = await Promise.all([this.steam.refresh().catch(() => undefined), epicGames(), battleNetGames()]);
       this.battleNetExe = blizzard.client;
       const steam = this.steam.games.map(
         (g): Game => ({ store: 'steam', key: g.appId, name: g.name, dir: g.dir, url: steamRunUrl(g.appId) })
       );
       this.games = [...steam, ...epic, ...blizzard.games].sort((a, b) => a.name.localeCompare(b.name));
-    })();
+      this.loaded = true;
+    })().finally(() => (this.loading = null));
     return this.loading;
   }
 
-  /** Charge une première fois à la demande. */
+  /** Attend la première lecture seulement : ensuite, la liste connue répond tout de suite. */
   ensure(): Promise<void> {
-    return this.loading ?? this.refresh();
+    return this.loaded ? Promise.resolve() : this.refresh();
   }
 
   count(store: GameStore): number {
