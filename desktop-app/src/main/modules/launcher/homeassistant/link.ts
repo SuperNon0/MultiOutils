@@ -17,6 +17,7 @@ import {
   HA_SENSORS,
   haButtonScripts,
   haNotifyService,
+  haOfflinePushUrl,
   haWebhookUrl,
   haWebSocketUrl,
   reconnectDelay,
@@ -182,14 +183,22 @@ export class HaLink {
   /** Enregistre le PC si besoin (ou le réenregistre si HA l'a oublié). */
   private async ensureRegistered(signal: AbortSignal): Promise<HaRegistration> {
     const device = this.deps.device();
+    const base = this.base();
+    if (!base) throw new Error('not-configured');
+    const pushUrl = haOfflinePushUrl(base);
     const existing = this.deps.loadRegistration();
     if (existing) {
-      if (existing.device_name !== device.deviceName || existing.device_id !== device.deviceId) {
-        // nom changé : on met à jour l'enregistrement (le service notify suit)
+      if (
+        existing.device_name !== device.deviceName ||
+        existing.device_id !== device.deviceId ||
+        existing.push_url !== pushUrl
+      ) {
+        // nom changé, adresse HA changée ou PC inscrit avant la 0.25.1 (sans
+        // push_url) : on met à jour l'inscription, sans réajouter le PC
         try {
-          await this.webhook(existing, { type: 'update_registration', data: updateRegistrationPayload(device) }, signal);
+          await this.webhook(existing, { type: 'update_registration', data: updateRegistrationPayload(device, base) }, signal);
           signal.throwIfAborted();
-          const next = { ...existing, device_name: device.deviceName };
+          const next = { ...existing, device_name: device.deviceName, push_url: pushUrl };
           this.deps.saveRegistration(next);
           return next;
         } catch (err) {
@@ -200,7 +209,7 @@ export class HaLink {
       }
     }
     this.setState('registering');
-    const body = (await this.http('/api/mobile_app/registrations', registrationPayload(device), true, signal)) as Partial<HaRegistration> | null;
+    const body = (await this.http('/api/mobile_app/registrations', registrationPayload(device, base), true, signal)) as Partial<HaRegistration> | null;
     signal.throwIfAborted();
     if (!body?.webhook_id) throw new Error('registration-failed');
     const reg: HaRegistration = {
@@ -209,7 +218,8 @@ export class HaLink {
       remote_ui_url: body.remote_ui_url ?? null,
       secret: body.secret ?? null,
       device_id: device.deviceId,
-      device_name: device.deviceName
+      device_name: device.deviceName,
+      push_url: pushUrl
     };
     this.deps.saveRegistration(reg);
     this.sensorsRegistered = false;

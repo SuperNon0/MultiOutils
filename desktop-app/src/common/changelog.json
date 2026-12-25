@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.25.1",
+    "date": "2026-12-25",
+    "titre": "Notifications Home Assistant quand le PC est éteint",
+    "nouveautes": [],
+    "corrections": [
+      "Home Assistant : une notification envoyée au PC éteint ou à MultiOutils fermé ne bloque plus l’automatisation. L’iPhone et l’iPad la reçoivent quand même. La mise à jour se fait toute seule au prochain lancement, sans réinscrire le PC."
+    ]
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-25",
     "titre": "Vidéos avec son, montage, pipette, lanceur et autoclic",
