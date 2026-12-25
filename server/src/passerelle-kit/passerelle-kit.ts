@@ -28,11 +28,14 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createRequire } from "node:module";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import * as pa from "./passerelle-auth.ts";
 
-export const VERSION_KIT = "1.1.0";   // 1.1.0 = barre commune (kit.menu)
+const TYPES_INTERFACE: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml; charset=utf-8", ".json": "application/json" };
+export const VERSION_KIT = "1.3.0";   // même numéro que le kit Python
 export const VERSIONS_COMMUNES = ["v1"];
 const TYPES = ["texte", "nombre", "interrupteur", "liste"];
 export const MODULES_COMMUNS = ["parametres", "apparence", "identite", "ecran_accueil", "donnees", "maj", "version",
@@ -1021,6 +1024,47 @@ export class Kit {
   static SECOURS_FRAIS = 6 * 3600;
   static SECOURS_REESSAI = 60;
   private secoursEssai: Record<string, number> = {};
+
+  // ---------------------------------------------------------------- logo dessiné par le hub (module logos)
+  // site.json « icone » : {empreinte, fichiers: {"icone-192.png": "https://hub/marque/site-3-192.png?v=…"}}. Le kit
+  // prend chaque image une fois sur le hub (ouverte sans connexion), la garde dans PASSERELLE_DONNEES/icones-hub/<empreinte>/
+  // et la sert lui-même. Hub injoignable : les icônes du site. Même comportement que le kit Python.
+  static ICONES_HUB = ["icone-192.png", "icone-512.png", "icone-maskable.png", "apple-touch-icon.png"];
+  private iconesEssai: Record<string, number> = {};
+
+  async iconeDuHub(nom: string): Promise<string | null> {
+    const sj = this.siteJson() ?? {};
+    const ic = sj.icone;
+    if (!Kit.ICONES_HUB.includes(nom) || !ic || typeof ic !== "object") return null;
+    const e = String(ic.empreinte ?? "");
+    const url = ic.fichiers && typeof ic.fichiers === "object" ? String(ic.fichiers[nom] ?? "") : "";
+    const hub = String(sj.hub ?? "").replace(/\/+$/, "");
+    if (!/^[0-9a-f]{10}$/.test(e) || !hub || !url.startsWith(hub + "/marque/")) return null;
+    const racine = join(this.dossier, "icones-hub");
+    const p = join(racine, e, nom);
+    if (existsSync(p)) return p;
+    const cle = `${e}/${nom}`;
+    if (Date.now() / 1000 - (this.iconesEssai[cle] ?? 0) < 60) return null;   // dernier essai raté il y a moins d'une minute
+    this.iconesEssai[cle] = Date.now() / 1000;
+    try {
+      const r = await fetch(url, { headers: { "User-Agent": "passerelle-kit" }, signal: AbortSignal.timeout(5000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const b = Buffer.from(await r.arrayBuffer());
+      if (b.length > 1 << 20 || !b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+        throw new Error("ce n'est pas une image PNG");
+      }
+      mkdirSync(dirname(p), { recursive: true });
+      const tmp = `${p}.${process.pid}.tmp`;
+      writeFileSync(tmp, b);
+      renameSync(tmp, p);
+      // Les anciens logos (autre couleur, autre symbole) ne servent plus.
+      for (const vieux of readdirSync(racine)) if (vieux !== e) rmSync(join(racine, vieux), { recursive: true, force: true });
+      return p;
+    } catch (ex: any) {
+      this.noterErreur(`Logo du hub : ${ex?.message ?? ex}`, "", "/" + nom);
+      return null;
+    }
+  }
   private secoursEnCours: Record<string, Promise<void> | undefined> = {};
 
   /** Le dossier d'où servir /commun/<version>/ : la copie de l'agent, sinon celle de secours (null : aucune). */
@@ -1135,6 +1179,27 @@ export class Kit {
       res.sendFile(chemin, { headers: { "Cache-Control": cache, ...entetes }, lastModified: true, cacheControl: false, dotfiles: "deny" });
     };
 
+    // --- « ?v=<empreinte> » ajouté aux fichiers communs de chaque page (voir versionner)
+    app.use((_req: any, res: any, next: any) => {
+      const envoi = res.send.bind(res);
+      res.send = (corps: any) => {
+        const type = String(res.get("Content-Type") ?? "text/html");
+        const garde = String(res.get("Cache-Control") ?? "no-cache");
+        // Une page que le site laisse garder par le navigateur ne reçoit pas l'empreinte : elle vieillirait avec.
+        if (typeof corps === "string" && type.startsWith("text/html") && !res.get("Content-Encoding") && /no-(cache|store)/.test(garde)) {
+          const apres = kit.versionner(corps);
+          if (apres !== corps) {
+            corps = apres;
+            // La page porte l'empreinte : elle doit toujours être redemandée, sinon elle garderait l'ancien style.
+            res.removeHeader("ETag"); res.removeHeader("Last-Modified");
+            if (!res.get("Cache-Control")) res.set("Cache-Control", "no-cache");
+          }
+        }
+        return envoi(corps);
+      };
+      next();
+    });
+
     // --- la garde : personne vérifiée, X-Site, maintenance
     app.use((req: any, res: any, next: any) => {
       const chemin = req.path;
@@ -1159,8 +1224,9 @@ export class Kit {
     app.get("/sante", (_req: any, res: any) => res.type("text/plain").send("ok"));
     app.get("/statut", async (_req: any, res: any) => {
       const problemes: string[] = [];
-      const sj = kit.siteJson();
-      if (sj && Object.keys(sj).length === 0) problemes.push("site.json illisible : le site refuse tout le monde");
+      // site.json illisible ou agent coupé : le site repasse sur PASSERELLE_CLE ; sans elle, personne n'entre.
+      if (kit.siteJson() !== null && pa.clesAcceptees().length === 0)
+        problemes.push("Aucune clé d'entrée (agent coupé et pas de PASSERELLE_CLE) : personne n'entre");
       if (!(await kit.dossierInterface("v1"))) problemes.push("Interface commune introuvable (pas d'agent, hub injoignable)");
       const limite = Date.now() / 1000 - 3600;
       res.json({ ok: !problemes.length, version: kit.version(), maintenance: kit.maintenance().actif, problemes,
@@ -1317,7 +1383,18 @@ export class Kit {
       // La copie de l'agent d'abord ; sans agent, la copie de secours prise sur le hub par le kit.
       const dossier = await kit.dossierInterface(version);
       if (!dossier) return res.status(503).type("text/plain").send("Interface commune introuvable : ni l'agent, ni le hub ne l'ont donnée.");
-      envoyer(res, resolve(dossier), chemin, "no-cache", chemin === "sw.js" ? { "Service-Worker-Allowed": "/" } : {});
+      // Le dossier réel, une fois pour toutes : l'agent peut changer le lien entre l'empreinte et le fichier.
+      const reel = realpathSync(dossier), comprimable = /\.(css|js|svg|json)$/.test(chemin);
+      let cache = "no-cache";
+      if (!["manifeste.json", "sw.js"].includes(chemin) && kit.empreinteConnue(reel, chemin, req.query.v)) {
+        cache = "public, max-age=31536000, immutable";
+      }
+      const entetes: Record<string, string> = chemin === "sw.js" ? { "Service-Worker-Allowed": "/" } : {};
+      if (comprimable) entetes.Vary = "Accept-Encoding";
+      const c = comprimable && req.acceptsEncodings("gzip") ? kit.comprime(join(reel, chemin)) : null;
+      if (!c) return envoyer(res, reel, chemin, cache, entetes);
+      res.set({ ...entetes, "Cache-Control": cache, "Content-Encoding": "gzip", "Content-Type": TYPES_INTERFACE[extname(chemin)], ETag: c.etag });
+      res.send(c.corps);                    // Express répond 304 tout seul si le navigateur l'a déjà
     });
 
     // --- appli sur l'écran d'accueil (règle PWA de la charte)
@@ -1329,10 +1406,16 @@ export class Kit {
           { src: "/icone-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
           { src: "/icone-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }));
     });
+    // Le logo dessiné par le hub (site.json « icone »), sinon les icônes du site lui-même.
+    const icone = async (res: any, nom: string) => {
+      const p = await kit.iconeDuHub(nom);
+      if (p) return envoyer(res, dirname(p), nom, "public, max-age=3600");
+      envoyer(res, resolve(kit.dossierIcones), nom, "public, max-age=86400");
+    };
     for (const nom of ["icone-192.png", "icone-512.png", "icone-maskable.png", "apple-touch-icon.png"]) {
-      app.get(`/${nom}`, (_req: any, res: any) => envoyer(res, resolve(kit.dossierIcones), nom, "public, max-age=86400"));
+      app.get(`/${nom}`, (_req: any, res: any, next: any) => icone(res, nom).catch(next));
     }
-    app.get("/favicon.ico", (_req: any, res: any) => envoyer(res, resolve(kit.dossierIcones), "icone-192.png", "public, max-age=86400"));
+    app.get("/favicon.ico", (_req: any, res: any, next: any) => icone(res, "icone-192.png").catch(next));
     app.get("/sw.js", async (_req: any, res: any) => {
       const dossier = await kit.dossierInterface("v1");
       if (!dossier) return res.status(503).type("text/plain").send("Interface commune introuvable : ni l'agent, ni le hub ne l'ont donnée.");
@@ -1418,7 +1501,58 @@ export class Kit {
     throw new ErreurOutil("Action inconnue : etat, journal, verifier, comptes, mettre_a_jour ou revenir.");
   }
 
-  /** Ouvre chaque page de this.parcours (adresse locale du site), comme la personne connectée. */
+  // Interface commune servie vite (24/12/2026). Une page demande /commun/v1/commun.css?v=<empreinte> (ajouté tout seul) : le
+  // navigateur garde le fichier, sans revérifier à chaque page. Une nouvelle interface = une nouvelle adresse. Une
+  // empreinte qui n'est pas celle de la copie servie n'est jamais gardée. Sans « ?v= » : toujours revérifié.
+  private manifesteDuDossier(dossier: string): any {
+    try { return JSON.parse(readFileSync(join(dossier, "manifeste.json"), "utf8")) ?? {}; } catch { return {}; }
+  }
+
+  empreinteDuDossier(dossier: string): string {
+    const e = this.manifesteDuDossier(dossier).empreinte;
+    return typeof e === "string" && /^[0-9a-f]{3,64}$/.test(e) ? e : "";
+  }
+
+  /** v = l'empreinte de toute l'interface, ou le début de celle de ce fichier (polices : posée par le hub dans
+      commun.css, pour ne pas reprendre toutes les polices quand seule une couleur change). */
+  empreinteConnue(dossier: string, chemin: string, v: unknown): boolean {
+    if (typeof v !== "string" || !/^[0-9a-f]{3,64}$/.test(v)) return false;
+    const m = this.manifesteDuDossier(dossier), f = m.fichiers;
+    const sha = f && Object.hasOwn(f, chemin) ? String(f[chemin]?.sha256 ?? "") : "";
+    return v === m.empreinte || (v.length >= 12 && sha.startsWith(v));
+  }
+
+  /** Ajoute l'empreinte aux fichiers communs d'une page (fait tout seul par res.send et res.render ; une page envoyée
+      par res.sendFile reste comme avant, revérifiée à chaque fois). */
+  versionner(html: string): string {
+    if (!html.includes("/commun/v")) return html;
+    const empreintes: Record<string, string> = {};
+    return html.replace(/(["'])\/commun\/(v[0-9]+)\/(?:commun\.css|commun\.js|icones\.svg)(?=["'#])/g, (tout, _g, v: string) => {
+      if (!(v in empreintes)) {
+        // Seulement une copie déjà là : jamais de téléchargement pendant qu'une page s'affiche.
+        const d = [join(this.dossierCommun(), v), join(this.dossier, "commun-secours", v)].find((x) => existsSync(join(x, "manifeste.json")));
+        empreintes[v] = d ? this.empreinteDuDossier(d) : "";
+      }
+      return empreintes[v] ? `${tout}?v=${empreintes[v]}` : tout;
+    });
+  }
+
+  private gzip = new Map<string, { etat: string; etag: string; corps: Buffer }>();
+  /** Le fichier compressé, gardé en mémoire tant qu'il ne change pas ; null : à envoyer tel quel. */
+  comprime(fichier: string) {
+    try {
+      const s = statSync(fichier), etat = `${fichier}|${s.ino}|${s.mtimeMs}|${s.size}`, nom = basename(fichier);
+      let c = this.gzip.get(nom);
+      if (!c || c.etat !== etat) {
+        const brut = readFileSync(fichier);
+        c = { etat, etag: `"${createHash("sha256").update(brut).digest("hex").slice(0, 32)}-gz"`, corps: gzipSync(brut, { level: 6 }) };
+        this.gzip.set(nom, c);
+      }
+      return c;
+    } catch { return null; }
+  }
+
+  /** Ouvre chaque page de this.parcours et de la barre (kit.menu) (adresse locale du site), comme la personne connectée. */
   async parcourir(req: any) {
     const u = this.utilisateur(req);
     const cles = ((this.siteJson() ?? {}).cles ?? []).map((c: any) => c?.valeur).filter(Boolean);
@@ -1428,7 +1562,8 @@ export class Kit {
     const ici = `http://127.0.0.1:${req.socket.localPort}`;
     const pages: any[] = [];
     let echecs = 0;
-    for (const chemin of this.parcours) {
+    const barre = this.menus.filter((m) => m.adresse.startsWith("/") && (!m.admin || !u || this.estAdmin(req))).map((m) => m.adresse.split("#")[0]);
+    for (const chemin of new Set([...this.parcours, ...barre])) {
       const t0 = performance.now();
       let statut = 500;
       try { statut = (await fetch(ici + chemin, { headers: entetes, redirect: "manual", signal: AbortSignal.timeout(8000) })).status; } catch { /* plantée */ }
@@ -1508,6 +1643,8 @@ export class Kit {
           });
         }
         if (req.path === "/api/mcp/oauth/deconnecter") {
+          // En-tête posé par nos pages : le formulaire d'un autre site ne peut pas l'envoyer.
+          if (!req.headers["x-site"] && !req.headers["x-hub"]) return res.status(403).json({ ok: false, erreur: "Demande refusée : recharge la page." });
           if (!(kit.hub(req) || kit.estAdmin(req))) return res.status(403).json({ ok: false, erreur: "Réservé aux administrateurs." });
           return res.json({ ok: true, generation: await pa.toutDeconnecter() });
         }

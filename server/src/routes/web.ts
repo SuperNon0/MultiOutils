@@ -265,7 +265,11 @@ webRouter.get('/clips', (req, res) => {
           : `<a class="btn sm" href="/clips/${id}/raw?download=1" download>${ic('download', 's16')}Télécharger</a>`;
       const body =
         clip.kind === 'text'
-          ? `<pre class="mo-clip-text" data-clip${long ? ' data-long' : ''}>${e(clip.content ?? '')}${long ? '…' : ''}</pre>`
+          ? `<pre class="mo-clip-text" data-clip${long ? ' data-long' : ''}>${e(clip.content ?? '')}${long ? '…' : ''}</pre>${
+              long
+                ? `<button class="btn sm gh mo-clip-suite" type="button" data-agrandir>${ic('external', 's16')}Tout le texte (${(clip.longueur ?? 0).toLocaleString('fr-FR')} caractères)</button>`
+                : ''
+            }`
           : clip.kind === 'image'
             ? `<a class="mo-clip-img" href="/clips/${id}/raw" target="_blank" rel="noopener">
                  <img src="/clips/${id}/raw?mini=1" alt="${e(nom)}" loading="lazy" decoding="async">
@@ -280,7 +284,7 @@ webRouter.get('/clips', (req, res) => {
       return `<article class="carte mo-clip" id="${id}" data-clip-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
         <div class="mo-clip-h">
           <span class="li-ic">${ic(src.icone, 's18')}</span>
-          <span class="tx"><b>${src.label}</b><small>${e(dateFr(clip.created_at))}${nom && clip.kind !== 'file' ? ` · ${e(nom)}` : ''}${long ? ` · ${(clip.longueur ?? 0).toLocaleString('fr-FR')} caractères` : ''}</small></span>
+          <span class="tx"><b>${src.label}</b><small>${e(dateFr(clip.created_at))}${nom && clip.kind !== 'file' ? ` · ${e(nom)}` : ''}</small></span>
           ${principal}
           <button class="btn sm ico gh" type="button" data-mo-menu="menu-${id}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
         </div>

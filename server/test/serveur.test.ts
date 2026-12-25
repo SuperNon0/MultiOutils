@@ -175,6 +175,9 @@ describe('Jeton mo_ et pages', () => {
     assert.ok((await page('?from=2025-07-15&to=2025-07-15')).includes('srv_ffffffffffff'));
     assert.ok(!(await page('?from=2025-07-14&to=2025-07-14')).includes('srv_ffffffffffff'));
     await page('?from=nimporte');
+    const csp = (await fetch(`${B}/`, { headers: moi })).headers.get('content-security-policy') ?? '';
+    assert.match(csp, /connect-src 'self' https:\/\/super-nono\.cc;/, 'la barre commune peut prendre le logo du site');
+    assert.match(csp, /style-src 'self';/);
     // L'API du logiciel PC garde ses jours en temps universel.
     const api = (await (await fetch(`${B}/api/captures?from=2025-07-14&to=2025-07-14`, { headers: auth() })).json()) as { total: number };
     assert.equal(api.total, 1);

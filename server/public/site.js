@@ -294,6 +294,9 @@
       var m = e.target.closest("[data-mo-menu]");
       if (m) { e.preventDefault(); menuDe(m); return; }
 
+      var ag = e.target.closest("[data-agrandir]");
+      if (ag) { agrandir(ag.closest(".mo-clip")); return; }
+
       var cp = e.target.closest("[data-copy]");
       if (cp) {
         var clip = cp.closest(".mo-clip"), debut = clip && clip.querySelector("[data-clip]");

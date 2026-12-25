@@ -1,6 +1,6 @@
 {
   "name": "@multioutils/server",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "MultiOutils — serveur auto-hébergé (API + consultation web à distance), branché au panel de la Passerelle",
   "type": "module",

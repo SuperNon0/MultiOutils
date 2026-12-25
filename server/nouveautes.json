@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.8.3",
+    "date": "2026-12-25",
+    "titre": "Galerie et clips plus rapides, bonnes heures",
+    "points": [
+      "Galerie et photos des clips : des miniatures légères à la place des images entières. L'image d'origine s'ouvre toujours quand tu touches la capture.",
+      "Clips : la page ne charge plus les longs textes en entier. « Copier » et « Tout le texte » vont chercher la suite.",
+      "« Afficher plus de clips » te laisse à l'endroit où tu étais.",
+      "Les heures sont celles de Paris (elles avaient une ou deux heures de retard), et les filtres de dates suivent les mêmes jours.",
+      "Les fichiers aux noms accentués gardent leurs accents.",
+      "Déposer : un texte trop long pour un clip est refusé avec un message, au lieu d'être coupé sans le dire.",
+      "Le logo du site peut s'afficher dans la barre : le site bloquait sa demande.",
+      "Le logiciel PC est servi plus vite, et les restes d'envois coupés sont effacés."
+    ]
+  },
+  {
     "version": "0.8.2",
     "date": "2026-12-22",
     "titre": "Petites corrections",
