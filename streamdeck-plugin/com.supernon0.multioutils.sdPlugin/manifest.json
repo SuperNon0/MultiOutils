@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "MultiOutils",
-  "Version": "0.14.0.0",
+  "Version": "0.15.0.0",
   "Author": "SuperNon0",
   "UUID": "com.supernon0.multioutils",
   "Description": "Pilote MultiOutils (captures, presse-papiers, bureau, autoclic) et Home Assistant : entités, services, états en direct, touches PC. Nécessite l'application MultiOutils lancée (Home Assistant peut aussi se connecter directement).",
@@ -109,6 +109,17 @@
       "States": [
         {
           "Image": "imgs/key-record-video"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.capture-text",
+      "Name": "Copier le texte d'une zone",
+      "Tooltip": "Trace une zone : son texte est lu et copié, rien n'est gardé",
+      "Icon": "imgs/capture-text",
+      "States": [
+        {
+          "Image": "imgs/key-capture-text"
         }
       ]
     },
@@ -356,6 +367,21 @@
       ]
     },
     {
+      "UUID": "com.supernon0.multioutils.reminders",
+      "Name": "Minuteurs et rappels",
+      "Tooltip": "Montre le prochain minuteur ou rappel du lanceur ; appui pour ouvrir le lanceur, appui long pour arrêter ce rappel",
+      "Icon": "imgs/reminders",
+      "PropertyInspectorPath": "ui/reminders.html",
+      "States": [
+        {
+          "Image": "imgs/key-reminders"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
       "UUID": "com.supernon0.multioutils.site-status",
       "Name": "État d'un site",
       "Tooltip": "Montre si un site de la Passerelle répond ; appui pour l'ouvrir dans MultiOutils",
@@ -513,6 +539,21 @@
         }
       ],
       "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.supernon0.multioutils.awake",
+      "Name": "PC : rester allumé",
+      "Tooltip": "Empêche le PC de se mettre en veille, une heure ou sans fin ; rappuie pour revenir à la normale",
+      "Icon": "imgs/awake",
+      "PropertyInspectorPath": "ui/awake.html",
+      "States": [
+        {
+          "Image": "imgs/key-awake"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
     },
     {
       "UUID": "com.supernon0.multioutils.pc-sleep",

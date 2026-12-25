@@ -1,5 +1,6 @@
 /**
- * Dessins des touches « Minuteur », « État d'un site » et « Dernière couleur ».
+ * Dessins des touches « Minuteur », « État d'un site », « Dernière couleur »,
+ * « PC : rester allumé » et « Minuteurs et rappels ».
  * Fonctions pures (testées) : elles rendent une image data:image/svg+xml.
  */
 
@@ -192,5 +193,74 @@ export function colorImage(hex: string | null): string {
     `<rect x="10" y="10" width="124" height="124" rx="16" fill="${value}"/>` +
       text(72, 82, 24, value, inkOn(hex), 700),
     LOOK.background
+  );
+}
+
+// ── PC : rester allumé ──────────────────────────────────────────────────
+
+export interface AwakeInfo {
+  /** Heure du logiciel au moment de la réponse. */
+  now: number;
+  active: boolean;
+  /** null = sans fin. */
+  until: number | null;
+}
+
+/** Une tasse : pleine et fumante quand le PC reste allumé. */
+function cup(color: string, on: boolean): string {
+  return (
+    `<g fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
+    `<path d="M42 46h48v20a20 20 0 0 1-20 20h-8a20 20 0 0 1-20-20z"${on ? ` fill="${color}"` : ''}/>` +
+    '<path d="M90 52h7a9 9 0 0 1 0 18h-8"/>' +
+    (on ? '<path d="M56 36v-10"/><path d="M76 36v-10"/>' : '') +
+    '</g>'
+  );
+}
+
+/** `info` null = le logiciel ne répond pas. */
+export function awakeImage(info: AwakeInfo | null, now: number): string {
+  const on = !!info?.active && (info.until === null || info.until > now);
+  const label = !info ? 'Logiciel fermé' : !on ? 'Veille normale' : info.until === null ? 'Reste allumé' : clock(info.until - now);
+  const timed = on && info.until !== null;
+  return svg(
+    cup(on ? LOOK.accent : LOOK.muted, on) + text(72, 122, timed ? 24 : 15, label, on ? LOOK.text : LOOK.muted, timed ? 700 : 600)
+  );
+}
+
+// ── Minuteurs et rappels du logiciel ────────────────────────────────────
+
+export interface ReminderInfo {
+  id: string;
+  label: string;
+  at: number;
+  durationMs?: number;
+}
+
+/** Le prochain à sonner, ou null. */
+export function nextReminder(items: ReminderInfo[], now: number): ReminderInfo | null {
+  return items.filter((r) => r.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
+}
+
+/** `items` null = le logiciel ne répond pas. */
+export function remindersImage(items: ReminderInfo[] | null, now: number): string {
+  const next = items ? nextReminder(items, now) : null;
+  if (!next) {
+    return svg(
+      `<g fill="none" stroke="${LOOK.muted}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
+        '<path d="M46 76h52l-7-10V50a19 19 0 0 0-38 0v16z"/><path d="M65 88a8 8 0 0 0 14 0"/></g>' +
+        text(72, 122, 15, items ? 'Aucun rappel' : 'Logiciel fermé', LOOK.muted, 600)
+    );
+  }
+  const left = next.at - now;
+  const label = clock(left);
+  const others = (items ?? []).filter((r) => r.at > now).length - 1;
+  const part = next.durationMs ? Math.min(1, left / next.durationMs) : 0;
+  return svg(
+    (others > 0 ? text(72, 28, 14, `et ${others} de plus`, LOOK.muted, 600) : '') +
+      text(72, 78, label.length > 5 ? 32 : 42, label, LOOK.text, 700) +
+      (part > 0
+        ? `<rect x="22" y="92" width="100" height="6" rx="3" fill="#2a2d35"/><rect x="22" y="92" width="${(100 * part).toFixed(1)}" height="6" rx="3" fill="${LOOK.accent}"/>`
+        : '') +
+      text(72, 126, 17, fit(next.label || 'Minuteur', 13), LOOK.accent, 600)
   );
 }
