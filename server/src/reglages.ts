@@ -19,6 +19,9 @@ import { reglage, type Kit } from './passerelle-kit/passerelle-kit.ts';
 /** Adresse du site derrière la passerelle (par défaut multioutils.super-nono.cc). */
 export const ADRESSE_PAR_DEFAUT = 'https://multioutils.super-nono.cc';
 
+/** Adresse du hub de la Passerelle : la barre commune y prend le logo du site. */
+export const ADRESSE_HUB = 'https://super-nono.cc';
+
 /** Plafond fixe d'un envoi (sécurité mémoire et disque), en Mo. */
 export const UPLOAD_CEILING_MB = 1024;
 

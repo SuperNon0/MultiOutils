@@ -33,18 +33,21 @@ export function Ico({ name, className = '' }: { name: string; className?: string
 function ResultIcon({ result }: { result: LauncherResult }): ReactNode {
   const icon = result.icon;
   const filePath = icon.kind === 'file' ? icon.path : null;
-  const [src, setSrc] = useState<string | null>(filePath ? (iconCache.get(filePath) ?? null) : null);
+  // La ligne peut changer de résultat pendant que la liste se complète :
+  // l'icône est toujours celle du fichier affiché, jamais celle d'avant.
+  const [, redraw] = useState(0);
   useEffect(() => {
     if (!filePath || iconCache.has(filePath)) return;
     let alive = true;
     void window.api.launcher.icon(filePath).then((url) => {
       iconCache.set(filePath, url);
-      if (alive) setSrc(url);
+      if (alive) redraw((n) => n + 1);
     });
     return () => {
       alive = false;
     };
   }, [filePath]);
+  const src = filePath ? (iconCache.get(filePath) ?? null) : null;
   if (src) return <span className="ico lz-img"><img src={src} alt="" draggable={false} /></span>;
   const fallback = icon.kind === 'sprite' ? icon.name : result.providerId === 'files' ? 'file' : 'grid';
   return (
@@ -134,11 +137,20 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryRef = useRef(query);
   queryRef.current = query;
+  /** Les résultats affichés sont encore ceux de la frappe d'avant. */
+  const staleRef = useRef(false);
+  /** Entrée tapée avant l'arrivée des résultats : exécutée dès qu'ils sont là. */
+  const pendingEnterRef = useRef<LauncherExecMode | null>(null);
+  const executeRef = useRef<(result: LauncherResult | undefined, mode: LauncherExecMode) => void>(() => undefined);
 
   // ── requêtes ──────────────────────────────────────────────────────────
   const runQuery = useCallback((text: string, immediate = false) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = null;
+    staleRef.current = true;
+    pendingEnterRef.current = null;
     const go = (): void => {
+      debounceRef.current = null;
       const id = ++queryIdRef.current;
       setLoading(true);
       void window.api.launcher.query(text, id);
@@ -157,6 +169,12 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
         ? msg.results.findIndex((r) => r.title + r.subtitle === selectedIdRef.current)
         : -1;
       setSelected(keep >= 0 ? keep : 0);
+      if (msg.results.length > 0 || msg.done) {
+        staleRef.current = false;
+        const pending = pendingEnterRef.current;
+        pendingEnterRef.current = null;
+        if (pending) executeRef.current(msg.results[0], pending);
+      }
     });
   }, []);
 
@@ -186,6 +204,7 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
       });
     });
     const offHidden = window.api.launcher.onHidden(() => {
+      pendingEnterRef.current = null;
       setMode({ kind: 'results' });
       if (settings.lastQuery === 'empty') setQuery('');
     });
@@ -242,6 +261,14 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
       void window.api.launcher.execute(result.id, execMode, queryRef.current).then(applyOutcome);
     };
     withConfirm(execMode === 'primary' ? result.confirm : undefined, run);
+  };
+  executeRef.current = execute;
+
+  /** Entrée : sur le résultat choisi, ou sur le premier de la frappe en cours s'il arrive. */
+  const enter = (execMode: LauncherExecMode): void => {
+    if (!staleRef.current) return execute(current, execMode);
+    if (debounceRef.current) runQuery(queryRef.current, true);
+    pendingEnterRef.current = execMode;
   };
 
   const openActions = async (result: LauncherResult | undefined): Promise<void> => {
@@ -326,7 +353,7 @@ function Launcher({ state }: { state: LauncherState }): ReactNode {
     } else if (key === 'Enter') {
       e.preventDefault();
       if (e.shiftKey && !e.ctrlKey) void openActions(current);
-      else execute(current, e.ctrlKey && e.shiftKey ? 'admin' : e.ctrlKey ? 'secondary' : 'primary');
+      else enter(e.ctrlKey && e.shiftKey ? 'admin' : e.ctrlKey ? 'secondary' : 'primary');
     } else if (key === 'ArrowRight') {
       const input = e.currentTarget;
       if (current?.hasContext && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {

@@ -154,7 +154,7 @@ const api: PreloadApi = {
       renameItem: (p, name) => ipcRenderer.invoke('desktop:zone:renameItem', p, name),
       startDrag: (paths) => ipcRenderer.send('desktop:zone:startDrag', paths),
       menu: (target) => ipcRenderer.send('desktop:zone:menu', target),
-      note: (text) => ipcRenderer.send('desktop:zone:note', text)
+      note: (id, text) => ipcRenderer.send('desktop:zone:note', id, text)
     },
     drawDone: (payload) => ipcRenderer.send('desktop:draw:done', payload),
     drawCancel: () => ipcRenderer.send('desktop:draw:cancel')
@@ -295,6 +295,9 @@ const api: PreloadApi = {
   },
   host: {
     onNavigate: (cb) => subscribe<NavigateMsg>('host:navigate', cb)
+  },
+  overlay: {
+    painted: () => ipcRenderer.send('overlay:painted')
   },
   region: {
     shot: (displayId: string) => ipcRenderer.invoke('region:shot', displayId),

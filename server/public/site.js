@@ -29,9 +29,11 @@
     }, function () { throw new Error("Pas de réseau : réessaie dans un instant."); });
   }
 
+  /* Même heure que les pages (src/dates.ts) : celle de Paris. */
   function dateFr(iso) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(iso || ""));
-    return m ? m[3] + "/" + m[2] + "/" + m[1] + (m[4] ? " " + m[4] + ":" + m[5] : "") : "";
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    return d.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
   /* ------------------------------------- Paramètres → Jetons d'API */
@@ -164,9 +166,40 @@
     });
 
     /* ------------------------------------------------ clips : outils */
+    /* La liste ne porte que le début des longs textes : la suite se charge
+       quand on en a besoin (Copier, Agrandir), une seule fois. */
+    function texteComplet(carte) {
+      var pre = carte && carte.querySelector("[data-clip]");
+      if (!pre) return Promise.reject(new Error("Texte introuvable."));
+      if (!pre.hasAttribute("data-long")) return Promise.resolve(pre.textContent || "");
+      if (!carte._texte) {
+        carte._texte = fetch("/clips/" + encodeURIComponent(carte.dataset.clipId) + "/raw", { credentials: "same-origin" })
+          .catch(function () { throw new Error("Pas de réseau : réessaie dans un instant."); })
+          .then(function (r) {
+            if (!r.ok) throw new Error(r.status === 404 ? "Ce clip n'existe plus." : "Erreur " + r.status);
+            return r.text();
+          });
+        carte._texte.catch(function () { carte._texte = null; });
+      }
+      return carte._texte;
+    }
+
+    /* L'iPhone n'accepte de copier que pendant l'appui : on lui donne tout de
+       suite une promesse du texte. Refusé quand même : le texte s'ouvre, avec
+       son bouton « Copier tout ». */
+    function copierLong(carte) {
+      var texte = texteComplet(carte);
+      var copie = window.ClipboardItem && navigator.clipboard && navigator.clipboard.write
+        ? navigator.clipboard.write([new ClipboardItem({ "text/plain": texte.then(function (t) { return new Blob([t], { type: "text/plain" }); }) })])
+        : Promise.reject(new Error("copie"));
+      return copie.then(function () { E.toast("Texte copié."); }, function () { return texte.then(montrerTexte); }).catch(E.toastErr);
+    }
+
     function agrandir(carte) {
-      var src = carte && carte.querySelector("[data-clip]");
-      if (!src) return;
+      return texteComplet(carte).then(montrerTexte).catch(E.toastErr);
+    }
+
+    function montrerTexte(texte) {
       var f = E.feuille({
         titre: "Texte complet",
         large: true,
@@ -175,7 +208,7 @@
           '<button type="button" class="btn gh" data-fermer>Fermer</button></div>',
       });
       var ta = f.el.querySelector("textarea");
-      ta.value = src.textContent || "";
+      ta.value = texte;
       f.el.querySelector("[data-tout]").addEventListener("click", function (ev) { E.copier(ta.value, ev.currentTarget); });
     }
 
@@ -261,10 +294,15 @@
       var m = e.target.closest("[data-mo-menu]");
       if (m) { e.preventDefault(); menuDe(m); return; }
 
+      var ag = e.target.closest("[data-agrandir]");
+      if (ag) { agrandir(ag.closest(".mo-clip")); return; }
+
       var cp = e.target.closest("[data-copy]");
       if (cp) {
-        var pre = cp.closest(".mo-clip") && cp.closest(".mo-clip").querySelector("[data-clip]");
-        if (pre) E.copier(pre.textContent || "", cp);
+        var clip = cp.closest(".mo-clip"), debut = clip && clip.querySelector("[data-clip]");
+        if (!debut) return;
+        if (!debut.hasAttribute("data-long")) { E.copier(debut.textContent || "", cp); return; }
+        E.occupe(cp, function () { return copierLong(clip); });
         return;
       }
 

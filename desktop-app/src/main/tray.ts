@@ -10,17 +10,19 @@ import { showMainWindow, toggleMainWindow } from './windows';
  */
 export class TrayController {
   private tray: Tray | null = null;
+  /** Texte de survol du moment (« Enregistrement de la zone… ») ; null : celui par défaut. */
+  private tooltip: string | null = null;
 
   create(ctx: MainHostContext, registry: MainModuleRegistry): void {
     const icon = nativeImage.createFromPath(trayIconPath);
     this.tray = new Tray(icon);
-    this.tray.setToolTip(ctx.i18n.t('tray.tooltip'));
     this.tray.on('click', () => toggleMainWindow());
     this.refresh(ctx, registry);
 
     ctx.events.on('tray-refresh', () => this.refresh(ctx, registry));
     ctx.events.on('tray-tooltip', (text: unknown) => {
-      this.tray?.setToolTip(typeof text === 'string' ? text : ctx.i18n.t('tray.tooltip'));
+      this.tooltip = typeof text === 'string' ? text : null;
+      this.tray?.setToolTip(this.tooltip ?? ctx.i18n.t('tray.tooltip'));
     });
   }
 
@@ -46,7 +48,7 @@ export class TrayController {
       }
     ];
 
-    this.tray.setToolTip(t('tray.tooltip'));
+    this.tray.setToolTip(this.tooltip ?? t('tray.tooltip'));
     this.tray.setContextMenu(Menu.buildFromTemplate(template));
   }
 

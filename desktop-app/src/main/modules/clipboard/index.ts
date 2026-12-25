@@ -134,7 +134,8 @@ export function createClipboardMainModule(): MainToolModule {
   let syncTimer: NodeJS.Timeout | null = null;
   let lastSignature = '';
   let clipsDir = '';
-  /** Ids serveur dont l'image n'a pas pu être décodée : pas de re-tentative en boucle. */
+  /** Envois en cours : leur clip est déjà sur le site mais pas encore reconnu ici. */
+  let sending = 0;
 
   const kvGet = (key: string): string | null => {
     const row = ctx.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
@@ -150,11 +151,14 @@ export function createClipboardMainModule(): MainToolModule {
       .run(key, value);
   };
 
-  const getSettings = (): ClipsSettings => ({
-    enabled: kvGet(ENABLED_KEY) !== '0',
-    retentionHours: Number(kvGet(RETENTION_KEY) ?? DEFAULT_RETENTION_HOURS),
-    sync: kvGet(SYNC_KEY) !== '0'
-  });
+  const getSettings = (): ClipsSettings => {
+    const hours = Number(kvGet(RETENTION_KEY) ?? DEFAULT_RETENTION_HOURS);
+    return {
+      enabled: kvGet(ENABLED_KEY) !== '0',
+      retentionHours: Number.isFinite(hours) ? hours : DEFAULT_RETENTION_HOURS,
+      sync: kvGet(SYNC_KEY) !== '0'
+    };
+  };
 
   const remoteConfig = (): { url: string; token: string } | null => {
     const url = kvGet(REMOTE_URL_KEY);
@@ -333,16 +337,25 @@ export function createClipboardMainModule(): MainToolModule {
     return false;
   };
 
-  /** Recopie un élément dans le presse-papiers (sans le ré-enregistrer). */
+  /** Recopie un élément dans le presse-papiers (sans le ré-enregistrer) et le dit. */
   const copyToClipboard = (row: ClipRow): void => {
+    let copied = false;
     if (row.kind === 'text' && row.content !== null) {
       lastSignature = textSignature(row.content);
       clipboard.writeText(row.content);
+      copied = true;
     } else if (row.kind === 'image' && row.path && fs.existsSync(row.path)) {
       const image = nativeImage.createFromPath(row.path);
-      lastSignature = imageSignature(image);
-      clipboard.writeImage(image);
+      if (!image.isEmpty()) {
+        lastSignature = imageSignature(image);
+        clipboard.writeImage(image);
+        copied = true;
+      }
     }
+    // Ce contenu vient de nous : inutile de le relire (Windows peut rendre une
+    // image à peine différente, qui serait alors enregistrée en double).
+    if (copied) gate.done(clipboardSequence(), true);
+    ctx.notify(ctx.i18n.t(copied ? 'clips.copied' : 'clips.copyFailed'), undefined, { error: !copied });
   };
 
   // ── Purge automatique ────────────────────────────────────────────────────
@@ -481,11 +494,16 @@ export function createClipboardMainModule(): MainToolModule {
 
   // ── Récupération des clips du serveur (partagés depuis l'iPhone) ─────────
 
-  const runSyncFromServer = async (): Promise<number> => {
+  /** Dernière récupération allée au bout (faux : site injoignable ou refus). */
+  let syncOk = true;
+
+  /** `asked` : demandé au bouton, même si la récupération automatique est coupée. */
+  const runSyncFromServer = async (asked: boolean): Promise<number> => {
     const settings = getSettings();
-    if (!settings.enabled || !settings.sync) return 0;
+    if (!asked && (!settings.enabled || !settings.sync)) return 0;
     const remote = remoteConfig();
     if (!remote) return 0;
+    syncOk = false;
 
     type RemoteClip = {
         id: string;
@@ -506,6 +524,9 @@ export function createClipboardMainModule(): MainToolModule {
     const importItem = async (item: RemoteClip): Promise<boolean> => {
       const exists = () => ctx.db.prepare('SELECT 1 FROM clips WHERE remote_id = ?').get(item.id);
       if (exists()) return true;
+      // Peut-être le clip que ce PC est en train d'envoyer : on attend de le savoir
+      // plutôt que de le rajouter en double (repris au passage suivant).
+      if (item.source === 'app' && sending > 0) return false;
       // Fichiers envoyés par la zone « Mini cloud » du bureau : déjà sur ce PC.
       if (item.source === 'minicloud') return true;
       let id: string | null;
@@ -544,6 +565,7 @@ export function createClipboardMainModule(): MainToolModule {
         });
         if (!res.ok) break;
         const body = (await res.json()) as { items: RemoteClip[]; hasMore?: boolean };
+        syncOk = true;
         const paged = typeof body.hasMore === 'boolean';
         if (!paged) body.items.reverse();
         for (const item of body.items) {
@@ -569,8 +591,8 @@ export function createClipboardMainModule(): MainToolModule {
   };
 
   let activeSync: Promise<number> | null = null;
-  const syncFromServer = (): Promise<number> => {
-    activeSync ??= runSyncFromServer().finally(() => { activeSync = null; });
+  const syncFromServer = (asked = false): Promise<number> => {
+    activeSync ??= runSyncFromServer(asked).finally(() => { activeSync = null; });
     return activeSync;
   };
 
@@ -604,6 +626,7 @@ export function createClipboardMainModule(): MainToolModule {
           created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_clips_created ON clips(created_at);
+        CREATE INDEX IF NOT EXISTS idx_clips_remote ON clips(remote_id);
         CREATE TABLE IF NOT EXISTS clip_folders (
           id         TEXT PRIMARY KEY,
           name       TEXT NOT NULL,
@@ -702,7 +725,6 @@ export function createClipboardMainModule(): MainToolModule {
         const row = getRow(id);
         if (!row) return;
         copyToClipboard(row);
-        ctx.notify(ctx.i18n.t('clips.copied'));
       });
 
       ipcMain.handle('clips:pin', (_event, id: string, pinned: boolean) => {
@@ -887,7 +909,8 @@ export function createClipboardMainModule(): MainToolModule {
           const row = getRow(id);
           if (!row) return { ok: false, error: 'gone' };
           try {
-            await sendOne(row);
+            sending += 1;
+            await sendOne(row).finally(() => { sending -= 1; });
             ctx.broadcast('clips:changed');
             ctx.notify(ctx.i18n.t('clips.sent'));
             return { ok: true };
@@ -907,7 +930,11 @@ export function createClipboardMainModule(): MainToolModule {
         }
       );
 
-      ipcMain.handle('clips:syncNow', async () => syncFromServer().catch(() => 0));
+      // -1 : le site n'a pas répondu
+      ipcMain.handle('clips:syncNow', async () => {
+        const n = await syncFromServer(true).catch(() => 0);
+        return n === 0 && !syncOk ? -1 : n;
+      });
 
       ipcMain.handle('clips:getSettings', () => getSettings());
       ipcMain.handle('clips:setSettings', (_event, patch: Partial<ClipsSettings>) => {
@@ -924,25 +951,33 @@ export function createClipboardMainModule(): MainToolModule {
       );
       ctx.registerLocalCommand('clips.copyLast', () => {
         const row = ctx.db
-          .prepare('SELECT * FROM clips ORDER BY created_at DESC LIMIT 1')
+          .prepare("SELECT * FROM clips WHERE kind IN ('text', 'image') ORDER BY created_at DESC LIMIT 1")
           .get() as ClipRow | undefined;
-        if (row) {
-          copyToClipboard(row);
-          ctx.notify(ctx.i18n.t('clips.copied'));
-        }
+        if (row) copyToClipboard(row);
       });
       ctx.registerLocalCommand('clips.pinCurrent', () => {
         // capture immédiate du presse-papiers courant, puis épingle
+        // (déjà dans la liste le plus souvent : on épingle celui-là, sans double)
+        const last = (kind: 'text' | 'image'): string | null =>
+          (ctx.db.prepare('SELECT id FROM clips WHERE kind = ? ORDER BY created_at DESC LIMIT 1').get(kind) as
+            | { id: string }
+            | undefined)?.id ?? null;
         const text = clipboard.readText();
         let id: string | null = null;
         if (text && text.trim().length > 0) {
+          const known = textSignature(text) === lastSignature ? last('text') : null;
+          const same = known && getRow(known)?.content === text.slice(0, MAX_TEXT_CHARS);
           lastSignature = textSignature(text);
-          id = insertText(text, 'local', null);
+          id = same ? known : insertText(text, 'local', null);
         } else {
           const image = clipboard.readImage();
           if (!image.isEmpty()) {
-            lastSignature = imageSignature(image);
-            id = insertImage(image, 'local', null);
+            const signature = imageSignature(image);
+            const known = signature === lastSignature ? last('image') : null;
+            const { path: file } = (known && getRow(known)) || { path: null };
+            const same = file && fs.existsSync(file) && imageSignature(nativeImage.createFromPath(file)) === signature;
+            lastSignature = signature;
+            id = same ? known : insertImage(image, 'local', null);
           }
         }
         if (id) {

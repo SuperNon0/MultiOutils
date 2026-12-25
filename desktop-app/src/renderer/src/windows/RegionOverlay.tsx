@@ -144,6 +144,7 @@ export function RegionOverlay({ displayId }: { displayId: string }): ReactNode {
           src={shot.dataUrl}
           alt=""
           draggable={false}
+          onLoad={(e) => void e.currentTarget.decode().catch(() => undefined).then(() => window.api.overlay.painted())}
         />
       )}
 

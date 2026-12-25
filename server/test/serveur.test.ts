@@ -154,6 +154,105 @@ describe('Jeton mo_ et pages', () => {
     assert.equal((await fetch(`${B}/media/srv_eeeeeeeeeeee`)).ok, false, 'toujours refusée sans personne vérifiée');
   });
 
+  const moi = { 'X-Passerelle-Cle': CLE, 'X-Authentik-Email': 'essai@exemple.fr', 'X-Authentik-Username': 'essai' };
+  const page = async (q: string): Promise<string> => {
+    const r = await fetch(`${B}/${q}`, { headers: moi });
+    assert.equal(r.status, 200, q);
+    return r.text();
+  };
+  const envoyer = (fichier: Blob, nom: string, meta?: unknown): Promise<Response> => {
+    const form = new FormData();
+    form.append('file', fichier, nom);
+    if (meta !== undefined) form.append('meta', JSON.stringify(meta));
+    return fetch(`${B}/api/${meta === undefined ? 'clips' : 'captures'}`, { method: 'POST', headers: auth(), body: form });
+  };
+
+  test("les pages montrent et filtrent les jours à l'heure de Paris", async () => {
+    db.prepare('INSERT INTO captures (id, filename, path, created_at, folder, tags) VALUES (?, ?, ?, ?, ?, ?)').run(
+      'srv_ffffffffffff', 'minuit.png', path.join(uploadsDir, 'srv_aaaaaaaaaaaa.png'), '2025-07-14T22:30:00.000Z', 'Heures', '[]'
+    );
+    assert.ok((await page('?folder=Heures')).includes('15/07/2025 00:30'));
+    assert.ok((await page('?from=2025-07-15&to=2025-07-15')).includes('srv_ffffffffffff'));
+    assert.ok(!(await page('?from=2025-07-14&to=2025-07-14')).includes('srv_ffffffffffff'));
+    await page('?from=nimporte');
+    const csp = (await fetch(`${B}/`, { headers: moi })).headers.get('content-security-policy') ?? '';
+    assert.match(csp, /connect-src 'self' https:\/\/super-nono\.cc;/, 'la barre commune peut prendre le logo du site');
+    assert.match(csp, /style-src 'self';/);
+    // L'API du logiciel PC garde ses jours en temps universel.
+    const api = (await (await fetch(`${B}/api/captures?from=2025-07-14&to=2025-07-14`, { headers: auth() })).json()) as { total: number };
+    assert.equal(api.total, 1);
+  });
+
+  test('noms accentués gardés, extension simplifiée, métadonnées étranges sans reste sur le disque', async () => {
+    const r = await envoyer(new Blob(['contenu']), 'Été à la mer.pdf');
+    assert.equal(r.status, 201);
+    const { id } = (await r.json()) as { id: string };
+    const clip = db.prepare('SELECT filename, path FROM clips WHERE id = ?').get(id) as { filename: string; path: string };
+    assert.equal(clip.filename, 'Été à la mer.pdf');
+    assert.equal(path.extname(clip.path), '.pdf');
+    assert.ok((await page('clips')).includes('Été à la mer.pdf'));
+
+    const image = new Blob(['png'], { type: 'image/png' });
+    assert.equal((await envoyer(image, 'a.png', null)).status, 400, 'métadonnées « null »');
+    assert.equal((await envoyer(image, 'a.png', { filename: 'b.png', width: 'large', folder: { a: 1 } })).status, 201);
+    assert.deepEqual(fs.readdirSync(path.join(uploadsDir, '.tmp')), []);
+  });
+
+  test('miniatures : légères, gardées, effacées avec leur image', async () => {
+    const { default: sharp } = await import('sharp');
+    const bruit = Buffer.alloc(1200 * 900 * 3, 0).map(() => Math.random() * 255);
+    const png = await sharp(bruit, { raw: { width: 1200, height: 900, channels: 3 } }).png().toBuffer();
+    const envoi = await envoyer(new Blob([new Uint8Array(png)], { type: 'image/png' }), 'x.png', { filename: 'bruit.png' });
+    const { id } = (await envoi.json()) as { id: string };
+    const mini = await fetch(`${B}/media/${id}?mini=1`, { headers: moi });
+    assert.equal(mini.headers.get('content-type'), 'image/webp');
+    const taille = await sharp(Buffer.from(await mini.arrayBuffer())).metadata();
+    assert.deepEqual([taille.width, taille.height], [640, 480]);
+    assert.equal((await (await fetch(`${B}/media/${id}`, { headers: moi })).arrayBuffer()).byteLength, png.length, "l'original ne change pas");
+    assert.equal((await fetch(`${B}/media/${id}?mini=1`)).status, 401, 'refusée sans personne vérifiée');
+    const garde = path.join(DONNEES, 'miniatures', `${id}.webp`);
+    assert.ok(fs.existsSync(garde));
+    assert.equal((await fetch(`${B}/api/captures/${id}`, { method: 'DELETE', headers: auth() })).status, 200);
+    assert.ok(!fs.existsSync(garde));
+
+    // Image illisible : l'original est servi tel quel.
+    fs.writeFileSync(path.join(uploadsDir, 'srv_aaaaaaaaaaab.png'), Buffer.alloc(60_000, 1));
+    db.prepare('INSERT INTO captures (id, filename, path, created_at, tags) VALUES (?, ?, ?, ?, ?)').run(
+      'srv_aaaaaaaaaaab', 'cassee.png', path.join(uploadsDir, 'srv_aaaaaaaaaaab.png'), '2025-01-01T10:00:00.000Z', '[]'
+    );
+    const cassee = await fetch(`${B}/media/srv_aaaaaaaaaaab?mini=1`, { headers: moi });
+    assert.equal((await cassee.arrayBuffer()).byteLength, 60_000);
+  });
+
+  test('page Clips : longs textes coupés dans la liste, texte trop long refusé', async () => {
+    const debut = 'Début. ';
+    const r = await fetch(`${B}/api/clips`, {
+      method: 'POST',
+      headers: { ...auth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: `${debut}${'x'.repeat(100_000)}FIN`, tags: ['long'] })
+    });
+    const { id } = (await r.json()) as { id: string };
+    const html = await page('clips?tag=long');
+    assert.ok(html.includes('data-long') && html.includes(debut) && !html.includes('xFIN'));
+    assert.ok(html.length < 20_000, `page légère (${html.length})`);
+    assert.ok((await (await fetch(`${B}/clips/${id}/raw`, { headers: moi })).text()).endsWith('xFIN'));
+
+    const trop = await fetch(`${B}/clips/deposer`, {
+      method: 'POST', redirect: 'manual',
+      headers: { ...moi, 'Sec-Fetch-Site': 'same-origin' }, body: new URLSearchParams({ text: 'a'.repeat(256_001) })
+    });
+    assert.equal(trop.status, 413);
+    assert.match(await trop.text(), /Rien n&#39;a été enregistré|Rien n'a été enregistré/);
+  });
+
+  test('un jeton révoqué est refusé tout de suite, même juste après avoir servi', async () => {
+    const autre = await createToken('à révoquer');
+    const h = { Authorization: `Bearer ${autre.token}` };
+    for (let i = 0; i < 2; i++) assert.equal((await fetch(`${B}/api/clips?since=9`, { headers: h })).status, 200);
+    db.prepare('UPDATE api_tokens SET revoked = 1 WHERE id = ?').run(autre.id);
+    assert.equal((await fetch(`${B}/api/clips?since=9`, { headers: h })).status, 401);
+  });
+
   test('sans jeton ou avec un faux : 401, sauf /api/health', async () => {
     for (const u of ['/api/captures?page=1', '/api/clips?since=', '/api/clips/clip_bbbbbbbbbbbb/raw', '/api/nouvelle-route']) {
       assert.equal((await fetch(`${B}${u}`)).status, 401, u);

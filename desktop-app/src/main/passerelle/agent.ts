@@ -197,26 +197,37 @@ export class AgentLogiciel {
       const debut = Date.now();
       enfant.on('error', (err) => {
         noterErreur({ message: "L'agent du panel ne démarre pas", detail: err.message, chemin: 'agent' });
+        // Jamais lancé : pas d'événement « exit » à attendre pour réessayer.
+        if (enfant.pid === undefined) this.prevoirRelance(enfant);
       });
       enfant.on('exit', (code) => {
-        if (this.enfant === enfant) this.enfant = null;
         if (this.arret) return;
         // tourné plus de 5 minutes : on repart du plus court délai
         if (Date.now() - debut > 5 * 60_000) this.essais = 0;
         if (code !== 0 && this.essais >= 2) {
           noterErreur({ message: `L'agent du panel s'est arrêté (code ${code ?? '?'})`, chemin: 'agent' });
         }
-        const attente = RELANCE_MS[Math.min(this.essais++, RELANCE_MS.length - 1)];
-        this.minuteur = setTimeout(() => this.lancer(), attente);
+        this.prevoirRelance(enfant);
       });
     } catch (err) {
       noterErreur({ message: "L'agent du panel ne démarre pas", detail: String(err), chemin: 'agent' });
     }
   }
 
+  private prevoirRelance(enfant: ChildProcess): void {
+    if (this.enfant === enfant) this.enfant = null;
+    if (this.arret || this.minuteur) return;
+    const attente = RELANCE_MS[Math.min(this.essais++, RELANCE_MS.length - 1)];
+    this.minuteur = setTimeout(() => {
+      this.minuteur = null;
+      this.lancer();
+    }, attente);
+  }
+
   arreter(): void {
     this.arret = true;
     if (this.minuteur) clearTimeout(this.minuteur);
+    this.minuteur = null;
     if (this.sonde) clearInterval(this.sonde);
     this.veille?.close();
     this.veille = null;

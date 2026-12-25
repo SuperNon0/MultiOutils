@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { newColorId, type ColorFolder, type ColorLibrary, type SavedColor } from '../../../../common/colors';
-import { ui } from '../../encre/ui';
+import { Aide, ui } from '../../encre/ui';
 import { useHost } from '../../host/context';
 import { Icon } from '../../host/Icon';
 import { RegLigne, RegSec } from '../../host/reglages';
@@ -132,7 +132,9 @@ export function ColorPickerPanel(): ReactNode {
   return (
     <div className="panel">
       <div className="page-h">
-        <h1 className="page-t">{t('colorpicker.title')}</h1>
+        <h1 className="page-t">
+          {t('colorpicker.title')} <Aide titre={t('colorpicker.title')} texte={t('colorpicker.help')} />
+        </h1>
         <div className="ligne capture-bar">
           <div className="seg reg-seg" role="group" aria-label={t('colorpicker.format')}>
             {(['hex', 'rgb', 'hsl'] as const).map((f) => (
@@ -173,7 +175,6 @@ export function ColorPickerPanel(): ReactNode {
           </button>
         </div>
       </div>
-      <p className="intro-p">{t('colorpicker.help')}</p>
 
         {current && (
           <button

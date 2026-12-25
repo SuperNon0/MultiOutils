@@ -10,7 +10,7 @@ import {
 import type { ColorShot } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { captureDisplays, hideAppWindows } from '../../screen-utils';
-import { loadRenderer, preloadPath } from '../../windows';
+import { loadRenderer, preloadPath, showWhenPainted } from '../../windows';
 
 export interface PickedColor {
   r: number;
@@ -143,10 +143,7 @@ export function createColorPickerMainModule(): MainToolModule {
       win.setAlwaysOnTop(true, 'screen-saver');
       win.setBounds(display.bounds);
       loadRenderer(win, `eyedropper/${display.id}`);
-      win.once('ready-to-show', () => {
-        win.show();
-        if (display.id === cursorDisplayId) win.focus();
-      });
+      showWhenPainted(win, display.id === cursorDisplayId);
       overlays.push(win);
     }
   };

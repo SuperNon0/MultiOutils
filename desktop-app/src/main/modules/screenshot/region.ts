@@ -1,7 +1,7 @@
 import { BrowserWindow, screen } from 'electron';
 import type { Display, NativeImage } from 'electron';
 import type { RegionPurpose, RegionRect, RegionShot } from '../../../common/types';
-import { loadRenderer, preloadPath } from '../../windows';
+import { loadRenderer, preloadPath, showWhenPainted } from '../../windows';
 import { captureDisplays, clamp, hideAppWindows } from './utils';
 
 interface Shot {
@@ -103,10 +103,7 @@ export class RegionFlow {
       win.setAlwaysOnTop(true, 'screen-saver');
       win.setBounds(display.bounds);
       loadRenderer(win, `region/${display.id}`);
-      win.once('ready-to-show', () => {
-        win.show();
-        if (display.id === cursorDisplayId) win.focus();
-      });
+      showWhenPainted(win, display.id === cursorDisplayId);
       this.overlays.push(win);
     }
   }

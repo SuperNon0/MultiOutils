@@ -57,8 +57,24 @@ export function setCloseToTray(value: boolean): void {
   closeToTray = value;
 }
 
+const guarded = new WeakSet<BrowserWindow>();
+
+/**
+ * Nos fenêtres ne quittent jamais nos pages : un lien ou un fichier déposé par
+ * mégarde remplacerait l'interface par son contenu.
+ */
+function guardNavigation(win: BrowserWindow): void {
+  if (guarded.has(win)) return;
+  guarded.add(win);
+  const bare = (url: string): string => url.split('#')[0];
+  win.webContents.on('will-navigate', (event, url) => {
+    if (bare(url) !== bare(win.webContents.getURL())) event.preventDefault();
+  });
+}
+
 /** Charge une « route » du renderer (dev server en dev, fichier en prod). */
 export function loadRenderer(win: BrowserWindow, hash = ''): void {
+  guardNavigation(win);
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (devUrl) {
     void win.loadURL(hash ? `${devUrl}#/${hash}` : devUrl);
@@ -67,6 +83,27 @@ export function loadRenderer(win: BrowserWindow, hash = ''): void {
       hash: hash ? `/${hash}` : undefined
     });
   }
+}
+
+/** Un calque plein écran attend son image au plus ce temps avant de s'afficher quand même. */
+const PAINT_WAIT_MS = 700;
+
+/**
+ * Affiche un calque plein écran (zone, pipette) quand l'écran figé y est dessiné,
+ * et pas avant : il apparaissait noir un instant, comme un clignotement.
+ */
+export function showWhenPainted(win: BrowserWindow, focus: boolean): void {
+  let timer: NodeJS.Timeout | null = null;
+  const show = (): void => {
+    if (timer) clearTimeout(timer);
+    if (win.isDestroyed() || win.isVisible()) return;
+    win.show();
+    if (focus) win.focus();
+  };
+  win.webContents.ipc.once('overlay:painted', show);
+  win.once('ready-to-show', () => {
+    timer = setTimeout(show, PAINT_WAIT_MS);
+  });
 }
 
 const PRELOAD = join(__dirname, '../preload/index.js');
@@ -112,7 +149,7 @@ export function createMainWindow(show = true): BrowserWindow {
 
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
 

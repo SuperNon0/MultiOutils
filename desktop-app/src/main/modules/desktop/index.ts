@@ -1478,9 +1478,11 @@ export function createDesktopMainModule(): MainToolModule {
         ctx.broadcast('desktop:notes:changed');
         return true;
       });
-      ipcMain.on('desktop:zone:note', (e, text: unknown) => {
+      ipcMain.on('desktop:zone:note', (e, id: unknown, text: unknown) => {
         const host = hostOfSender(e);
-        const z = host ? activeOf(host) : undefined;
+        // La note est désignée par son nom : un changement d'onglet juste après
+        // la frappe écrivait sinon le texte dans l'autre note.
+        const z = host ? groupOf(zones, host.id).find((o) => o.id === id) : undefined;
         if (!z || z.widget !== 'notes' || typeof text !== 'string') return;
         // Pas de setZones : la fenêtre a déjà le texte ; on enregistre seulement.
         zones = zones.map((o) => (o.id === z.id ? { ...o, note: text.slice(0, 20_000) } : o));

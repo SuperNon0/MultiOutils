@@ -121,7 +121,8 @@ export class SoundPlayer {
       this.window.webContents.send('audio:engine', message);
       for (const queued of this.pending.splice(0)) this.window.webContents.send('audio:engine', queued);
     } else if (message.type === 'play') {
-      this.pending = [message];
+      // Sons superposés : tous partent une fois la fenêtre prête, sinon seul le dernier compte.
+      this.pending = message.overlap ? [...this.pending, message] : [message];
     } else if (message.type === 'stop') {
       this.pending = [];
     }

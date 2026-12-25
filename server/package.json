@@ -1,6 +1,6 @@
 {
   "name": "@multioutils/server",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "MultiOutils — serveur auto-hébergé (API + consultation web à distance), branché au panel de la Passerelle",
   "type": "module",
@@ -29,5 +29,8 @@
     "@types/node": "^20.19.0",
     "tsx": "^4.19.2",
     "typescript": "^5.9.2"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
   }
 }

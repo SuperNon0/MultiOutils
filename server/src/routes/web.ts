@@ -1,20 +1,22 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import fs from 'node:fs';
-import path from 'node:path';
+import { dateFr, debutDuJour, jourValide } from '../dates.ts';
 import { getDb, parseTags, type ServerCapture, type ServerClip } from '../db.ts';
-import { uploadsDir } from '../env.ts';
-import { aide, dateFr, e, filtersBlock, ic, layout, messagePage, selectField } from '../html.ts';
-import { getMaxUploadMb, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
+import { aide, e, filtersBlock, ic, layout, messagePage, selectField } from '../html.ts';
+import { envoisDir, getMaxUploadMb, nomPropre, rejectIfTooLarge, UPLOAD_CEILING_MB } from '../uploads.ts';
 import {
   ALLOWED_MIME,
   CACHE_IMAGE,
+  envoyerMiniature,
   insertFileClip,
   insertImageClip,
   insertTextClip,
+  MAX_CLIP_TEXT,
   organizeClip,
   queryCaptures,
-  sendClipRaw
+  sendClipRaw,
+  supprimer
 } from './api.ts';
 
 /**
@@ -26,30 +28,36 @@ import {
  */
 export const webRouter = Router();
 
+/** Dossiers et étiquettes déjà utilisés, pour les listes des filtres. */
+function valeursDesFiltres(table: 'captures' | 'clips'): { dossiers: Set<string>; etiquettes: Set<string> } {
+  const db = getDb();
+  const lire = (colonne: 'folder' | 'tags'): string[] =>
+    db.prepare(`SELECT DISTINCT ${colonne} FROM ${table} WHERE ${colonne} IS NOT NULL`).pluck().all() as string[];
+  return {
+    dossiers: new Set(lire('folder').filter(Boolean)),
+    etiquettes: new Set(lire('tags').flatMap(parseTags))
+  };
+}
+
 // ── Galerie (docs/00 §7.1 : filtres dossier/tag/date, responsive) ───────
 
 webRouter.get('/', (req, res) => {
   const filters = {
     folder: req.query.folder ? String(req.query.folder) : undefined,
     tag: req.query.tag ? String(req.query.tag) : undefined,
-    from: req.query.from ? String(req.query.from) : undefined,
-    to: req.query.to ? String(req.query.to) : undefined,
+    from: jourValide(req.query.from),
+    to: jourValide(req.query.to),
     tagExact: true,
     page: Number(req.query.page ?? 1)
   };
-  const { items, total, page, pages } = queryCaptures(filters);
-
-  // valeurs de filtres existantes (petite échelle : parcours en mémoire)
-  const all = getDb().prepare('SELECT folder, tags FROM captures').all() as Array<{
-    folder: string | null;
-    tags: string | null;
-  }>;
-  const folderSet = new Set<string>();
-  const tagSet = new Set<string>();
-  for (const row of all) {
-    if (row.folder) folderSet.add(row.folder);
-    for (const tag of parseTags(row.tags)) tagSet.add(tag);
-  }
+  // Les jours choisis sont ceux de Paris, comme les heures affichées.
+  const { items, total, page, pages } = queryCaptures({
+    ...filters,
+    from: filters.from && debutDuJour(filters.from),
+    to: undefined,
+    avant: filters.to && debutDuJour(filters.to, 1)
+  });
+  const { dossiers: folderSet, etiquettes: tagSet } = valeursDesFiltres('captures');
 
   type Filters = typeof filters;
   const qs = (p: number, without?: keyof Filters): string => {
@@ -73,10 +81,10 @@ webRouter.get('/', (req, res) => {
     .map((c) => {
       const tags = parseTags(c.tags);
       return `<a class="mo-shot" href="/captures/${e(c.id)}">
-        <span class="mo-shot-img"><img src="/media/${e(c.id)}" alt="${e(c.filename)}" loading="lazy"></span>
+        <span class="mo-shot-img"><img src="/media/${e(c.id)}?mini=1" alt="${e(c.filename)}" loading="lazy" decoding="async"></span>
         <span class="mo-shot-meta">
           <b class="mo-shot-nom">${e(c.filename)}</b>
-          <span class="mo-shot-sous">${dateFr(c.created_at)}${c.folder ? ` · ${e(c.folder)}` : ''}</span>
+          <span class="mo-shot-sous">${e(dateFr(c.created_at))}${c.folder ? ` · ${e(c.folder)}` : ''}</span>
           ${tags.length > 0 ? `<span class="mo-shot-tags">${tags.map((t) => `<span class="mo-etq">${e(t)}</span>`).join('')}</span>` : ''}
         </span>
       </a>`;
@@ -146,7 +154,7 @@ webRouter.get('/captures/:id', (req, res) => {
             data-confirmer="Cette capture sera supprimée du serveur. Le logiciel garde sa copie locale."
             data-titre="Supprimer la capture ?" data-ok="Supprimer" data-danger></form>
       <div class="chips mo-infos">
-        <span class="chip">${ic('cal', 's16')}${dateFr(c.created_at)}</span>
+        <span class="chip">${ic('cal', 's16')}${e(dateFr(c.created_at))}</span>
         ${c.width && c.height ? `<span class="chip">${ic('layers', 's16')}${c.width} × ${c.height}</span>` : ''}
         ${c.folder ? `<a class="chip" href="/?folder=${encodeURIComponent(c.folder)}">${ic('lib', 's16')}${e(c.folder)}</a>` : ''}
         ${tags.map((t) => `<a class="chip" href="/?tag=${encodeURIComponent(t)}">${ic('hash', 's16')}${e(t)}</a>`).join('')}
@@ -158,17 +166,7 @@ webRouter.get('/captures/:id', (req, res) => {
 });
 
 webRouter.post('/captures/:id/delete', (req, res) => {
-  const row = getDb()
-    .prepare('SELECT path FROM captures WHERE id = ?')
-    .get(req.params.id) as { path: string } | undefined;
-  if (row) {
-    getDb().prepare('DELETE FROM captures WHERE id = ?').run(req.params.id);
-    try {
-      fs.unlinkSync(row.path);
-    } catch {
-      // fichier déjà absent
-    }
-  }
+  supprimer('captures', req.params.id);
   res.redirect('/');
 });
 
@@ -180,7 +178,7 @@ webRouter.post('/captures/:id/delete', (req, res) => {
 // reste bornée par le plafond fixe (sécurité) puis par la limite réglable
 // (rejectIfTooLarge, vérifiée dans le handler).
 const clipUpload = multer({
-  dest: path.join(uploadsDir, '.tmp'),
+  dest: envoisDir,
   limits: { fileSize: UPLOAD_CEILING_MB * 1024 * 1024 }
 });
 
@@ -199,41 +197,47 @@ function sourceOf(source: string | null): { label: string; icone: string } {
   return { label: 'Logiciel PC', icone: 'tv' };
 }
 
-/** Nombre de clips affichés par « page » sur /clips. */
-const CLIPS_PAGE = 200;
+/** Nombre de clips affichés d'un coup sur /clips. */
+const CLIPS_PAGE = 60;
+/** Au-delà, la liste ne montre que le début du texte ; site.js va chercher la suite. */
+const DEBUT_TEXTE = 2000;
+
+/** Un clip de la liste : le texte y est coupé, `longueur` dit sa vraie taille. */
+type ClipListe = Omit<ServerClip, 'path'> & { longueur: number | null };
 
 webRouter.get('/clips', (req, res) => {
   const filterFolder = req.query.folder ? String(req.query.folder) : '';
   const filterTag = req.query.tag ? String(req.query.tag) : '';
 
-  // Affichage par pages de 200 ; « Afficher plus » augmente la limite.
+  // « Afficher plus » augmente la limite.
   const limit = Math.min(Math.max(Number(req.query.n) || CLIPS_PAGE, CLIPS_PAGE), 5000);
   const db = getDb();
 
-  // Choix des filtres calculés sur TOUS les clips (colonnes légères seulement).
-  const folderSet = new Set<string>();
-  const tagSet = new Set<string>();
-  for (const row of db.prepare('SELECT folder, tags FROM clips').iterate() as Iterable<
-    Pick<ServerClip, 'folder' | 'tags'>
-  >) {
-    if (row.folder) folderSet.add(row.folder);
-    for (const tag of parseTags(row.tags)) tagSet.add(tag);
-  }
+  const { dossiers: folderSet, etiquettes: tagSet } = valeursDesFiltres('clips');
 
   // Filtres appliqués AVANT la limite : les anciens clips restent accessibles.
-  const clips: ServerClip[] = [];
-  let more = false;
-  const stmt = filterFolder
-    ? db.prepare('SELECT * FROM clips WHERE folder = ? ORDER BY created_at DESC')
-    : db.prepare('SELECT * FROM clips ORDER BY created_at DESC');
-  for (const clip of (filterFolder ? stmt.iterate(filterFolder) : stmt.iterate()) as Iterable<ServerClip>) {
-    if (filterTag && !parseTags(clip.tags).includes(filterTag)) continue;
-    if (clips.length >= limit) {
-      more = true;
-      break;
-    }
-    clips.push(clip);
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (filterFolder) {
+    where.push('folder = ?');
+    params.push(filterFolder);
   }
+  if (filterTag) {
+    where.push(
+      "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(clips.tags) THEN clips.tags ELSE '[]' END) WHERE value = ?)"
+    );
+    params.push(filterTag);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) FROM clips ${clause}`).pluck().get(...params) as number;
+  const clips = db
+    .prepare(
+      `SELECT id, kind, substr(content, 1, ${DEBUT_TEXTE}) AS content, length(content) AS longueur,
+              filename, size_bytes, source, folder, tags, mime, created_at
+       FROM clips ${clause} ORDER BY created_at DESC LIMIT ?`
+    )
+    .all(...params, limit) as ClipListe[];
+  const more = total > clips.length;
 
   const href = (folder: string, tag: string, n?: number): string => {
     const p = new URLSearchParams();
@@ -252,6 +256,8 @@ webRouter.get('/clips', (req, res) => {
       const src = sourceOf(clip.source);
       const tags = parseTags(clip.tags);
       const id = e(clip.id);
+      const nom = nomPropre(clip.filename ?? '');
+      const long = (clip.longueur ?? 0) > DEBUT_TEXTE;
       // Un bouton principal au plus ; le reste dans le menu « ⋯ ».
       const principal =
         clip.kind === 'text'
@@ -259,22 +265,26 @@ webRouter.get('/clips', (req, res) => {
           : `<a class="btn sm" href="/clips/${id}/raw?download=1" download>${ic('download', 's16')}Télécharger</a>`;
       const body =
         clip.kind === 'text'
-          ? `<pre class="mo-clip-text" data-clip>${e(clip.content ?? '')}</pre>`
+          ? `<pre class="mo-clip-text" data-clip${long ? ' data-long' : ''}>${e(clip.content ?? '')}${long ? '…' : ''}</pre>${
+              long
+                ? `<button class="btn sm gh mo-clip-suite" type="button" data-agrandir>${ic('external', 's16')}Tout le texte (${(clip.longueur ?? 0).toLocaleString('fr-FR')} caractères)</button>`
+                : ''
+            }`
           : clip.kind === 'image'
             ? `<a class="mo-clip-img" href="/clips/${id}/raw" target="_blank" rel="noopener">
-                 <img src="/clips/${id}/raw" alt="${e(clip.filename ?? '')}" loading="lazy">
+                 <img src="/clips/${id}/raw?mini=1" alt="${e(nom)}" loading="lazy" decoding="async">
                </a>`
             : `<a class="mo-clip-file" href="/clips/${id}/raw?download=1">
                  <span class="li-ic">${ic('download', 's18')}</span>
-                 <span class="tx"><b>${e(clip.filename ?? 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'}</small></span>
+                 <span class="tx"><b>${e(nom || 'fichier')}</b><small>${clip.size_bytes ? humanSize(clip.size_bytes) : 'Fichier'}</small></span>
                </a>`;
       const org = `${clip.folder ? `<a class="mo-etq" href="${e(href(clip.folder, ''))}">${ic('lib', 's16')}${e(clip.folder)}</a>` : ''}${tags
         .map((tg) => `<a class="mo-etq" href="${e(href('', tg))}">#${e(tg)}</a>`)
         .join('')}`;
-      return `<article class="carte mo-clip" data-clip-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
+      return `<article class="carte mo-clip" id="${id}" data-clip-id="${id}" data-folder="${e(clip.folder ?? '')}" data-tags="${e(JSON.stringify(tags))}">
         <div class="mo-clip-h">
           <span class="li-ic">${ic(src.icone, 's18')}</span>
-          <span class="tx"><b>${src.label}</b><small>${dateFr(clip.created_at)}${clip.filename && clip.kind !== 'file' ? ` · ${e(clip.filename)}` : ''}</small></span>
+          <span class="tx"><b>${src.label}</b><small>${e(dateFr(clip.created_at))}${nom && clip.kind !== 'file' ? ` · ${e(nom)}` : ''}</small></span>
           ${principal}
           <button class="btn sm ico gh" type="button" data-mo-menu="menu-${id}" aria-label="Plus d'actions" title="Plus d'actions">${ic('dots', 's16')}</button>
         </div>
@@ -301,13 +311,13 @@ webRouter.get('/clips', (req, res) => {
     layout(
       'Clips',
       `<div class="page-h">
-        <h1 class="page-t">Clips<span class="n">${clips.length}${more ? '+' : ''}</span></h1>
+        <h1 class="page-t">Clips<span class="n">${total}</span></h1>
         ${aide('Clips', "Les textes, photos et fichiers partagés depuis ton iPhone (menu Partager), la page Déposer ou le logiciel. Le logiciel PC les récupère tout seul toutes les 30 secondes.")}
         <a class="btn sm pri" href="/clips/deposer">${ic('plus', 's16')}Déposer</a>
       </div>
       ${filtersBlock({ id: 'filtres-clips', action: '/clips', champs, resetHref: '/clips', actifs })}
       ${clips.length === 0 ? empty : `<div class="mo-grille-clips">${rows}</div>`}
-      ${more ? `<div class="ligne"><a class="btn sm" href="${e(href(filterFolder, filterTag, limit + CLIPS_PAGE))}">${ic('chevd', 's16')}Afficher plus de clips</a></div>` : ''}`,
+      ${more ? `<div class="ligne"><a class="btn sm" href="${e(href(filterFolder, filterTag, limit + CLIPS_PAGE))}#${e(clips.at(-1)?.id)}">${ic('chevd', 's16')}Afficher plus de clips</a></div>` : ''}`,
       { active: 'clips' }
     )
   );
@@ -370,18 +380,22 @@ webRouter.get('/clips/deposer', (_req, res) => {
   );
 });
 
+function refuserTropGros(res: Response): void {
+  res.status(413).send(
+    messagePage({
+      titre: 'Fichier trop volumineux',
+      texte: `La limite est de ${getMaxUploadMb()} Mo. Elle se règle dans Paramètres → Envois.`,
+      icone: 'alert',
+      retour: { href: '/clips/deposer', label: 'Réessayer' },
+      active: 'deposer'
+    })
+  );
+}
+
 webRouter.post('/clips/deposer', clipUpload.single('file'), (req, res) => {
   if (req.file) {
     if (rejectIfTooLarge(req.file)) {
-      res.status(413).send(
-        messagePage({
-          titre: 'Fichier trop volumineux',
-          texte: `La limite est de ${getMaxUploadMb()} Mo. Elle se règle dans Paramètres → Envois.`,
-          icone: 'alert',
-          retour: { href: '/clips/deposer', label: 'Réessayer' },
-          active: 'deposer'
-        })
-      );
+      refuserTropGros(res);
       return;
     }
     // Types connus décodables en miniature côté app → 'image' ; sinon 'file'.
@@ -389,25 +403,25 @@ webRouter.post('/clips/deposer', clipUpload.single('file'), (req, res) => {
     else insertFileClip(req.file, 'web');
   } else {
     const text = String((req.body as Record<string, string>).text ?? '').trim();
+    if (text.length > MAX_CLIP_TEXT) {
+      res.status(413).send(
+        messagePage({
+          titre: 'Texte trop long',
+          texte: `Un clip garde ${MAX_CLIP_TEXT.toLocaleString('fr-FR')} caractères au plus, et ce texte en a ${text.length.toLocaleString('fr-FR')}. Rien n'a été enregistré : dépose-le plutôt en fichier.`,
+          icone: 'alert',
+          retour: { href: '/clips/deposer', label: 'Retour' },
+          active: 'deposer'
+        })
+      );
+      return;
+    }
     if (text) insertTextClip(text, 'web');
   }
   res.redirect('/clips');
 });
 
 webRouter.post('/clips/:id/delete', (req, res) => {
-  const clip = getDb()
-    .prepare('SELECT path FROM clips WHERE id = ?')
-    .get(req.params.id) as { path: string | null } | undefined;
-  if (clip) {
-    getDb().prepare('DELETE FROM clips WHERE id = ?').run(req.params.id);
-    if (clip.path) {
-      try {
-        fs.unlinkSync(clip.path);
-      } catch {
-        // fichier déjà absent
-      }
-    }
-  }
+  supprimer('clips', req.params.id);
   res.redirect('/clips');
 });
 
@@ -427,7 +441,15 @@ webRouter.get('/media/:id', (req, res) => {
   }
   if ('download' in req.query) {
     res.download(row.path, row.filename);
+  } else if ('mini' in req.query) {
+    void envoyerMiniature(req.params.id, row.path, res);
   } else {
     res.sendFile(row.path, CACHE_IMAGE);
   }
+});
+
+// Au-delà du plafond fixe, l'envoi est coupé avant d'arriver à la page.
+webRouter.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') refuserTropGros(res);
+  else next(err);
 });

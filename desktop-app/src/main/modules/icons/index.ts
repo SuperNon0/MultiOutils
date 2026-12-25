@@ -5,7 +5,7 @@
  * PNG dans le renderer (canvas).
  */
 import { app, clipboard, dialog, ipcMain, nativeImage } from 'electron';
-import { existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   BUILTIN_THEMES,
@@ -83,6 +83,13 @@ export function createIconsMainModule(): MainToolModule {
     } catch (err) {
       console.error('[icons] bibliothèque illisible, on repart de zéro', err);
       state = emptyState();
+      // Le fichier d'origine est mis de côté avant toute écriture : il se répare
+      // peut-être, et il contient toutes les icônes dessinées.
+      try {
+        copyFileSync(file, `${file}.illisible-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      } catch (copyErr) {
+        console.error('[icons] copie de sécurité impossible', copyErr);
+      }
     }
     // Dossier « Hub » (logos de site sur le hub) : créé une fois, jamais supprimé.
     const hub = ensureHubFolder(state);

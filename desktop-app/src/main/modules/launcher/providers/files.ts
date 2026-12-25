@@ -208,7 +208,7 @@ export function createFilesProvider(env: LauncherEnv, searcher: FileSearcher): P
     let dir = full;
     let filter = '';
     try {
-      if (!endsWithSep || !fs.statSync(full).isDirectory()) {
+      if (!endsWithSep || !(await fs.promises.stat(full)).isDirectory()) {
         dir = path.dirname(full);
         filter = path.basename(full);
       }
@@ -272,18 +272,16 @@ export function createFilesProvider(env: LauncherEnv, searcher: FileSearcher): P
       const max = Math.max(10, env.settings().maxResults * 2);
       const paths = await searcher.search(search, max, signal);
       const excluded = compileExcludes(env.settings().excludes);
-      return paths
-        .filter((p) => !excluded(p))
-        .map((p, i) => {
-          let dir = false;
-          try {
-            dir = fs.statSync(p).isDirectory();
-          } catch {
-            // fichier disparu depuis l'indexation
-          }
-          const m = fuzzyMatch(search, path.basename(p), 0);
-          return item(p, dir, Math.max(m.score, 60) + Math.max(0, 20 - i), search, m.indices);
-        });
+      return Promise.all(
+        paths
+          .filter((p) => !excluded(p))
+          .map(async (p, i) => {
+            // lu en parallèle : un disque réseau lent ne fige plus le logiciel
+            const dir = await fs.promises.stat(p).then((s) => s.isDirectory(), () => false);
+            const m = fuzzyMatch(search, path.basename(p), 0);
+            return item(p, dir, Math.max(m.score, 60) + Math.max(0, 20 - i), search, m.indices);
+          })
+      );
     },
 
     execute(it, mode): LauncherOutcome {

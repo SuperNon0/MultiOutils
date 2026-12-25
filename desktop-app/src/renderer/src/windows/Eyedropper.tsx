@@ -38,6 +38,7 @@ export function Eyedropper({ displayId }: { displayId: string }): ReactNode {
     const context = imgRef.current?.getContext('2d', { willReadFrequently: true });
     if (!shot || !context) return;
     context.putImageData(new ImageData(bgraToRgba(shot.pixels), shot.width, shot.height), 0, 0);
+    window.api.overlay.painted();
     sampleCtx.current = context;
   }, [shot]);
 

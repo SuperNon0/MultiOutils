@@ -25,7 +25,7 @@ const keepInside = (e: React.PointerEvent): void => e.stopPropagation();
 export function WidgetBody({ zone, content }: { zone: Zone; content: ZoneContent }): ReactNode {
   switch (zone.widget) {
     case 'notes':
-      return <NotesWidget zone={zone} />;
+      return <NotesWidget key={zone.id} zone={zone} />;
     case 'clips':
       return <ClipsWidget />;
     case 'ha':
@@ -61,20 +61,12 @@ function NotesWidget({ zone }: { zone: Zone }): ReactNode {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    setText(zone.note);
-    latest.current = zone.note;
-    archivedId.current = zone.savedNoteId;
-    setSaved(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zone.id]);
-
   // Brouillon : enregistré 500 ms après la dernière frappe, et à la fermeture.
   useEffect(
     () => () => {
       if (timer.current) {
         clearTimeout(timer.current);
-        window.api.desktop.zone.note(latest.current);
+        window.api.desktop.zone.note(zone.id, latest.current);
       }
     },
     []
@@ -87,7 +79,7 @@ function NotesWidget({ zone }: { zone: Zone }): ReactNode {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      window.api.desktop.zone.note(v);
+      window.api.desktop.zone.note(zone.id, v);
     }, 500);
   };
 
@@ -340,7 +332,12 @@ function ResultIcon({ r }: { r: LauncherResult }): ReactNode {
   const [url, setUrl] = useState<string | null>(null);
   const filePath = r.icon.kind === 'file' ? r.icon.path : null;
   useEffect(() => {
-    if (filePath) void window.api.launcher.icon(filePath).then(setUrl);
+    let alive = true;
+    setUrl(null);
+    if (filePath) void window.api.launcher.icon(filePath).then((u) => alive && setUrl(u));
+    return () => {
+      alive = false;
+    };
   }, [filePath]);
   if (r.icon.kind === 'sprite') return <Tile icon={r.icon.name} />;
   return url ? <img className="wg-thumb ico" src={url} alt="" /> : <Tile icon="file" />;

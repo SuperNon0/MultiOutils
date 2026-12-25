@@ -19,7 +19,10 @@ export const env = {
 };
 
 export const uploadsDir = path.join(env.dataDir, 'uploads');
+/** Cache des miniatures (miniatures.ts) : se refait tout seul, pas sauvegardé. */
+export const miniaturesDir = path.join(env.dataDir, 'miniatures');
 
 export function ensureDirs(): void {
   fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(miniaturesDir, { recursive: true });
 }

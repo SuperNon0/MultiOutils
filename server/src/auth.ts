@@ -1,6 +1,6 @@
 import argon2 from 'argon2';
 import type { NextFunction, Request, Response } from 'express';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { getDb } from './db.ts';
 
 // L'identité des personnes est lue par le kit de la Passerelle seul
@@ -46,6 +46,34 @@ export function deleteToken(id: string): boolean {
   return getDb().prepare('DELETE FROM api_tokens WHERE id = ?').run(id).changes > 0;
 }
 
+/**
+ * Jetons déjà vérifiés depuis le démarrage : empreinte SHA-256 → numéro du
+ * jeton, en mémoire seulement. Vérifier un hash argon2id est lent exprès ; le
+ * logiciel PC passe toutes les 30 secondes et n'a pas à l'attendre à chaque
+ * fois. Un jeton révoqué ou supprimé est refusé tout de suite : la base est
+ * relue à chaque appel.
+ */
+const dejaVerifies = new Map<string, string>();
+
+const empreinte = (raw: string): string => createHash('sha256').update(raw).digest('base64');
+
+function noterUsage(id: string): void {
+  getDb().prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+}
+
+/** Jeton déjà vérifié et toujours valable : son numéro, sans calcul argon2. */
+function jetonConnu(raw: string): string | null {
+  const cle = empreinte(raw);
+  const id = dejaVerifies.get(cle);
+  if (!id) return null;
+  if (!getDb().prepare('SELECT 1 FROM api_tokens WHERE id = ? AND revoked = 0').get(id)) {
+    dejaVerifies.delete(cle);
+    return null;
+  }
+  noterUsage(id);
+  return id;
+}
+
 async function findValidToken(raw: string): Promise<string | null> {
   const rows = getDb()
     .prepare('SELECT id, token_hash FROM api_tokens WHERE revoked = 0')
@@ -53,9 +81,8 @@ async function findValidToken(raw: string): Promise<string | null> {
   for (const row of rows) {
     const ok = await argon2.verify(row.token_hash, raw).catch(() => false);
     if (ok) {
-      getDb()
-        .prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?')
-        .run(new Date().toISOString(), row.id);
+      noterUsage(row.id);
+      dejaVerifies.set(empreinte(raw), row.id);
       return row.id;
     }
   }
@@ -79,6 +106,10 @@ export function requireApiToken(req: Request, res: Response, next: NextFunction)
   const raw = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!TOKEN_FORMAT.test(raw)) {
     res.status(401).json({ error: 'jeton invalide' });
+    return;
+  }
+  if (jetonConnu(raw)) {
+    next();
     return;
   }
   if (activeTokenChecks >= MAX_TOKEN_CHECKS) {

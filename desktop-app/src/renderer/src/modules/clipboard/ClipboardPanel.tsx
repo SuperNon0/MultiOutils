@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -8,6 +9,7 @@ import {
 } from 'react';
 import type { Folder, Tag } from '@multioutils/shared';
 import type { ClipItem, ClipsSettings } from '../../../../common/types';
+import { Aide, ui } from '../../encre/ui';
 import { Feuille } from '../../host/Feuille';
 import { Icon } from '../../host/Icon';
 import { RegLigne, RegSec, RegSwitch } from '../../host/reglages';
@@ -129,12 +131,13 @@ function humanSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-function timeLabel(iso: string): string {
+function timeLabel(iso: string, lang: string): string {
+  const locale = lang === 'en' ? 'en-GB' : 'fr-FR';
   const date = new Date(iso);
   const today = new Date();
   const sameDay = date.toDateString() === today.toDateString();
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return sameDay ? time : `${date.toLocaleDateString()} ${time}`;
+  const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return sameDay ? time : `${date.toLocaleDateString(locale)} ${time}`;
 }
 
 /** Borne inférieure des vues intelligentes (aujourd'hui / semaine / mois). */
@@ -164,7 +167,7 @@ function flattenFolders(folders: Folder[]): Array<{ id: string; label: string }>
  *  pour copier un passage précis (textarea en lecture seule — la sélection
  *  et le Ctrl+C fonctionnent nativement, sans logique custom). */
 function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void }): ReactNode {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [full, setFull] = useState<string | null>(item.truncated ? null : item.content);
   useEffect(() => {
     if (!item.truncated) {
@@ -188,7 +191,7 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
       titre={
         <span className="apercu-t">
           <span className="apercu-nom">{t('clips.fullTextTitle')}</span>
-          <span className="apercu-sous">{timeLabel(item.createdAt)}</span>
+          <span className="apercu-sous">{timeLabel(item.createdAt, lang)}</span>
         </span>
       }
       actions={
@@ -207,7 +210,7 @@ function ClipTextModal({ item, onClose }: { item: ClipItem; onClose: () => void 
  *  captures : barre latérale (favoris, périodes, dossiers, tags séparés),
  *  barre d'outils, liste. */
 export function ClipboardPanel(): ReactNode {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [items, setItems] = useState<ClipItem[]>(() => panelCache?.items ?? []);
   const [loaded, setLoaded] = useState(panelCache !== null);
   const [folders, setFolders] = useState<Folder[]>(() => panelCache?.folders ?? []);
@@ -300,8 +303,10 @@ export function ClipboardPanel(): ReactNode {
   const folderName = (id: string | null): string | null =>
     id ? (folders.find((f) => f.id === id)?.name ?? null) : null;
 
+  // La frappe passe avant le tri : avec des milliers de clips, le champ reste vif.
+  const typed = useDeferredValue(search);
   const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = typed.trim().toLowerCase();
     return items.filter((item) => {
       switch (source.kind) {
         case 'favorites':
@@ -334,7 +339,7 @@ export function ClipboardPanel(): ReactNode {
         longMatches.has(item.id)
       );
     });
-  }, [items, source, activeTagIds, search, longMatches]);
+  }, [items, source, activeTagIds, typed, longMatches]);
 
   // Nouveau filtre ou nouvelle recherche : on repart du haut.
   useEffect(() => {
@@ -361,6 +366,32 @@ export function ClipboardPanel(): ReactNode {
     setEnabled(next.enabled);
   };
 
+  /** « Vider » : tout ce qui n'est pas épinglé part pour de bon, donc on demande. */
+  const clearUnpinned = async (): Promise<void> => {
+    const n = items.filter((i) => !i.pinned).length;
+    if (n === 0) {
+      ui.toast(t('clips.clearNone'));
+      return;
+    }
+    const ok = await ui.confirmer(t('clips.clearConfirm', { n }), {
+      titre: t('clips.clearTooltip'),
+      ok: t('clips.clear'),
+      danger: true
+    });
+    if (ok) await window.api.clips.clearUnpinned();
+  };
+
+  /** « Récupérer » : dit aussi quand il n'y avait rien (sinon le bouton semble sans effet). */
+  const syncNow = async (): Promise<void> => {
+    if (!serverUrl) {
+      ui.toast(t('remote.notConfigured'));
+      return;
+    }
+    const n = await window.api.clips.syncNow();
+    if (n <= 0) ui.toast(t(n < 0 ? 'clips.syncError' : 'clips.syncNone'));
+    await refresh();
+  };
+
   const toggleTag = async (item: ClipItem, tagId: string): Promise<void> => {
     const next = item.tagIds.includes(tagId)
       ? item.tagIds.filter((id) => id !== tagId)
@@ -378,7 +409,9 @@ export function ClipboardPanel(): ReactNode {
   return (
     <div className="panel">
       <div className="page-h">
-        <h1 className="page-t">{t('clips.title')}</h1>
+        <h1 className="page-t">
+          {t('clips.title')} <Aide titre={t('clips.title')} texte={t('clips.help')} />
+        </h1>
         <div className="ligne capture-bar">
           <button
             type="button"
@@ -391,7 +424,7 @@ export function ClipboardPanel(): ReactNode {
           <button
             type="button"
             className="btn"
-            onClick={() => void window.api.clips.syncNow().then(() => refresh())}
+            onClick={() => void syncNow()}
             title={t('clips.syncTooltip')}
           >
             <Icon name="sync" />
@@ -419,7 +452,6 @@ export function ClipboardPanel(): ReactNode {
           )}
         </div>
       </div>
-      <p className="intro-p">{t('clips.help')}</p>
 
       <section className="gallery gallery-with-sidebar">
         <ClipsSidebar
@@ -463,7 +495,7 @@ export function ClipboardPanel(): ReactNode {
               <button
                 type="button"
                 className="btn sm gh"
-                onClick={() => void window.api.clips.clearUnpinned()}
+                onClick={() => void clearUnpinned()}
                 title={t('clips.clearTooltip')}
               >
                 <Icon name="trash" size={16} />
@@ -522,7 +554,7 @@ export function ClipboardPanel(): ReactNode {
                             <Icon name="send" size={14} /> {t('clips.sentBadge')}
                           </span>
                         )}
-                        {timeLabel(item.createdAt)}
+                        {timeLabel(item.createdAt, lang)}
                         {folderName(item.folderId) && (
                           <span className="clip-folder">
                             <Icon name="folder" size={14} /> {folderName(item.folderId)}

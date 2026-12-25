@@ -295,13 +295,27 @@ function kill(env: LauncherEnv, pids: number[]): void {
   }
 }
 
+/** Liste gardée le temps de taper : une seule lecture de Windows au lieu d'une par lettre. */
+const PROCESS_CACHE_MS = 2000;
+
 export function createProcessProvider(env: LauncherEnv): Provider {
+  let cache: { at: number; groups: ProcessGroup[] } | null = null;
+  const processes = async (signal: AbortSignal): Promise<ProcessGroup[]> => {
+    if (cache && Date.now() - cache.at < PROCESS_CACHE_MS) return cache.groups;
+    const groups = await listProcesses(env, signal);
+    cache = { at: Date.now(), groups };
+    return groups;
+  };
+  const stop = (pids: number[]): void => {
+    cache = null;
+    kill(env, pids);
+  };
   const mb = (kb: number): string => `${Math.round(kb / 1024)} Mo`;
   return {
     id: 'processes',
     global: false,
     async query({ parsed, signal }: ProviderQuery): Promise<ProviderItem[]> {
-      const groups = await listProcesses(env, signal);
+      const groups = await processes(signal);
       const search = parsed.search;
       const out: ProviderItem[] = [];
       for (const g of groups) {
@@ -327,7 +341,7 @@ export function createProcessProvider(env: LauncherEnv): Provider {
     },
     execute(item): LauncherOutcome {
       const g = item.data as ProcessGroup;
-      kill(env, g.pids);
+      stop(g.pids);
       env.notify(env.t('launcher.kill.done', { name: g.name }));
       return { kind: 'hide' };
     },
@@ -345,7 +359,7 @@ export function createProcessProvider(env: LauncherEnv): Provider {
     runAction(item, actionId): LauncherOutcome {
       const g = item.data as ProcessGroup;
       const pid = actionId.startsWith('pid:') ? Number(actionId.slice(4)) : null;
-      kill(env, pid ? [pid] : g.pids);
+      stop(pid ? [pid] : g.pids);
       env.notify(env.t('launcher.kill.done', { name: g.name }));
       return { kind: 'hide' };
     }

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -24,6 +25,9 @@ import { useI18n } from '../../i18n';
 import { displayAccelerator, formatBytes, formatDate } from '../../lib/format';
 import { captureText } from './CaptureTextSheets';
 import { LibrarySidebar, type LibSource } from './library/LibrarySidebar';
+
+/** La taille suit l'adresse : une capture modifiée montre tout de suite sa nouvelle image. */
+const thumbUrl = (c: Capture): string => `mo-media://thumb/${c.id}?v=${c.sizeBytes ?? 0}`;
 
 type DatePeriod = '' | 'today' | 'week' | 'month';
 type ViewMode = 'grid' | 'list';
@@ -222,10 +226,12 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
 
   // nettoie la sélection quand la liste change
   useEffect(() => {
-    setSelectedIds((ids) => ids.filter((id) => items.some((c) => c.id === id)));
+    const present = new Set(items.map((c) => c.id));
+    setSelectedIds((ids) => (ids.every((id) => present.has(id)) ? ids : ids.filter((id) => present.has(id))));
   }, [items]);
 
-  const selected = items.filter((c) => selectedIds.includes(c.id));
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selected = useMemo(() => items.filter((c) => selectedSet.has(c.id)), [items, selectedSet]);
   const preview = items.find((c) => c.id === previewId) ?? null;
 
   // Case à cocher d'une vignette : bascule uniquement cet élément (comme Ctrl+clic).
@@ -767,7 +773,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
                 <GridCard
                   key={capture.id}
                   capture={capture}
-                  selected={selectedIds.includes(capture.id)}
+                  selected={selectedSet.has(capture.id)}
                   onToggleSelect={() => toggleOne(capture.id)}
                   renaming={renamingId === capture.id}
                   renameValue={renameValue}
@@ -786,7 +792,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
                   key={capture.id}
                   capture={capture}
                   lang={lang}
-                  selected={selectedIds.includes(capture.id)}
+                  selected={selectedSet.has(capture.id)}
                   onClick={(e) => clickCard(e, capture)}
                   onDoubleClick={() => dblClickCard(capture)}
                   onDragStart={(e) => dragStart(e, capture)}
@@ -889,7 +895,7 @@ function GridCard({
     >
       <div className="shot-thumb">
         <img
-          src={`mo-media://thumb/${capture.id}`}
+          src={thumbUrl(capture)}
           alt={capture.filename}
           loading="lazy"
           draggable={false}
@@ -1010,7 +1016,7 @@ function ListRow({
     >
       <img
         className="list-thumb"
-        src={`mo-media://thumb/${capture.id}`}
+        src={thumbUrl(capture)}
         alt=""
         loading="lazy"
         draggable={false}
@@ -1119,7 +1125,7 @@ function PreviewModal({
       }
     >
       <div className="apercu-corps" onContextMenu={onContextMenu}>
-        <img src={`mo-media://capture/${capture.id}`} alt={capture.filename} />
+        <img src={`mo-media://capture/${capture.id}?v=${capture.sizeBytes ?? 0}`} alt={capture.filename} />
       </div>
     </Feuille>
   );

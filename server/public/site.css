@@ -88,6 +88,7 @@ a.mo-etq:hover { color: var(--accent); border-color: var(--acc-line); text-decor
   font: 500 calc(12.5px * var(--tt)) / 1.55 var(--f-mono); color: var(--text); background: var(--surface); border: 1px solid var(--line);
   border-radius: 10px; padding: 10px 12px;
 }
+.mo-clip-suite { justify-self: start; }
 .mo-clip-img { display: block; border-radius: 10px; overflow: hidden; background: var(--img-bg); border: 1px solid var(--line); }
 .mo-clip-img img { width: 100%; max-height: 320px; object-fit: contain; }
 .mo-clip-file {

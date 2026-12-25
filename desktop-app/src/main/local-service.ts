@@ -91,15 +91,22 @@ export class LocalService {
       const host = req.headers.host;
       const origin = req.headers.origin;
       const allowedHost = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-      const allowedOrigin = origin === undefined || origin === 'null';
-      if (!allowedHost || !allowedOrigin) {
+      // Le panneau du plugin (origine « null ») ne fait que lire. Une page web peut
+      // aussi se donner cette origine : elle ne déclenche donc aucune commande.
+      const allowedOrigin =
+        origin === undefined || (origin === 'null' && (req.method === 'GET' || req.method === 'OPTIONS'));
+      // Sans origine mais avec Sec-Fetch-Site : une page web qui charge une image ou
+      // un lien. Le plugin (Node) n'envoie pas cet en-tête.
+      const fetchSite = req.headers['sec-fetch-site'];
+      const fromPage = origin === undefined && fetchSite !== undefined && fetchSite !== 'none';
+      if (!allowedHost || !allowedOrigin || fromPage) {
         res.statusCode = 403;
         res.end(JSON.stringify({ error: 'origine non autorisée' }));
         return;
       }
       res.setHeader('Vary', 'Origin');
       if (origin === 'null') res.setHeader('Access-Control-Allow-Origin', 'null');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
       if (req.method === 'OPTIONS') {
         res.statusCode = 204;
@@ -108,7 +115,15 @@ export class LocalService {
       }
 
       // Routes enrichies (avant les commandes génériques).
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      let url: URL;
+      try {
+        url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      } catch {
+        // « // » et consorts : sans ce garde-fou, l'erreur arrêtait tout le logiciel
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'adresse invalide' }));
+        return;
+      }
       const route = this.routes.find(
         (r) => r.method === req.method && r.pattern.test(url.pathname)
       );
