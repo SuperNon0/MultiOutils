@@ -247,6 +247,13 @@ export interface PreloadApi {
       hex: string;
       formatted: string;
     }): void;
+    /** Maj + clic : garde la couleur et laisse la pipette ouverte. */
+    keep(payload: { r: number; g: number; b: number; hex: string; formatted: string }): void;
+    /** Retire la dernière couleur gardée. */
+    unkeep(): void;
+    /** La souris est sur cet écran : il reçoit les touches. */
+    hover(): void;
+    onKept(cb: (hexes: string[]) => void): Unsubscribe;
     history(): Promise<
       Array<{ r: number; g: number; b: number; hex: string; formatted: string; pickedAt: string }>
     >;
@@ -257,6 +264,10 @@ export interface PreloadApi {
     removeColor(id: string): Promise<void>;
     saveFolder(f: ColorFolder): Promise<ColorFolder | null>;
     removeFolder(id: string): Promise<void>;
+    /** Range une liste de couleurs dans un nouveau dossier de « Mes couleurs ». */
+    savePalette(name: string, hexes: string[]): Promise<ColorFolder | null>;
+    /** Image réduite d'une capture ('latest' = la dernière), pour en tirer une palette. */
+    captureImage(id: string): Promise<{ name: string; dataUrl: string } | null>;
     getFormat(): Promise<'hex' | 'rgb' | 'hsl'>;
     setFormat(format: 'hex' | 'rgb' | 'hsl'): Promise<void>;
     onHistoryChanged(cb: () => void): Unsubscribe;

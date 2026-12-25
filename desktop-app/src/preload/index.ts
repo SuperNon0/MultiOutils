@@ -211,6 +211,14 @@ const api: PreloadApi = {
     cancel: () => ipcRenderer.send('colorpicker:cancel'),
     shot: (displayId: string) => ipcRenderer.invoke('colorpicker:shot', displayId),
     pick: (payload) => ipcRenderer.send('colorpicker:pick', payload),
+    keep: (payload) => ipcRenderer.send('colorpicker:keep', payload),
+    unkeep: () => ipcRenderer.send('colorpicker:unkeep'),
+    hover: () => ipcRenderer.send('colorpicker:hover'),
+    onKept: (cb) => {
+      const listener = (_e: unknown, hexes: string[]): void => cb(hexes);
+      ipcRenderer.on('colorpicker:kept', listener);
+      return () => ipcRenderer.removeListener('colorpicker:kept', listener);
+    },
     history: () => ipcRenderer.invoke('colorpicker:history'),
     clearHistory: () => ipcRenderer.invoke('colorpicker:clearHistory'),
     library: () => ipcRenderer.invoke('colorpicker:library'),
@@ -218,6 +226,8 @@ const api: PreloadApi = {
     removeColor: (id) => ipcRenderer.invoke('colorpicker:removeColor', id),
     saveFolder: (f) => ipcRenderer.invoke('colorpicker:saveFolder', f),
     removeFolder: (id) => ipcRenderer.invoke('colorpicker:removeFolder', id),
+    savePalette: (name, hexes) => ipcRenderer.invoke('colorpicker:savePalette', name, hexes),
+    captureImage: (id) => ipcRenderer.invoke('colorpicker:captureImage', id),
     getFormat: () => ipcRenderer.invoke('colorpicker:getFormat'),
     setFormat: (format) => ipcRenderer.invoke('colorpicker:setFormat', format),
     onHistoryChanged: (cb) => subscribe('colorpicker:historyChanged', cb)

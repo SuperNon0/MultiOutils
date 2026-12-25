@@ -161,3 +161,7 @@
 }
 .ic-ed-preview .ic-seg { width: 100%; flex-wrap: nowrap; }
 .ic-ed-preview .ic-seg button { flex: 1 1 0; padding: 0 3px; font-size: 11px; }
+.ic-mine { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; }
+.ic-mine-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ic-mine-row button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line2); cursor: pointer; }
+.ic-mine-row button:hover { border-color: var(--accent); }

@@ -65,3 +65,16 @@ export function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
   copy[i] = item;
   return copy;
 }
+
+/**
+ * Range plusieurs couleurs d'un coup dans un nouveau dossier (couleurs prises
+ * d'affilée, palette d'une image). Les doublons sont écartés.
+ */
+export function addColorFolder(lib: ColorLibrary, name: string, hexes: string[]): { library: ColorLibrary; folder: ColorFolder; count: number } | null {
+  const folder = cleanColorFolder({ id: newColorId('fcol'), name });
+  if (!folder) return null;
+  const unique = [...new Set(hexes.filter((h) => HEX.test(h)).map((h) => h.toLowerCase()))];
+  if (!unique.length) return null;
+  const colors = unique.map((hex) => ({ id: newColorId(), hex, name: hex, folder: folder.id }));
+  return { library: { colors: [...lib.colors, ...colors], folders: [...lib.folders, folder] }, folder, count: colors.length };
+}

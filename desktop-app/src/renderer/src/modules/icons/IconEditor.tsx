@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ColorLibrary } from '../../../../common/colors';
 import type { IconLibraryPublic } from '../../../../common/api';
 import {
   THEME_GROUPS,
@@ -104,6 +105,55 @@ export function ThemeGroups({ state, current, onPick }: { state: IconLibraryPubl
         );
       })}
     </div>
+  );
+}
+
+/** « Mes couleurs » de la pipette (dossiers et palettes d'image), à poser sur l'icône. */
+function MyColors({ onPick }: { onPick(hex: string, target: 'fg' | 'bg'): void }): ReactNode {
+  const { t } = useI18n();
+  const [lib, setLib] = useState<ColorLibrary>({ colors: [], folders: [] });
+  useEffect(() => {
+    const load = (): void => void window.api.colorpicker.library().then(setLib);
+    load();
+    return window.api.colorpicker.onHistoryChanged(load);
+  }, []);
+  const groups = [
+    { id: '', name: t('colorpicker.noFolder'), colors: lib.colors.filter((c) => !c.folder) },
+    ...lib.folders.map((f) => ({ id: f.id, name: f.name, colors: lib.colors.filter((c) => c.folder === f.id) }))
+  ].filter((g) => g.colors.length);
+  if (!groups.length) return null;
+  return (
+    <>
+      <h3 className="lbl-mono">{t('colorpicker.mine')}</h3>
+      <div className="ic-mine">
+        {groups.map((g) => (
+          <div key={g.id}>
+            <span className="muted petit">{g.name}</span>
+            <div className="ic-mine-row">
+              {g.colors.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={c.name}
+                  aria-label={c.name}
+                  style={{ background: c.hex }}
+                  onClick={(e) =>
+                    ui.menu(
+                      e.currentTarget,
+                      [
+                        { texte: t('icons.useForSymbol'), icone: 'star', action: () => onPick(c.hex, 'fg') },
+                        { texte: t('icons.useForBack'), icone: 'image', action: () => onPick(c.hex, 'bg') }
+                      ],
+                      { titre: c.name }
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -334,6 +384,8 @@ export function IconEditor({
               <Icon name="palette" size={14} /> {t('icons.saveTheme')}
             </button>
           </div>
+
+          <MyColors onPick={(hex, target) => set({ [target]: hex })} />
 
           <h3 className="lbl-mono">{t('icons.styles')}</h3>
           <p className="muted petit">{t('icons.stylesHelp')}</p>
