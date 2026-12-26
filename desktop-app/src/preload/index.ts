@@ -336,7 +336,10 @@ const api: PreloadApi = {
     zoom: (steps, fx, fy) => ipcRenderer.send('pin:zoom', steps, fx, fy),
     opacity: (steps) => ipcRenderer.send('pin:opacity', steps),
     menu: () => ipcRenderer.send('pin:menu'),
-    close: () => ipcRenderer.send('pin:close')
+    close: () => ipcRenderer.send('pin:close'),
+    liveState: () => ipcRenderer.invoke('pin:liveState'),
+    onLiveState: (cb) => subscribe('pin:liveState', cb),
+    park: () => ipcRenderer.send('pin:park')
   },
   record: {
     config: () => ipcRenderer.invoke('record:config'),

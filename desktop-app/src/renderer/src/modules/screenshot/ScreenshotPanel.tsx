@@ -91,7 +91,8 @@ export function ScreenshotPanel(): ReactNode {
         { icone: 'play', texte: t('screenshot.more.recordVideo'), action: () => take('record', { format: 'video' }) },
         { icone: 'folderopen', texte: t('recordings.title'), action: () => setRecordings(true) },
         null,
-        { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') }
+        { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') },
+        { icone: 'play', texte: t('screenshot.more.livePin'), touche: key('livePin'), action: () => take('livePin') }
       ],
       { titre: t('screenshot.more.title') }
     );

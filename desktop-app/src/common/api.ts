@@ -409,6 +409,11 @@ export interface PreloadApi {
     opacity(steps: number): void;
     menu(): void;
     close(): void;
+    /** Épingle en direct : état de la fenêtre filmée (null : pas de fenêtre suivie). */
+    liveState(): Promise<import('./types').PinLiveState | null>;
+    onLiveState(cb: (state: import('./types').PinLiveState) => void): () => void;
+    /** Range la fenêtre filmée au bord de l'écran, ou la remet à sa place. */
+    park(): void;
   };
   /** Enregistrement d'une zone (record.ts) : fenêtre cachée et petite barre. */
   record: {

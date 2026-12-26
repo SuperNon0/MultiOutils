@@ -21,6 +21,8 @@ export type CaptureType =
   | 'record'
   /** Épingle une zone de l'écran au-dessus des fenêtres. */
   | 'pin'
+  /** Épingle une zone qui continue de bouger (fenêtre filmée en direct). */
+  | 'livePin'
   /** Copie le texte d'une zone, sans garder d'image. */
   | 'text';
 

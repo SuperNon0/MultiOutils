@@ -921,7 +921,7 @@ function AwakeLine(): ReactNode {
 }
 
 /** Raccourcis qui ont une bulle « ? » (les autres parlent d'eux-mêmes). */
-const SHORTCUT_HELP = ['region', 'delayed', 'lastRegion', 'scrolling', 'record', 'pin', 'text'];
+const SHORTCUT_HELP = ['region', 'delayed', 'lastRegion', 'scrolling', 'record', 'pin', 'livePin', 'text'];
 
 function ShortcutsSection({ onSaved }: { onSaved(): void }): ReactNode {
   const { t } = useI18n();
