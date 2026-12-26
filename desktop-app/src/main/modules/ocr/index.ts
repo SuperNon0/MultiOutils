@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { ipcMain, nativeImage, screen } from 'electron';
 import { OCR_LANGS, type OcrLang } from '../../../common/types';
 import type { MainHostContext, MainToolModule } from '../../module-registry';
 import { readText } from '../../ocr';
@@ -32,7 +32,12 @@ export function createOcrMainModule(): MainToolModule {
           const capture = repo.get(captureId);
           if (!capture) return { ok: false, error: 'capture introuvable' };
           try {
-            return { ok: true, text: await readText(capture.path, lang) };
+            // capture d'écran : préparée comme le texte d'une zone ; autre format : lu tel quel
+            const image = nativeImage.createFromPath(capture.path);
+            const text = image.isEmpty()
+              ? await readText(capture.path, lang)
+              : await readText(image, lang, screen.getPrimaryDisplay().scaleFactor);
+            return { ok: true, text };
           } catch (err) {
             return {
               ok: false,

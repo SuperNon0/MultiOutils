@@ -135,7 +135,8 @@ export function createScreenshotMainModule(
               });
               break;
             case 'text':
-              void copyText(ctx, sel.image);
+              // points de l'image par point d'écran : moins d'agrandissement à 150 %
+              void copyText(ctx, sel.image, sel.image.getSize().width / Math.max(1, sel.rect.width));
               break;
             case 'scroll':
               void scroller.run(sel).catch(report);

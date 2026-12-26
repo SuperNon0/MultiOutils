@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.26.2",
+    "date": "2026-12-26",
+    "titre": "Texte d’une zone : bien moins d’erreurs",
+    "nouveautes": [
+      "Texte d’une zone : la lecture est faite ligne par ligne, sur une image agrandie et nettoyée. Sur nos essais (fenêtres Windows, mode sombre, menus, tableaux, terminal), il y a environ trois fois moins de lettres fausses, et la lecture est un peu plus rapide.",
+      "Texte d’une zone : le texte des boutons colorés (blanc sur bleu, sélection dans une liste) est lu lui aussi.",
+      "Extraire le texte d’une capture (menu ⋯ des Captures) profite des mêmes progrès."
+    ],
+    "corrections": [
+      "Texte d’une zone : les icônes et interrupteurs ne sont plus recopiés comme « @ », « © » ou des signes au hasard.",
+      "Texte d’une zone : les menus, tableaux et fenêtres en plusieurs parties ne sont plus mélangés.",
+      "Texte d’une zone : une grande zone n’est plus lue en trop petit, ce qui causait des erreurs sur les petits caractères."
+    ]
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",
