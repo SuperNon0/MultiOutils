@@ -42,6 +42,14 @@ async function fakeHa(token = 'ok'): Promise<FakeHa> {
       else if (msg.type === 'render_template') {
         reply(null);
         ws.send(JSON.stringify({ id: msg.id, type: 'event', event: { result: `rendu:${msg.template}` } }));
+      } else if (msg.type === 'camera/webrtc/offer') {
+        if (msg.entity_id === 'camera.non') {
+          reply(null, false);
+          return;
+        }
+        reply(null);
+        ws.send(JSON.stringify({ id: msg.id, type: 'event', event: { type: 'session', session_id: 's1' } }));
+        ws.send(JSON.stringify({ id: msg.id, type: 'event', event: { type: 'answer', answer: 'sdp' } }));
       } else reply(null);
     });
   });
@@ -101,6 +109,21 @@ describe('HaSocket', () => {
     expect(ha.calls.find((c) => c.type === 'call_service')).toMatchObject({ domain: 'light', service: 'turn_on', service_data: { brightness_pct: 40 }, target: { entity_id: 'light.a' } });
     await expect(s.callService('bad', 'x')).rejects.toThrow('refusé');
     expect(await s.renderTemplate('{{ 1 }}')).toBe('rendu:{{ 1 }}');
+  });
+
+  it('suit un abonnement (négociation WebRTC) et signale un refus', async () => {
+    const ha = await fakeHa();
+    fakes.push(ha);
+    const s = make([ha.url]);
+    const events: unknown[] = [];
+    const stop = await s.subscribe({ type: 'camera/webrtc/offer', entity_id: 'camera.a', offer: 'o' }, (e) => events.push(e));
+    await until(() => events.length === 2);
+    expect(events).toEqual([{ type: 'session', session_id: 's1' }, { type: 'answer', answer: 'sdp' }]);
+    stop();
+    await until(() => ha.calls.some((c) => c.type === 'unsubscribe_events'));
+    let refused = '';
+    await s.subscribe({ type: 'camera/webrtc/offer', entity_id: 'camera.non', offer: 'o' }, () => undefined, (e) => (refused = e.message));
+    await until(() => refused === 'refusé');
   });
 
   it('refuse un mauvais jeton', async () => {

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.26.2",
+    "date": "2026-12-26",
+    "titre": "Caméras Home Assistant : vidéo en direct",
+    "corrections": [
+      "Stream Deck : la caméra en grand passe maintenant par la vidéo en direct de Home Assistant, la même que dans son interface, sans retard. Si elle ne démarre pas, la fenêtre essaie l’autre vidéo de Home Assistant, puis les images fixes.",
+      "Le titre de la fenêtre de la caméra dit ce qui est affiché (vidéo directe, vidéo ou images), et pourquoi la vidéo n’a pas pu démarrer."
+    ]
+  },
+  {
     "version": "0.26.1",
     "date": "2026-12-26",
     "titre": "Caméras Home Assistant : la vraie vidéo",
