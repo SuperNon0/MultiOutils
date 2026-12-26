@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-26",
+    "titre": "Vidéos et GIF dans la galerie",
+    "nouveautes": [
+      "Captures : tes enregistrements (vidéos et GIF) s’affichent dans la galerie avec les captures, rangés par date, avec une petite étiquette « Vidéo » ou « GIF ». Un clic ouvre le montage, le bouton « ⋯ » permet de le lire, de le montrer dans le dossier ou de le mettre à la corbeille."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",

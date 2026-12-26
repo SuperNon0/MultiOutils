@@ -11,6 +11,7 @@ import {
   type ReactNode
 } from 'react';
 import type { Capture, Folder, Tag } from '@multioutils/shared';
+import type { Recording } from '../../../../common/montage';
 import type {
   CaptureListItem,
   LibraryQuery,
@@ -24,7 +25,9 @@ import { Icon } from '../../host/Icon';
 import { useI18n } from '../../i18n';
 import { displayAccelerator, formatBytes, formatDate } from '../../lib/format';
 import { captureText } from './CaptureTextSheets';
+import { filterRecordings, mergeEntries, recordingKey } from './gallery-entries';
 import { LibrarySidebar, type LibSource } from './library/LibrarySidebar';
+import { RecordingThumb } from './Recordings';
 
 /** La taille suit l'adresse : une capture modifiée montre tout de suite sa nouvelle image. */
 const thumbUrl = (c: Capture): string => `mo-media://thumb/${c.id}?v=${c.sizeBytes ?? 0}`;
@@ -66,7 +69,14 @@ function dateFromFor(period: Exclude<DatePeriod, ''>): string {
 
 /** Bibliothèque complète : dossiers, tags, favoris, recherche, corbeille,
  * sélection multiple et actions en lot (docs/00 §4, docs/03). */
-export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNode {
+export function Gallery({
+  onEdit,
+  onMontage
+}: {
+  onEdit(capture: Capture): void;
+  /** Ouvrir le montage d'un enregistrement (GIF, vidéo) montré dans la galerie. */
+  onMontage(name: string): void;
+}): ReactNode {
   const { t, lang } = useI18n();
   const host = useHost();
 
@@ -84,6 +94,9 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     parsePerRow(localStorage.getItem(PERROW_KEY))
   );
   const [items, setItems] = useState<CaptureListItem[]>([]);
+  // Les GIF et vidéos du dossier « Enregistrements », mêlés aux captures.
+  const [recordings, setRecordings] = useState<Recording[]>([]);
+  const entries = useMemo(() => mergeEntries(items, recordings, sort), [items, recordings, sort]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -122,12 +135,12 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
   const colWidth = gridWidth > 0 ? (gridWidth - (cols - 1) * GRID_GAP) / cols : AUTO_MIN;
   const thumbH = Math.max(90, Math.round(colWidth * 0.58)); // ratio ~16:9/16:10
   const pageSize = viewMode === 'list' ? 40 : Math.max(3, cols * 3);
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(entries.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
-  const pageItems = items.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const pageEntries = entries.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
   // Mesure la largeur de la grille (→ hauteur de vignette + nb de colonnes).
-  const hasItems = items.length > 0;
+  const hasItems = entries.length > 0;
   useEffect(() => {
     const el = gridRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -167,7 +180,16 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     if (period) query.dateFrom = dateFromFor(period);
     if (search) query.search = search;
     if (activeTagIds.length > 0) query.tagIds = activeTagIds;
-    setItems(await window.api.library.list(query));
+    // Les enregistrements n'ont ni dossier, ni étiquette, ni favori, ni corbeille
+    // de MultiOutils : ils ne se montrent que dans « Toutes » et les périodes.
+    const withRecordings =
+      view === 'library' && (source.kind === 'all' || source.kind === 'smart') && activeTagIds.length === 0;
+    const [captures, recs] = await Promise.all([
+      window.api.library.list(query),
+      withRecordings ? window.api.montage.list().catch(() => []) : Promise.resolve([])
+    ]);
+    setItems(captures);
+    setRecordings(filterRecordings(recs, search, query.dateFrom));
   }, [view, sort, source, datePeriod, search, activeTagIds]);
 
   const refreshMeta = useCallback(async () => {
@@ -220,7 +242,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
   const [toShow, setToShow] = useState<string | null>(null);
   useEffect(() => {
     if (!toShow) return;
-    const index = items.findIndex((c) => c.id === toShow);
+    const index = entries.findIndex((e) => e.key === toShow);
     if (index < 0) return; // pas encore dans la liste
     const its = Math.floor(index / pageSize);
     if (its !== safePage) {
@@ -229,7 +251,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     }
     document.getElementById(`shot-${toShow}`)?.scrollIntoView({ block: 'nearest' });
     setToShow(null);
-  }, [toShow, items, pageSize, safePage]);
+  }, [toShow, entries, pageSize, safePage]);
   useEffect(() => {
     // Cachée par un filtre : on n'y saute pas plus tard, sans prévenir.
     const timer = window.setTimeout(() => setToShow(null), 5000);
@@ -431,6 +453,29 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
     ui.menu(anchor, items, { titre: capture.filename });
   };
 
+  /** Menu « ⋯ » d'un enregistrement (GIF, vidéo), le même qu'au clic droit. */
+  const openRecordingMenu = (r: Recording, anchor: HTMLElement | { x: number; y: number }): void =>
+    ui.menu(
+      anchor,
+      [
+        { icone: 'film', texte: t('montage.open'), action: () => onMontage(r.name) },
+        { icone: 'play', texte: t('gallery.recording.play'), action: () => void window.api.montage.act(r.name, 'open') },
+        { icone: 'folderopen', texte: t('recordings.reveal'), action: () => void window.api.montage.act(r.name, 'reveal') },
+        null,
+        {
+          icone: 'trash',
+          texte: t('recordings.trash'),
+          danger: true,
+          action: () =>
+            void window.api.montage
+              .act(r.name, 'trash')
+              .then(() => ui.toast(t('recordings.trashed')))
+              .catch(() => ui.toast(t('gallery.recording.trashFailed')))
+        }
+      ],
+      { titre: r.name }
+    );
+
   /** Clic droit : le menu ⋯ à la souris, jamais le menu natif. */
   const contextMenuFor = (capture: CaptureListItem) => (event: ReactMouseEvent): void => {
     event.preventDefault();
@@ -555,7 +600,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             <option value="size">{t('gallery.sort.size')}</option>
           </select>
 
-          <span className="gallery-count mono">{t('gallery.count', { n: items.length })}</span>
+          <span className="gallery-count mono">{t('gallery.count', { n: entries.length })}</span>
 
           {items.length > 0 && (
             <button type="button" className={`btn sm${allSelected ? ' pri' : ' gh'}`} onClick={toggleAll}>
@@ -733,7 +778,7 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
           </div>
         )}
 
-        {items.length === 0 ? (
+        {entries.length === 0 ? (
           <div className="vide gallery-empty">
             <Icon
               name={
@@ -781,8 +826,32 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
             aria-label={t('gallery.title')}
             onKeyDown={onGridKeyDown}
           >
-            {pageItems.map((capture) =>
-              viewMode === 'grid' ? (
+            {pageEntries.map((entry) => {
+              if (entry.kind === 'rec') {
+                const r = entry.recording;
+                const open = (): void => {
+                  // en mode sélection, un clic ne doit rien ouvrir
+                  if (selectedIds.length === 0) onMontage(r.name);
+                };
+                const ctx = (event: ReactMouseEvent): void => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openRecordingMenu(r, { x: event.clientX, y: event.clientY });
+                };
+                return viewMode === 'grid' ? (
+                  <RecordingCard
+                    key={entry.key}
+                    recording={r}
+                    onOpen={open}
+                    onMenu={(anchor) => openRecordingMenu(r, anchor)}
+                    onContextMenu={ctx}
+                  />
+                ) : (
+                  <RecordingRow key={entry.key} recording={r} lang={lang} onOpen={open} onContextMenu={ctx} />
+                );
+              }
+              const capture = entry.capture;
+              return viewMode === 'grid' ? (
                 <GridCard
                   key={capture.id}
                   capture={capture}
@@ -811,8 +880,8 @@ export function Gallery({ onEdit }: { onEdit(capture: Capture): void }): ReactNo
                   onDragStart={(e) => dragStart(e, capture)}
                   onContextMenu={contextMenuFor(capture)}
                 />
-              )
-            )}
+              );
+            })}
           </div>
         )}
 
@@ -1056,6 +1125,94 @@ function ListRow({
         {capture.width && capture.height ? `${capture.width}×${capture.height}` : '—'}
       </span>
       <span className="muted list-size">{formatBytes(capture.sizeBytes)}</span>
+    </div>
+  );
+}
+
+/** Petite étiquette « Vidéo » ou « GIF » posée sur l'image d'un enregistrement. */
+function RecordingBadge({ gif }: { gif: boolean }): ReactNode {
+  const { t } = useI18n();
+  return (
+    <span className={`mo-media-badge${gif ? ' gif' : ''}`}>
+      <Icon name={gif ? 'film' : 'play'} size={12} />
+      {t(gif ? 'gallery.badge.gif' : 'gallery.badge.video')}
+    </span>
+  );
+}
+
+/** Vignette d'un enregistrement : un clic ouvre le montage. */
+function RecordingCard({
+  recording,
+  onOpen,
+  onMenu,
+  onContextMenu
+}: {
+  recording: Recording;
+  onOpen(): void;
+  onMenu(anchor: HTMLElement): void;
+  onContextMenu(event: ReactMouseEvent): void;
+}): ReactNode {
+  const { t, lang } = useI18n();
+  return (
+    <div
+      id={`shot-${recordingKey(recording.name)}`}
+      role="option"
+      aria-selected={false}
+      className="shot-card mo-rec-carte"
+      title={t('montage.open')}
+      onClick={onOpen}
+      onContextMenu={onContextMenu}
+    >
+      <div className="shot-thumb">
+        <RecordingThumb recording={recording} />
+        <RecordingBadge gif={recording.gif} />
+        <CardMenu onMenu={onMenu} />
+      </div>
+      <div className="shot-meta">
+        <div className="shot-name" title={recording.name}>
+          {recording.name}
+        </div>
+        <div className="shot-sub">
+          {formatDate(new Date(recording.at).toISOString(), lang)}
+          {` · ${formatBytes(recording.sizeBytes)}`}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RecordingRow({
+  recording,
+  lang,
+  onOpen,
+  onContextMenu
+}: {
+  recording: Recording;
+  lang: 'fr' | 'en';
+  onOpen(): void;
+  onContextMenu(event: ReactMouseEvent): void;
+}): ReactNode {
+  return (
+    <div
+      id={`shot-${recordingKey(recording.name)}`}
+      role="option"
+      aria-selected={false}
+      className="list-row li mo-rec-ligne"
+      onClick={onOpen}
+      onContextMenu={onContextMenu}
+    >
+      <span className="list-thumb">
+        <RecordingThumb recording={recording} />
+      </span>
+      <span className="list-name" title={recording.name}>
+        {recording.name}
+      </span>
+      <span className="list-tags">
+        <RecordingBadge gif={recording.gif} />
+      </span>
+      <span className="muted list-date">{formatDate(new Date(recording.at).toISOString(), lang)}</span>
+      <span className="muted list-dims">—</span>
+      <span className="muted list-size">{formatBytes(recording.sizeBytes)}</span>
     </div>
   );
 }

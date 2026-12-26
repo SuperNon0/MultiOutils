@@ -338,6 +338,8 @@ export class RecordController {
       this.ctx.notify(this.ctx.i18n.t('record.error', { msg }), undefined, { error: true });
       return;
     }
+    // La galerie montre aussi les enregistrements : elle se met à jour.
+    this.ctx.broadcast('library:changed');
     const { t } = this.ctx.i18n;
     this.ctx.notify(t('record.saved.title'), path.basename(target), {
       onClick: () => shell.showItemInFolder(target),
