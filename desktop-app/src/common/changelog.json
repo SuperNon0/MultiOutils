@@ -9,6 +9,14 @@
     ]
   },
   {
+    "version": "0.25.3",
+    "date": "2026-12-26",
+    "titre": "Page qui défile : tu vois ce qui se passe",
+    "nouveautes": [
+      "Capture d’une page qui défile : la zone choisie reste entourée d’un trait pendant toute la capture, et une petite barre te dit de ne toucher à rien. Elle compte les vues déjà prises et a un bouton Arrêter (comme Échap). Ni le trait ni la barre n’apparaissent dans l’image."
+    ]
+  },
+{
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",

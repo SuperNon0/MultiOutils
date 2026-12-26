@@ -353,6 +353,11 @@ const api: PreloadApi = {
     cancel: () => ipcRenderer.send('record:cancel'),
     onStop: (cb) => subscribe<void>('record:stop', () => cb())
   },
+  scroll: {
+    state: () => ipcRenderer.invoke('scroll:state'),
+    onState: (cb) => subscribe('scroll:state', cb),
+    stop: () => ipcRenderer.send('scroll:stop')
+  },
   montage: {
     list: () => ipcRenderer.invoke('montage:list'),
     open: (name) => ipcRenderer.invoke('montage:open', name),

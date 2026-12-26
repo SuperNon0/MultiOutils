@@ -32,6 +32,7 @@ const HaPicker = lazy(() => import('./modules/launcher/ha/HaPicker').then((m) =>
 // Capture : épingles et enregistrement d'une zone (encodeur GIF), chargés à part.
 const PinWindow = lazy(() => import('./windows/PinWindow').then((m) => ({ default: m.PinWindow })));
 const Recorder = lazy(() => import('./windows/Recorder').then((m) => ({ default: m.Recorder })));
+const ScrollBar = lazy(() => import('./windows/ScrollBar').then((m) => ({ default: m.ScrollBar })));
 const RecordBar = lazy(() => import('./windows/RecordBar').then((m) => ({ default: m.RecordBar })));
 
 // Lanceur : chargé à part (son code et launcher.css ne pèsent pas sur la fenêtre principale).
@@ -63,7 +64,7 @@ function Root(): ReactNode {
 
 function SatelliteOrApp(): ReactNode {
   const match = window.location.hash.match(
-    /^#\/(region|quickbar|picker|eyedropper|pin|recorder|record-bar|ha-toasts|ha-dashboard|ha-picker|zone|zone-draw|zone-peek|zone-pages)(?:\/(.+))?$/
+    /^#\/(region|quickbar|picker|eyedropper|pin|recorder|record-bar|scroll-bar|ha-toasts|ha-dashboard|ha-picker|zone|zone-draw|zone-peek|zone-pages)(?:\/(.+))?$/
   );
   const [lang, setLang] = useState<Language | null>(null);
 
@@ -103,6 +104,10 @@ function SatelliteOrApp(): ReactNode {
       ) : route === 'record-bar' ? (
         <Suspense fallback={null}>
           <RecordBar />
+        </Suspense>
+      ) : route === 'scroll-bar' ? (
+        <Suspense fallback={null}>
+          <ScrollBar />
         </Suspense>
       ) : route === 'quickbar' && param ? (
         <QuickBar captureId={param} />

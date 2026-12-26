@@ -398,6 +398,14 @@ export interface RecordConfig {
 export type RecordMissing = 'system' | 'mic' | 'clicks';
 
 /** État affiché par la petite barre d'enregistrement. */
+/** Capture d'une page qui défile, pour sa petite barre. */
+export interface ScrollState {
+  /** Vues déjà recollées. */
+  views: number;
+  /** Arrêt demandé : on assemble l'image. */
+  stopping: boolean;
+}
+
 export interface RecordState {
   format: RecordFormat;
   startedAt: number;

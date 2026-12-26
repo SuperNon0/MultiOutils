@@ -430,6 +430,12 @@ export interface PreloadApi {
     /** Fenêtre cachée : la barre a demandé l'arrêt. */
     onStop(cb: () => void): Unsubscribe;
   };
+  /** Barre pendant la capture d'une page qui défile (screenshot/scroll-overlay.ts). */
+  scroll: {
+    state(): Promise<import('./types').ScrollState | null>;
+    onState(cb: (state: import('./types').ScrollState) => void): Unsubscribe;
+    stop(): void;
+  };
   /** Mes enregistrements et leur montage (screenshot/montage.ts). */
   montage: {
     list(): Promise<import('./montage').Recording[]>;

@@ -1727,6 +1727,7 @@ body.transparent-bg #root {
 body[data-fenetre='quickbar'],
 body[data-fenetre='pin'],
 body[data-fenetre='record-bar'],
+body[data-fenetre='scroll-bar'],
 body[data-fenetre='region'],
 body[data-fenetre='eyedropper'] {
   overflow: hidden;
@@ -1855,6 +1856,23 @@ body[data-fenetre='launcher'] #root {
 
 .mo-record-bar .chip {
   flex: none;
+}
+
+/* Barre pendant la capture d'une page qui défile. */
+.mo-scroll-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mo-scroll-text b {
+  font-weight: 600;
+}
+.mo-scroll-views {
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Mes enregistrements et montage. */
