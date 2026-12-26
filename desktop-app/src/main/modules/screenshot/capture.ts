@@ -67,6 +67,9 @@ export class CaptureEngine {
         case 'pin':
           await this.flows?.startRegion('pin');
           break;
+        case 'livePin':
+          await this.flows?.startRegion('livePin');
+          break;
         case 'text':
           await this.flows?.startRegion('text');
           break;
