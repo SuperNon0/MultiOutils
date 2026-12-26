@@ -33,6 +33,10 @@ import type { HaSettings } from '../../../../common/launcher';
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const WAIT_MAX_MS = 25_000;
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+/** HA attend lui-même 10 s une image de caméra : on lui laisse un peu plus. */
+const CAMERA_STILL_TIMEOUT_MS = 12_000;
+/** Une image par seconde environ dans la fenêtre de la caméra. */
+const CAMERA_FRAME_MS = 1000;
 
 export interface HaCallLog {
   at: number;
@@ -192,22 +196,30 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     return out;
   };
 
-  /** Image HA (chemin /api/… ou camera.x) → data URL réduite. */
-  const image = async (url: URL): Promise<{ image: string } | { error: string }> => {
+  /** Image brute de HA (chemin /api/… ou camera.x), avec le jeton de l'app. */
+  const fetchHaImage = async (src: string, timeoutMs: number): Promise<Buffer | { error: string }> => {
     await socket.ready();
     const base = socket.base;
     const token = deps.token();
     if (!base || !token) return { error: 'non configuré' };
-    const src = str(url.searchParams.get('src'));
     let path: string;
     if (ENTITY_ID.test(src) && src.startsWith('camera.')) path = `/api/camera_proxy/${src}`;
     else if (src.startsWith('/api/') && !src.includes('..')) path = src;
     else return { error: 'image refusée' };
-    const size = Math.max(32, Math.min(400, Number(url.searchParams.get('size')) || 144));
-    const res = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(base + path, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { error: `HTTP ${res.status}` };
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > IMAGE_MAX_BYTES) return { error: 'image trop lourde' };
+    return buf;
+  };
+
+  /** Image HA (chemin /api/… ou camera.x) → data URL réduite. */
+  const image = async (url: URL): Promise<{ image: string } | { error: string }> => {
+    // Une caméra qui passe par un flux vidéo (imprimante Bambu Lab, caméras RTSP)
+    // met plusieurs secondes à donner sa première image : HA attend jusqu'à 10 s.
+    const buf = await fetchHaImage(str(url.searchParams.get('src')), CAMERA_STILL_TIMEOUT_MS);
+    if (!Buffer.isBuffer(buf)) return buf;
+    const size = Math.max(32, Math.min(400, Number(url.searchParams.get('size')) || 144));
     let img = nativeImage.createFromBuffer(buf);
     if (img.isEmpty()) return { error: 'image illisible' };
     // recadrage carré centré, puis réduction
@@ -297,26 +309,83 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
   ipcMain.removeAllListeners('ha-picker:choose');
   ipcMain.on('ha-picker:choose', (_e, id: unknown) => finishPick(typeof id === 'string' && ENTITY_ID.test(id) ? id : null));
 
+  /*
+   * Caméra en grand. On n'utilise pas le flux MJPEG de HA (/api/camera_proxy_stream) :
+   * pour les caméras qui passent par un flux vidéo (imprimantes Bambu Lab, caméras
+   * RTSP), HA y sert l'image de secours de l'intégration (fond noir, « ! » rouge) au
+   * lieu de la vraie vidéo. On redemande donc une image fixe (/api/camera_proxy, la
+   * même que celle de la touche) en boucle, avec le jeton de l'app.
+   */
+  let cameraId = '';
+  let cameraLoop = 0;
+
+  const showCameraFrame = (win: BrowserWindow, run: number, frame: string, message: string): void => {
+    if (run !== cameraLoop || win.isDestroyed()) return;
+    void win.webContents
+      .executeJavaScript(`window.montrer(${JSON.stringify(frame)}, ${JSON.stringify(message)})`)
+      .catch(() => undefined);
+  };
+
+  const runCamera = async (win: BrowserWindow, id: string, run: number): Promise<void> => {
+    let failures = 0;
+    while (run === cameraLoop && !win.isDestroyed()) {
+      const started = Date.now();
+      try {
+        const buf = await fetchHaImage(id, CAMERA_STILL_TIMEOUT_MS);
+        if (!Buffer.isBuffer(buf)) throw new Error(buf.error);
+        const mime = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
+        failures = 0;
+        showCameraFrame(win, run, `data:${mime};base64,${buf.toString('base64')}`, '');
+      } catch {
+        failures++;
+        if (failures >= 2) showCameraFrame(win, run, '', 'La caméra ne répond pas. Nouvel essai…');
+      }
+      const wait = (win.isDestroyed() || win.isMinimized() ? 3000 : CAMERA_FRAME_MS) - (Date.now() - started);
+      await new Promise((r) => setTimeout(r, Math.max(150, wait)));
+    }
+  };
+
   const openCamera = async (body: unknown): Promise<unknown> => {
     const id = str(obj(body)?.id);
     if (!ENTITY_ID.test(id) || !id.startsWith('camera.')) throw new Error('caméra inconnue');
     await socket.ready();
     const st = socket.getState(id);
-    const accessToken = str(st?.attributes?.access_token);
-    if (!socket.base || !accessToken) throw new Error('caméra indisponible');
-    const name = str(st?.attributes?.friendly_name) || id;
-    const stream = `${socket.base}/api/camera_proxy_stream/${id}?token=${encodeURIComponent(accessToken)}`;
-    const html =
-      `<!doctype html><meta charset="utf-8"><title>${name.replace(/[<&]/g, '')}</title>` +
-      `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center}img{max-width:100%;max-height:100%}</style>` +
-      `<img src="${stream.replace(/"/g, '&quot;')}" alt="">`;
-    if (!cameraWin || cameraWin.isDestroyed()) {
-      cameraWin = new BrowserWindow({ width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
-      cameraWin.on('closed', () => (cameraWin = null));
+    if (!socket.base || !deps.token() || !st) throw new Error('caméra indisponible');
+    const name = str(st.attributes?.friendly_name) || id;
+    if (cameraWin && !cameraWin.isDestroyed() && cameraId === id) {
+      cameraWin.show();
+      cameraWin.focus();
+      return { ok: true };
     }
-    await cameraWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    cameraWin.show();
-    cameraWin.focus();
+    const html =
+      `<!doctype html><meta charset="utf-8">` +
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
+      `<title>${name.replace(/[<&]/g, '')}</title>` +
+      `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#bbb}` +
+      `img{max-width:100%;max-height:100%}img[hidden],p[hidden]{display:none}</style>` +
+      `<img id="v" alt="" hidden><p id="m">Chargement de la caméra…</p>` +
+      `<script>window.montrer=function(f,m){var v=document.getElementById('v'),p=document.getElementById('m');` +
+      `if(f){v.src=f;v.hidden=false;}if(m&&!f){p.textContent=m;}p.hidden=!!f||(!m&&!v.hidden);}</script>`;
+    if (!cameraWin || cameraWin.isDestroyed()) {
+      const win = new BrowserWindow({ width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      win.on('closed', () => {
+        if (cameraWin === win) {
+          cameraWin = null;
+          cameraId = '';
+          cameraLoop++;
+        }
+      });
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', (e) => e.preventDefault());
+      cameraWin = win;
+    }
+    const win = cameraWin;
+    const run = ++cameraLoop;
+    cameraId = id;
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    win.show();
+    win.focus();
+    void runCamera(win, id, run);
     return { ok: true };
   };
 
@@ -389,6 +458,7 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
       closeKeyEditor();
       socket.stop();
       for (const w of [...waiters]) w();
+      cameraLoop++;
       if (cameraWin && !cameraWin.isDestroyed()) cameraWin.destroy();
       finishPick(null);
     }

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.1",
+    "date": "2026-12-26",
+    "titre": "Caméras Home Assistant : l’imprimante 3D s’affiche",
+    "corrections": [
+      "Stream Deck : la touche caméra montre en grand les images des caméras qui passent par un flux (imprimante Bambu Lab, caméras RTSP), une par seconde, au lieu d’un écran noir avec un point d’exclamation rouge.",
+      "Stream Deck : l’image de la touche caméra attend un peu plus la première image, qui met quelques secondes à venir pour ces caméras.",
+      "Le plugin Stream Deck 0.15.2.0 ne redemande plus une image de caméra tant que la précédente n’est pas arrivée. Installe-le dans Paramètres → Mises à jour."
+    ]
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",
