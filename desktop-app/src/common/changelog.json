@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.26.3",
+    "date": "2026-12-27",
+    "titre": "Paramètres : Mes sites réparé",
+    "corrections": [
+      "Paramètres → Mes sites : une grosse barre de couleur passait par-dessus la liste et cachait les logos des sites. Elle a disparu, la petite poignée pour ranger les sites est de retour à sa place."
+    ]
+  },
+  {
     "version": "0.26.2",
     "date": "2026-12-26",
     "titre": "Caméras Home Assistant : vidéo en direct",
