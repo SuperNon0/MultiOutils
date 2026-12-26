@@ -19,11 +19,13 @@
  *   POST /ha/pick               { current?, domains?, title? } : grand sélecteur d'entités,
  *                               répond { id } (null si fermé sans choisir)
  */
-import { BrowserWindow, ipcMain, nativeImage, screen } from 'electron';
+import { BrowserWindow, ipcMain, nativeImage, screen, session } from 'electron';
 import { EntityChanges } from './changes';
 import { setupHaKeyEditor } from './key-editor';
 import { loadRenderer, preloadPath } from '../../../windows';
 import WebSocket from 'ws';
+// Lecteur HLS (vidéo des caméras), injecté dans la fenêtre de la caméra.
+import hlsSource from 'hls.js/dist/hls.light.min.js?raw';
 import * as mdi from '@mdi/js';
 import { HaSocket, cleanHaUrl, type WsCtor } from '@multioutils/shared/src/ha/socket';
 import { buildCatalog, defaultIcon, mdiExportName, normalizeServices, type HaCatalog, type HaServiceInfo } from '@multioutils/shared/src/ha/model';
@@ -37,6 +39,9 @@ const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const CAMERA_STILL_TIMEOUT_MS = 12_000;
 /** Une image par seconde environ dans la fenêtre de la caméra. */
 const CAMERA_FRAME_MS = 1000;
+/** Délai pour que la vidéo d'une caméra démarre (HA ouvre le flux de la caméra). */
+const HLS_START_TIMEOUT_MS = 20_000;
+const CAMERA_PARTITION = 'mo-camera';
 
 export interface HaCallLog {
   at: number;
@@ -310,23 +315,48 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
   ipcMain.on('ha-picker:choose', (_e, id: unknown) => finishPick(typeof id === 'string' && ENTITY_ID.test(id) ? id : null));
 
   /*
-   * Caméra en grand. On n'utilise pas le flux MJPEG de HA (/api/camera_proxy_stream) :
-   * pour les caméras qui passent par un flux vidéo (imprimantes Bambu Lab, caméras
-   * RTSP), HA y sert l'image de secours de l'intégration (fond noir, « ! » rouge) au
-   * lieu de la vraie vidéo. On redemande donc une image fixe (/api/camera_proxy, la
-   * même que celle de la touche) en boucle, avec le jeton de l'app.
+   * Caméra en grand : la vraie vidéo, avec le flux HLS que Home Assistant prépare
+   * (une seule demande à HA pour l'adresse, puis la vidéo arrive en continu).
+   * Lu par hls.js, injecté dans la page. Si HA ne sait pas donner de flux pour
+   * cette caméra, ou si le flux tombe, on repasse aux images fixes
+   * (/api/camera_proxy, la même que la touche), environ une par seconde.
+   * On n'utilise jamais /api/camera_proxy_stream (MJPEG) : pour les caméras qui
+   * passent par un flux (imprimantes Bambu Lab, RTSP), HA y sert l'image de
+   * secours de l'intégration (fond noir, « ! » rouge).
    */
   let cameraId = '';
   let cameraLoop = 0;
+  let cameraSessionReady = false;
 
-  const showCameraFrame = (win: BrowserWindow, run: number, frame: string, message: string): void => {
-    if (run !== cameraLoop || win.isDestroyed()) return;
-    void win.webContents
-      .executeJavaScript(`window.montrer(${JSON.stringify(frame)}, ${JSON.stringify(message)})`)
-      .catch(() => undefined);
+  const cameraSession = (): Electron.Session => {
+    const ses = session.fromPartition(CAMERA_PARTITION);
+    if (!cameraSessionReady) {
+      cameraSessionReady = true;
+      // La page est une adresse data: (origine « null ») : HA ne répond pas aux
+      // demandes d'une autre origine. Cette session ne sert qu'à cette fenêtre,
+      // et seules les adresses du flux HLS de HA reçoivent l'autorisation.
+      ses.webRequest.onHeadersReceived((details, done) => {
+        const base = socket.base;
+        if (!base || !details.url.startsWith(`${base}/api/hls/`)) return done({});
+        const headers = { ...details.responseHeaders };
+        for (const k of Object.keys(headers)) if (k.toLowerCase() === 'access-control-allow-origin') delete headers[k];
+        headers['Access-Control-Allow-Origin'] = ['*'];
+        done({ responseHeaders: headers });
+      });
+      ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    }
+    return ses;
   };
 
-  const runCamera = async (win: BrowserWindow, id: string, run: number): Promise<void> => {
+  const inPage = <T,>(win: BrowserWindow, run: number, code: string): Promise<T | undefined> => {
+    if (run !== cameraLoop || win.isDestroyed()) return Promise.resolve(undefined);
+    return win.webContents.executeJavaScript(code).catch(() => undefined) as Promise<T | undefined>;
+  };
+
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  /** Images fixes en boucle (secours). */
+  const runStills = async (win: BrowserWindow, id: string, run: number): Promise<void> => {
     let failures = 0;
     while (run === cameraLoop && !win.isDestroyed()) {
       const started = Date.now();
@@ -335,15 +365,69 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
         if (!Buffer.isBuffer(buf)) throw new Error(buf.error);
         const mime = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
         failures = 0;
-        showCameraFrame(win, run, `data:${mime};base64,${buf.toString('base64')}`, '');
+        void inPage(win, run, `window.montrer(${JSON.stringify(`data:${mime};base64,${buf.toString('base64')}`)}, '')`);
       } catch {
         failures++;
-        if (failures >= 2) showCameraFrame(win, run, '', 'La caméra ne répond pas. Nouvel essai…');
+        if (failures >= 2) void inPage(win, run, `window.montrer('', ${JSON.stringify('La caméra ne répond pas. Nouvel essai…')})`);
       }
       const wait = (win.isDestroyed() || win.isMinimized() ? 3000 : CAMERA_FRAME_MS) - (Date.now() - started);
-      await new Promise((r) => setTimeout(r, Math.max(150, wait)));
+      await sleep(Math.max(150, wait));
     }
   };
+
+  /** Adresse complète du flux HLS de la caméra, ou null si HA n'en donne pas. */
+  const hlsUrl = async (id: string): Promise<string | null> => {
+    try {
+      const r = await socket.command<{ url?: string }>({ type: 'camera/stream', entity_id: id, format: 'hls' });
+      const url = str(r?.url);
+      if (!url.startsWith('/api/hls/') || !socket.base) return null;
+      return socket.base + url;
+    } catch {
+      return null;
+    }
+  };
+
+  const runCamera = async (win: BrowserWindow, id: string, run: number): Promise<void> => {
+    const url = await hlsUrl(id);
+    if (url) {
+      await inPage(win, run, hlsSource);
+      const started = await inPage<string>(win, run, `window.lancerFlux(${JSON.stringify(url)})`);
+      if (started === 'ok') {
+        // Le flux tourne : on vérifie seulement qu'il ne tombe pas.
+        while (run === cameraLoop && !win.isDestroyed()) {
+          await sleep(3000);
+          const down = await inPage<boolean>(win, run, 'window.fluxEnPanne === true');
+          if (down) break;
+        }
+        await inPage(win, run, 'window.arreterFlux()');
+      }
+    }
+    if (run === cameraLoop && !win.isDestroyed()) await runStills(win, id, run);
+  };
+
+  const cameraPage = (name: string, origin: string): string =>
+    `<!doctype html><meta charset="utf-8">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob:; connect-src ${origin}; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
+    `<title>${name.replace(/[<&"]/g, '')}</title>` +
+    `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#bbb;overflow:hidden}` +
+    `img,video{max-width:100%;max-height:100%;grid-area:1/1}[hidden]{display:none!important}p{grid-area:1/1}</style>` +
+    `<video id="f" muted autoplay playsinline hidden></video><img id="v" alt="" hidden><p id="m">Chargement de la caméra…</p>` +
+    `<script>(function(){` +
+    `var f=document.getElementById('f'),v=document.getElementById('v'),p=document.getElementById('m'),hls=null;` +
+    `window.montrer=function(img,msg){f.hidden=true;if(img){v.src=img;v.hidden=false;}if(msg&&!img){p.textContent=msg;}p.hidden=!!img||(!msg&&!v.hidden);};` +
+    `window.arreterFlux=function(){if(hls){hls.destroy();hls=null;}f.removeAttribute('src');f.hidden=true;};` +
+    `window.lancerFlux=function(url){return new Promise(function(done){` +
+    `if(!window.Hls||!Hls.isSupported()){done('non');return;}` +
+    `var fini=false;function fin(r){if(!fini){fini=true;clearTimeout(t);done(r);}}` +
+    `var t=setTimeout(function(){window.fluxEnPanne=true;fin('lent');},${HLS_START_TIMEOUT_MS});` +
+    `hls=new Hls({enableWorker:false,lowLatencyMode:true,liveSyncDurationCount:2,manifestLoadingMaxRetry:6,manifestLoadingRetryDelay:1000});` +
+    `hls.on(Hls.Events.ERROR,function(_e,d){if(!d.fatal)return;` +
+    `if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&!hls.__repare){hls.__repare=true;hls.recoverMediaError();return;}` +
+    `window.fluxEnPanne=true;fin('erreur');});` +
+    `f.addEventListener('playing',function(){f.hidden=false;v.hidden=true;p.hidden=true;fin('ok');});` +
+    `hls.loadSource(url);hls.attachMedia(f);` +
+    `hls.on(Hls.Events.MANIFEST_PARSED,function(){f.play().catch(function(){});});` +
+    `});};})();</script>`;
 
   const openCamera = async (body: unknown): Promise<unknown> => {
     const id = str(obj(body)?.id);
@@ -357,17 +441,14 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
       cameraWin.focus();
       return { ok: true };
     }
-    const html =
-      `<!doctype html><meta charset="utf-8">` +
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
-      `<title>${name.replace(/[<&]/g, '')}</title>` +
-      `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#bbb}` +
-      `img{max-width:100%;max-height:100%}img[hidden],p[hidden]{display:none}</style>` +
-      `<img id="v" alt="" hidden><p id="m">Chargement de la caméra…</p>` +
-      `<script>window.montrer=function(f,m){var v=document.getElementById('v'),p=document.getElementById('m');` +
-      `if(f){v.src=f;v.hidden=false;}if(m&&!f){p.textContent=m;}p.hidden=!!f||(!m&&!v.hidden);}</script>`;
     if (!cameraWin || cameraWin.isDestroyed()) {
-      const win = new BrowserWindow({ width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      const win = new BrowserWindow({
+        width: 960,
+        height: 560,
+        backgroundColor: '#000000',
+        autoHideMenuBar: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: cameraSession() }
+      });
       win.on('closed', () => {
         if (cameraWin === win) {
           cameraWin = null;
@@ -382,7 +463,7 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     const win = cameraWin;
     const run = ++cameraLoop;
     cameraId = id;
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(cameraPage(name, new URL(socket.base).origin))}`);
     win.show();
     win.focus();
     void runCamera(win, id, run);

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.26.1",
+    "date": "2026-12-26",
+    "titre": "Caméras Home Assistant : la vraie vidéo",
+    "nouveautes": [
+      "Stream Deck : la touche caméra ouvre maintenant la vraie vidéo de la caméra, fluide, au lieu d’une image par seconde. Home Assistant n’est sollicité qu’une fois pour ouvrir la vidéo, au lieu d’une demande chaque seconde.",
+      "Si la vidéo ne démarre pas ou se coupe, la fenêtre repasse toute seule aux images fixes."
+    ]
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-26",
     "titre": "Captures : épingle en direct, vidéos dans la galerie, texte mieux lu",
