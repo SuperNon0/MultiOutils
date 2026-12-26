@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-26",
+    "titre": "Captures : épingle en direct, vidéos dans la galerie, texte mieux lu",
+    "nouveautes": [
+      "Épingle en direct : trace une zone dans une fenêtre, par exemple une conversation avec un assistant. L’épingle montre ce qui s’y passe en temps réel, même quand une autre fenêtre passe devant ou que tu déplaces la fenêtre. Dans Capture → Autres captures, le menu de l’icône près de l’horloge, ou avec un raccourci à choisir dans Paramètres.",
+      "Pour cacher la fenêtre sans la réduire : clic droit sur l’épingle → « Ranger la fenêtre au bord de l’écran ». Seule une fine bande reste visible et l’épingle continue de bouger. Fermer l’épingle remet la fenêtre à sa place.",
+      "Clic droit sur une épingle en direct : copier ou garder dans la galerie l’image du moment.",
+      "Captures : tes enregistrements (vidéos et GIF) s’affichent dans la galerie avec les captures, rangés par date, avec une petite étiquette « Vidéo » ou « GIF ». Un clic ouvre le montage, le bouton « ⋯ » permet de le lire, de le montrer dans le dossier ou de le mettre à la corbeille.",
+      "Texte d’une zone : la lecture est faite ligne par ligne, sur une image agrandie et nettoyée. Sur nos essais (fenêtres Windows, mode sombre, menus, tableaux, terminal), il y a environ trois fois moins de lettres fausses, et la lecture est un peu plus rapide.",
+      "Texte d’une zone : le texte des boutons colorés (blanc sur bleu, sélection dans une liste) est lu lui aussi.",
+      "Extraire le texte d’une capture (menu ⋯ des Captures) profite des mêmes progrès.",
+      "Capture d’une page qui défile : la zone choisie reste entourée d’un trait pendant toute la capture, et une petite barre te dit de ne toucher à rien. Elle compte les vues déjà prises et a un bouton Arrêter (comme Échap). Ni le trait ni la barre n’apparaissent dans l’image."
+    ],
+    "corrections": [
+      "Texte d’une zone : les icônes et interrupteurs ne sont plus recopiés comme « @ », « © » ou des signes au hasard.",
+      "Texte d’une zone : les menus, tableaux et fenêtres en plusieurs parties ne sont plus mélangés.",
+      "Texte d’une zone : une grande zone n’est plus lue en trop petit, ce qui causait des erreurs sur les petits caractères.",
+      "GIF ou vidéo d’une zone : le cadre rouge autour de la zone est de nouveau un trait fin. Sous Windows, il était fait de grosses barres décalées qui cachaient le bord de la zone et passaient sous la barre « Commencer ».",
+      "Stream Deck : la touche caméra montre en grand les images des caméras qui passent par un flux (imprimante Bambu Lab, caméras RTSP), une par seconde, au lieu d’un écran noir avec un point d’exclamation rouge.",
+      "Stream Deck : l’image de la touche caméra attend un peu plus la première image, qui met quelques secondes à venir pour ces caméras.",
+      "Le plugin Stream Deck 0.15.2.0 ne redemande plus une image de caméra tant que la précédente n’est pas arrivée. Installe-le dans Paramètres → Mises à jour.",
+      "Home Assistant : une notification envoyée au PC éteint ou à MultiOutils fermé ne bloque plus l’automatisation. L’iPhone et l’iPad la reçoivent quand même. La mise à jour se fait toute seule au prochain lancement, sans réinscrire le PC."
+    ]
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",

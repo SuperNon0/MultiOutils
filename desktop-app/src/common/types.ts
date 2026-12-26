@@ -16,6 +16,7 @@ export type ShortcutId =
   | 'scrolling'
   | 'record'
   | 'pin'
+  | 'livePin'
   | 'text';
 
 /**
@@ -31,6 +32,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   scrolling: '',
   record: '',
   pin: '',
+  livePin: '',
   text: ''
 };
 
@@ -342,7 +344,7 @@ export type { Folder, Tag };
 export type QuickbarAction = 'edit' | 'copy' | 'saveAs' | 'send' | 'delete' | 'translate' | 'pin';
 
 /** Ce que deviendra la zone tracée. */
-export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin' | 'text';
+export type RegionPurpose = 'capture' | 'scroll' | 'record' | 'pin' | 'livePin' | 'text';
 
 export interface RegionShot {
   dataUrl: string;
@@ -374,6 +376,41 @@ export interface PinImage {
   dataUrl: string;
   /** Vient-elle de la galerie ? (sinon « Garder dans la galerie » est proposé) */
   saved: boolean;
+  /** Épingle en direct : ce qu'il faut filmer (sinon image fixe). */
+  live?: PinLive | null;
+}
+
+/** Rectangle en pixels réels. */
+export interface PxBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Épingle « en direct » (live-pin.ts) : la fenêtre d'un logiciel (ou, à
+ * défaut, l'écran) est filmée, et l'épingle n'en montre que la zone choisie.
+ */
+export interface PinLive {
+  /** Source de desktopCapturer (`window:…` ou `screen:…`). */
+  sourceId: string;
+  mode: 'window' | 'screen';
+  /** Zone choisie, en pixels réels, dans le même repère que `origins`. */
+  region: PxBox;
+  /**
+   * Où peut commencer l'image filmée (pixels réels). Pour une fenêtre,
+   * Windows peut compter ou non ses bords invisibles : l'épingle garde celui
+   * qui ressemble le plus à la zone figée.
+   */
+  origins: PxBox[];
+}
+
+/** live : la fenêtre se dessine ; minimized : réduite, image figée ; closed : fermée. */
+export interface PinLiveState {
+  state: 'live' | 'minimized' | 'closed';
+  /** La fenêtre est rangée au bord de l'écran par MultiOutils. */
+  parked: boolean;
 }
 
 /** Réglages d'un enregistrement de zone, lus par la fenêtre qui enregistre. */
@@ -398,6 +435,14 @@ export interface RecordConfig {
 export type RecordMissing = 'system' | 'mic' | 'clicks';
 
 /** État affiché par la petite barre d'enregistrement. */
+/** Capture d'une page qui défile, pour sa petite barre. */
+export interface ScrollState {
+  /** Vues déjà recollées. */
+  views: number;
+  /** Arrêt demandé : on assemble l'image. */
+  stopping: boolean;
+}
+
 export interface RecordState {
   format: RecordFormat;
   startedAt: number;

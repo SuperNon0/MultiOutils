@@ -29,6 +29,11 @@ export interface HaRegistration {
   /** Nos propres infos, pour savoir s'il faut mettre l'enregistrement à jour. */
   device_id: string;
   device_name: string;
+  /**
+   * Adresse « PC hors ligne » envoyée à HA (push_url). Absente sur un PC
+   * inscrit avant la 0.25.2 : on met alors l'inscription à jour une fois.
+   */
+  push_url?: string;
 }
 
 export interface HaDeviceInfo {
@@ -41,8 +46,21 @@ export interface HaDeviceInfo {
   osVersion: string;
 }
 
-/** Corps de POST /api/mobile_app/registrations. */
-export function registrationPayload(d: HaDeviceInfo): Record<string, unknown> {
+/** Webhook inconnu de HA, où il envoie les notifications quand le PC est éteint. */
+export const HA_OFFLINE_WEBHOOK = 'multioutils_pc_hors_ligne';
+
+/**
+ * Adresse donnée à HA comme push_url. PC éteint (pas de WebSocket), HA y
+ * envoie la notification au lieu de lever « not connected to local push
+ * notifications », ce qui arrêtait l'automatisation (notify.notify compris).
+ * Ce webhook n'existe pas : la notification est simplement perdue.
+ */
+export function haOfflinePushUrl(base: string): string {
+  return `${base}/api/webhook/${HA_OFFLINE_WEBHOOK}`;
+}
+
+/** Corps de POST /api/mobile_app/registrations (base = adresse HA configurée). */
+export function registrationPayload(d: HaDeviceInfo, base: string): Record<string, unknown> {
   return {
     device_id: d.deviceId,
     app_id: HA_APP_ID,
@@ -54,15 +72,16 @@ export function registrationPayload(d: HaDeviceInfo): Record<string, unknown> {
     os_name: d.osName,
     os_version: d.osVersion,
     supports_encryption: false,
-    // notifications reçues par la connexion WebSocket du PC
-    app_data: { push_websocket_channel: true }
+    // notifications reçues par la connexion WebSocket du PC ; PC éteint,
+    // HA les envoie à push_url au lieu de planter (push_token obligatoire avec)
+    app_data: { push_websocket_channel: true, push_url: haOfflinePushUrl(base), push_token: d.deviceId }
   };
 }
 
 /** Corps du webhook « update_registration » (version de l'appli, nom…). */
-export function updateRegistrationPayload(d: HaDeviceInfo): Record<string, unknown> {
+export function updateRegistrationPayload(d: HaDeviceInfo, base: string): Record<string, unknown> {
   const { device_id: _id, app_id: _app, app_name: _n, supports_encryption: _e, os_name: _o, ...rest } =
-    registrationPayload(d) as Record<string, unknown> & {
+    registrationPayload(d, base) as Record<string, unknown> & {
       device_id: unknown;
       app_id: unknown;
       app_name: unknown;

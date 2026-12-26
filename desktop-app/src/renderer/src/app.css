@@ -1727,6 +1727,7 @@ body.transparent-bg #root {
 body[data-fenetre='quickbar'],
 body[data-fenetre='pin'],
 body[data-fenetre='record-bar'],
+body[data-fenetre='scroll-bar'],
 body[data-fenetre='region'],
 body[data-fenetre='eyedropper'] {
   overflow: hidden;
@@ -1802,6 +1803,36 @@ body[data-fenetre='launcher'] #root {
   pointer-events: none;
   user-select: none;
 }
+/* Épingle en direct : la vidéo de la fenêtre, décalée pour ne montrer que la zone. */
+.pin-live {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+.pin-live.waiting {
+  visibility: hidden;
+}
+.pin-band {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  border: 1px solid var(--line2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: default;
+}
+.pin-band span {
+  flex: 1 1 140px;
+}
 
 /* Barre pendant l'enregistrement d'une zone. */
 .mo-record-bar {
@@ -1855,6 +1886,23 @@ body[data-fenetre='launcher'] #root {
 
 .mo-record-bar .chip {
   flex: none;
+}
+
+/* Barre pendant la capture d'une page qui défile. */
+.mo-scroll-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mo-scroll-text b {
+  font-weight: 600;
+}
+.mo-scroll-views {
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Mes enregistrements et montage. */
@@ -2574,4 +2622,49 @@ body[data-fenetre='launcher'] #root {
   color: var(--muted);
   display: grid;
   place-items: center;
+}
+
+/* Galerie : enregistrements (GIF, vidéo) mêlés aux captures */
+.mo-rec-carte .shot-thumb video,
+.mo-rec-carte .shot-thumb img,
+.mo-rec-ligne .list-thumb video,
+.mo-rec-ligne .list-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mo-rec-ligne .list-thumb {
+  overflow: hidden;
+}
+.mo-rec-ligne .list-thumb :is(video, img) {
+  object-fit: cover;
+}
+.mo-rec-carte .shot-menu-btn {
+  right: 10px;
+}
+.mo-media-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font: 700 10.5px/1.5 var(--f-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--ink);
+}
+.shot-thumb .mo-media-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  box-shadow: var(--shadow-s);
+}
+.mo-media-badge.gif {
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line2);
 }

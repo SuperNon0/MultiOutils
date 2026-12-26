@@ -20,6 +20,7 @@ import { getMainWindow } from '../../windows';
 import { CaptureEngine } from './capture';
 import { QuickBarController } from './quickbar';
 import { PinManager } from './pin';
+import { besideRegion, regionBounds, resolveLive } from './live-pin';
 import { Montage } from './montage';
 import { RECORDINGS_FOLDER, RecordController } from './record';
 import { copyText } from './copy-text';
@@ -38,6 +39,7 @@ const SHORTCUT_IDS: ShortcutId[] = [
   'scrolling',
   'record',
   'pin',
+  'livePin',
   'text'
 ];
 
@@ -111,11 +113,16 @@ export function createScreenshotMainModule(
       registerMedia((host, id, request) => montage.serve(host, id, request.headers.get('range')));
       ipcMain.handle('montage:list', () => montage.list());
       ipcMain.handle('montage:open', (_event, name: string) => montage.open(String(name)));
-      ipcMain.handle('montage:export', (_event, request: MontageExport) => montage.export(request));
+      ipcMain.handle('montage:export', async (_event, request: MontageExport) => {
+        const name = await montage.export(request);
+        ctx.broadcast('library:changed'); // la galerie montre aussi les enregistrements
+        return name;
+      });
       ipcMain.on('montage:close', () => montage.close());
-      ipcMain.handle('montage:act', (_event, name: string, action: 'open' | 'reveal' | 'trash') =>
-        montage.act(String(name), action)
-      );
+      ipcMain.handle('montage:act', async (_event, name: string, action: 'open' | 'reveal' | 'trash') => {
+        await montage.act(String(name), action);
+        if (action === 'trash') ctx.broadcast('library:changed');
+      });
       region = new RegionFlow((sel: RegionSelection) => {
         try {
           switch (sel.purpose) {
@@ -125,17 +132,27 @@ export function createScreenshotMainModule(
               break;
             case 'pin':
               pins.open(sel.image, {
-                at: {
-                  x: Math.round(sel.display.bounds.x + sel.rect.x),
-                  y: Math.round(sel.display.bounds.y + sel.rect.y),
-                  width: Math.round(sel.rect.width),
-                  height: Math.round(sel.rect.height)
-                },
+                at: regionBounds(sel),
                 scale: sel.image.getSize().width / sel.rect.width
               });
               break;
+            case 'livePin':
+              void resolveLive(sel)
+                .then((live) => {
+                  // Une fenêtre filmée ne voit pas l'épingle : elle peut se poser
+                  // sur la zone. L'écran filmé, si : elle se met à côté.
+                  const at = live.live.mode === 'window' ? regionBounds(sel) : besideRegion(sel);
+                  pins.open(sel.image, {
+                    at: at ?? undefined,
+                    scale: sel.image.getSize().width / sel.rect.width,
+                    live
+                  });
+                })
+                .catch(report);
+              break;
             case 'text':
-              void copyText(ctx, sel.image);
+              // points de l'image par point d'écran : moins d'agrandissement à 150 %
+              void copyText(ctx, sel.image, sel.image.getSize().width / Math.max(1, sel.rect.width));
               break;
             case 'scroll':
               void scroller.run(sel).catch(report);
@@ -202,6 +219,7 @@ export function createScreenshotMainModule(
         scrolling: () => void engine.take('scrolling'),
         record: () => void engine.take('record'),
         pin: () => void engine.take('pin'),
+        livePin: () => void engine.take('livePin'),
         text: () => void engine.take('text')
       };
       for (const id of SHORTCUT_IDS) {
@@ -223,6 +241,7 @@ export function createScreenshotMainModule(
       ctx.registerLocalCommand('capture.recordGif', () => engine.take('record', { format: 'gif' }));
       ctx.registerLocalCommand('capture.recordVideo', () => engine.take('record', { format: 'video' }));
       ctx.registerLocalCommand('capture.pin', () => engine.take('pin'));
+      ctx.registerLocalCommand('capture.livePin', () => engine.take('livePin'));
       ctx.registerLocalCommand('capture.text', () => engine.take('text'));
       ctx.registerLocalCommand('capture.pinLast', () => pinLast());
       ctx.registerLocalCommand('capture.unpinAll', () => pins.closeAll());
@@ -651,6 +670,12 @@ export function createScreenshotMainModule(
               accelerator: settings.shortcuts.pin || undefined,
               registerAccelerator: false,
               click: () => void engine.take('pin')
+            },
+            {
+              label: t('tray.capture.livePin'),
+              accelerator: settings.shortcuts.livePin || undefined,
+              registerAccelerator: false,
+              click: () => void engine.take('livePin')
             },
             ...(pins.count > 0
               ? [{ label: t('tray.capture.unpinAll'), click: () => pins.closeAll() }]

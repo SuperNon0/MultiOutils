@@ -2,23 +2,17 @@ import { clipboard, type NativeImage } from 'electron';
 import type { MainHostContext } from '../../module-registry';
 import { readText } from '../../ocr';
 
-/** En dessous, le texte d'écran est trop petit pour être bien lu : on agrandit. */
-const MIN_HEIGHT = 1200;
-const MAX_ZOOM = 3;
-
 /**
  * « Copier le texte d'une zone » : lit le texte de la zone tracée et le met dans
  * le presse-papiers. L'image n'est écrite nulle part.
  */
-export async function copyText(ctx: MainHostContext, image: NativeImage): Promise<void> {
+export async function copyText(ctx: MainHostContext, image: NativeImage, scale = 1): Promise<void> {
   const { t } = ctx.i18n;
   // Le premier usage télécharge le modèle de langue : on le dit si ça dure.
   const slow = setTimeout(() => ctx.notify(t('copyText.reading')), 2500);
   try {
-    const { width, height } = image.getSize();
-    const zoom = Math.min(MAX_ZOOM, Math.max(1, Math.round(MIN_HEIGHT / Math.max(height, 1))));
-    const big = zoom > 1 && width * zoom <= 8000 ? image.resize({ width: width * zoom, quality: 'best' }) : image;
-    const text = await readText(big.toPNG(), ctx.settings.get().ocrLang);
+    // l'image est agrandie et nettoyée avant la lecture (voir ocr-image.ts)
+    const text = await readText(image, ctx.settings.get().ocrLang, scale);
     if (!text) {
       ctx.notify(t('copyText.none'), t('copyText.none.sub'));
       return;

@@ -1,8 +1,10 @@
 import { BrowserWindow, clipboard, ipcMain, Menu, screen } from 'electron';
 import type { NativeImage, Rectangle } from 'electron';
-import type { PinImage } from '../../../common/types';
+import type { PinImage, PinLive, PinLiveState } from '../../../common/types';
 import type { MainHostContext } from '../../module-registry';
 import { loadRenderer, preloadPath } from '../../windows';
+import { parkPlace } from './live-pin';
+import { parkWindow, unparkWindow, windowState, type ParkedWindow } from './live-window';
 
 interface Pin {
   win: BrowserWindow;
@@ -11,7 +13,28 @@ interface Pin {
   captureId: string | null;
   /** Taille de l'image en points, à 100 %. */
   natural: { width: number; height: number };
+  /** Épingle en direct : ce qui est filmé, et la fenêtre suivie. */
+  live: LiveInfo | null;
 }
+
+interface LiveInfo {
+  config: PinLive;
+  /** Fenêtre filmée (Windows), sinon l'écran est filmé. */
+  hwnd: number | bigint | null;
+  state: PinLiveState;
+  /** Position d'avant, quand MultiOutils a rangé la fenêtre au bord de l'écran. */
+  parked: ParkedWindow | null;
+  timer: NodeJS.Timeout | null;
+}
+
+/** Ce qu'il faut pour une épingle en direct (live-pin.ts). */
+export interface LiveTarget {
+  live: PinLive;
+  hwnd: number | bigint | null;
+}
+
+/** Toutes les combien de millisecondes on regarde si la fenêtre est réduite. */
+const WATCH_MS = 1000;
 
 const MIN_SIDE = 40;
 
@@ -37,7 +60,12 @@ export class PinManager {
     ipcMain.handle('pin:image', (event): PinImage | null => {
       const pin = this.pinOf(event.sender);
       if (!pin) return null;
-      return { dataUrl: pin.image.toDataURL(), saved: pin.captureId !== null };
+      return { dataUrl: pin.image.toDataURL(), saved: pin.captureId !== null, live: pin.live?.config ?? null };
+    });
+    ipcMain.handle('pin:liveState', (event): PinLiveState | null => this.pinOf(event.sender)?.live?.state ?? null);
+    ipcMain.on('pin:park', (event) => {
+      const pin = this.pinOf(event.sender);
+      if (pin) this.togglePark(pin);
     });
     ipcMain.on('pin:move', (event, dx: number, dy: number) => {
       const pin = this.pinOf(event.sender);
@@ -73,7 +101,10 @@ export class PinManager {
    * Épingle une image. `at` : zone de l'écran (en points) où la poser, sinon
    * au centre de l'écran de la souris.
    */
-  open(image: NativeImage, opts: { at?: Rectangle; captureId?: string | null; scale?: number } = {}): void {
+  open(
+    image: NativeImage,
+    opts: { at?: Rectangle; captureId?: string | null; scale?: number; live?: LiveTarget } = {}
+  ): void {
     if (image.isEmpty()) return;
     const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const scale = opts.scale ?? (opts.at ? screen.getDisplayMatching(opts.at).scaleFactor : cursorDisplay.scaleFactor);
@@ -117,7 +148,9 @@ export class PinManager {
       webPreferences: {
         preload: preloadPath(),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        // l'image filmée doit continuer d'arriver même si l'épingle est recouverte
+        backgroundThrottling: !opts.live
       }
     });
     win.setAlwaysOnTop(true, 'floating');
@@ -126,8 +159,18 @@ export class PinManager {
     // setBounds après création : Windows applique bien la taille en points
     win.setBounds(bounds);
     const id = win.id;
-    this.pins.set(id, { win, image, captureId: opts.captureId ?? null, natural });
+    const live: LiveInfo | null = opts.live
+      ? { config: opts.live.live, hwnd: opts.live.hwnd, state: { state: 'live', parked: false }, parked: null, timer: null }
+      : null;
+    const pin: Pin = { win, image, captureId: opts.captureId ?? null, natural, live };
+    this.pins.set(id, pin);
+    if (live?.hwnd != null) live.timer = setInterval(() => this.watch(pin), WATCH_MS);
     win.on('closed', () => {
+      if (live) {
+        if (live.timer) clearInterval(live.timer);
+        // une fenêtre rangée au bord revient à sa place avec l'épingle
+        if (live.parked && live.hwnd != null) unparkWindow(live.hwnd, live.parked);
+      }
       this.pins.delete(id);
       this.ctx.events.emit('tray-refresh');
     });
@@ -140,6 +183,45 @@ export class PinManager {
     for (const pin of [...this.pins.values()]) {
       if (!pin.win.isDestroyed()) pin.win.close();
     }
+  }
+
+  /** Regarde si la fenêtre filmée est réduite ou fermée, et prévient l'épingle. */
+  private watch(pin: Pin): void {
+    const live = pin.live;
+    if (!live || live.hwnd == null || pin.win.isDestroyed()) return;
+    const state = windowState(live.hwnd);
+    if (state === 'closed') live.parked = null;
+    const next: PinLiveState = { state, parked: live.parked !== null };
+    if (next.state === live.state.state && next.parked === live.state.parked) return;
+    live.state = next;
+    pin.win.webContents.send('pin:liveState', next);
+    if (state === 'closed' && live.timer) {
+      clearInterval(live.timer);
+      live.timer = null;
+    }
+  }
+
+  /** Range la fenêtre filmée au bord de l'écran, ou la remet à sa place. */
+  private togglePark(pin: Pin): void {
+    const live = pin.live;
+    if (!live || live.hwnd == null) return;
+    if (live.parked) {
+      unparkWindow(live.hwnd, live.parked);
+      live.parked = null;
+    } else {
+      live.parked = parkWindow(live.hwnd, parkPlace);
+      if (!live.parked) this.ctx.notify(this.ctx.i18n.t('pin.live.parkFailed'), undefined, { error: true });
+    }
+    // l'épingle reste devant la fenêtre rangée
+    if (!pin.win.isDestroyed()) pin.win.moveTop();
+    this.watch(pin);
+  }
+
+  /** L'image affichée à cet instant (épingle en direct : ce qu'on voit). */
+  private async snapshot(pin: Pin): Promise<NativeImage> {
+    if (!pin.live || pin.win.isDestroyed()) return pin.image;
+    const shot = await pin.win.webContents.capturePage();
+    return shot.isEmpty() ? pin.image : shot;
   }
 
   private pinOf(sender: Electron.WebContents): Pin | null {
@@ -171,27 +253,55 @@ export class PinManager {
   private menu(pin: Pin): void {
     const { t } = this.ctx.i18n;
     const opacity = Math.round(pin.win.getOpacity() * 100);
-    const template: Electron.MenuItemConstructorOptions[] = [
-      {
-        label: t('pin.menu.copy'),
-        click: () => {
-          clipboard.writeImage(pin.image);
-          this.ctx.notify(t('notif.copied'));
-        }
-      },
-      pin.captureId
-        ? {
-            label: t('pin.menu.edit'),
+    const live = pin.live;
+    const first: Electron.MenuItemConstructorOptions[] = live
+      ? [
+          {
+            label: t('pin.menu.copyNow'),
+            click: () =>
+              void this.snapshot(pin).then((image) => {
+                clipboard.writeImage(image);
+                this.ctx.notify(t('notif.copied'));
+              })
+          },
+          {
+            label: t('pin.menu.saveNow'),
+            click: () => void this.snapshot(pin).then((image) => this.hooks.save(image))
+          },
+          ...(live.hwnd != null && live.state.state !== 'closed'
+            ? [
+                { type: 'separator' as const },
+                {
+                  label: t(live.parked ? 'pin.menu.unpark' : 'pin.menu.park'),
+                  click: () => this.togglePark(pin)
+                }
+              ]
+            : [])
+        ]
+      : [
+          {
+            label: t('pin.menu.copy'),
             click: () => {
-              if (pin.captureId) this.hooks.edit(pin.captureId);
-            }
-          }
-        : {
-            label: t('pin.menu.save'),
-            click: () => {
-              pin.captureId = this.hooks.save(pin.image);
+              clipboard.writeImage(pin.image);
+              this.ctx.notify(t('notif.copied'));
             }
           },
+          pin.captureId
+            ? {
+                label: t('pin.menu.edit'),
+                click: () => {
+                  if (pin.captureId) this.hooks.edit(pin.captureId);
+                }
+              }
+            : {
+                label: t('pin.menu.save'),
+                click: () => {
+                  pin.captureId = this.hooks.save(pin.image);
+                }
+              }
+        ];
+    const template: Electron.MenuItemConstructorOptions[] = [
+      ...first,
       { type: 'separator' },
       {
         label: t('pin.menu.actualSize'),

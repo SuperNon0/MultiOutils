@@ -9680,7 +9680,7 @@ class HaHub {
         if (this.status.mode !== 'app')
             return null;
         try {
-            const r = await appFetch(`/ha/image?src=${encodeURIComponent(src)}&size=${size}`, { timeout: 10_000 });
+            const r = await appFetch(`/ha/image?src=${encodeURIComponent(src)}&size=${size}`, { timeout: 15_000 });
             return r.image ?? null;
         }
         catch {
@@ -10632,12 +10632,22 @@ function registerHaActions(env) {
             return;
         }
         const every = d === 'camera' ? Math.max(2, Number(e.s.refresh) || 10) * 1000 : 0;
+        if (e.imageBusy && e.imageSrc === src)
+            return;
         if (!force && e.imageSrc === src && (!every || Date.now() - (e.imageAt ?? 0) < every))
             return;
         e.imageSrc = src;
         e.imageAt = Date.now();
-        const img = await hub.image(src, 144);
-        if (img) {
+        e.imageBusy = true;
+        let img = null;
+        try {
+            img = await hub.image(src, 144);
+        }
+        finally {
+            e.imageBusy = false;
+        }
+        // l'entité a pu changer pendant l'attente
+        if (img && e.imageSrc === src) {
             e.image = img;
             void draw(e);
         }

@@ -336,7 +336,10 @@ const api: PreloadApi = {
     zoom: (steps, fx, fy) => ipcRenderer.send('pin:zoom', steps, fx, fy),
     opacity: (steps) => ipcRenderer.send('pin:opacity', steps),
     menu: () => ipcRenderer.send('pin:menu'),
-    close: () => ipcRenderer.send('pin:close')
+    close: () => ipcRenderer.send('pin:close'),
+    liveState: () => ipcRenderer.invoke('pin:liveState'),
+    onLiveState: (cb) => subscribe('pin:liveState', cb),
+    park: () => ipcRenderer.send('pin:park')
   },
   record: {
     config: () => ipcRenderer.invoke('record:config'),
@@ -352,6 +355,11 @@ const api: PreloadApi = {
     stop: () => ipcRenderer.send('record:stop'),
     cancel: () => ipcRenderer.send('record:cancel'),
     onStop: (cb) => subscribe<void>('record:stop', () => cb())
+  },
+  scroll: {
+    state: () => ipcRenderer.invoke('scroll:state'),
+    onState: (cb) => subscribe('scroll:state', cb),
+    stop: () => ipcRenderer.send('scroll:stop')
   },
   montage: {
     list: () => ipcRenderer.invoke('montage:list'),

@@ -31,6 +31,8 @@ export function ScreenshotPanel(): ReactNode {
 
   // Enregistrements : la liste, puis le montage de celui qu'on choisit.
   const [recordings, setRecordings] = useState(false);
+  // Montage ouvert depuis « Mes enregistrements » : on y revient en le fermant.
+  const [fromRecordings, setFromRecordings] = useState(false);
   // Un montage laissé en cours en changeant d'outil revient, sauf si une capture est demandée.
   const [montage, setMontage] = useState<string | null>(() => (host.navCaptureId ? null : currentMontage()?.name ?? null));
   useEffect(() => {
@@ -91,7 +93,8 @@ export function ScreenshotPanel(): ReactNode {
         { icone: 'play', texte: t('screenshot.more.recordVideo'), action: () => take('record', { format: 'video' }) },
         { icone: 'folderopen', texte: t('recordings.title'), action: () => setRecordings(true) },
         null,
-        { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') }
+        { icone: 'pin', texte: t('screenshot.more.pin'), touche: key('pin'), action: () => take('pin') },
+        { icone: 'play', texte: t('screenshot.more.livePin'), touche: key('livePin'), action: () => take('livePin') }
       ],
       { titre: t('screenshot.more.title') }
     );
@@ -103,9 +106,11 @@ export function ScreenshotPanel(): ReactNode {
         <MontageView
           key={montage}
           name={montage}
+          backLabel={t(fromRecordings ? 'recordings.title' : 'screenshot.title')}
           onClose={() => {
             setMontage(null);
-            setRecordings(true);
+            setRecordings(fromRecordings);
+            setFromRecordings(false);
           }}
         />
       </Suspense>
@@ -195,12 +200,13 @@ export function ScreenshotPanel(): ReactNode {
         </div>
       </div>
 
-      <Gallery onEdit={setEditing} />
+      <Gallery onEdit={setEditing} onMontage={setMontage} />
       {recordings && (
         <Recordings
           onClose={() => setRecordings(false)}
           onMontage={(name) => {
             setRecordings(false);
+            setFromRecordings(true);
             setMontage(name);
           }}
         />

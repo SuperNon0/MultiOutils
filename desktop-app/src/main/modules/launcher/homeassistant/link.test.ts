@@ -101,8 +101,8 @@ afterEach(async () => {
   cleanup = [];
 });
 
-function makeLink(ha: FakeHa, token = 'jeton') {
-  let reg: HaRegistration | null = null;
+function makeLink(ha: FakeHa, token = 'jeton', initial: HaRegistration | null = null) {
+  let reg: HaRegistration | null = initial;
   const pushes: unknown[] = [];
   const statuses: HaLinkCoreStatus[] = [];
   const link = new HaLink({
@@ -139,6 +139,14 @@ describe('HaLink contre un faux Home Assistant', () => {
     await waitFor(() => link.status().state === 'connected');
     expect(reg()?.webhook_id).toBe('wh1');
     expect(link.status().notifyService).toBe('notify.mobile_app_pc');
+    // PC éteint : HA enverra à push_url au lieu de planter
+    const sent = ha.requests.find((r) => r.path === 'POST /api/mobile_app/registrations')?.body as { app_data?: unknown };
+    expect(sent.app_data).toEqual({
+      push_websocket_channel: true,
+      push_url: `${ha.base}/api/webhook/multioutils_pc_hors_ligne`,
+      push_token: 'dev'
+    });
+    expect(reg()?.push_url).toBe(`${ha.base}/api/webhook/multioutils_pc_hors_ligne`);
 
     ha.push({ message: 'Le linge est prêt', title: 'Lessive', hass_confirm_id: 'c1' });
     await waitFor(() => pushes.length === 1 && ha.confirms.includes('c1'));
@@ -179,6 +187,30 @@ describe('HaLink contre un faux Home Assistant', () => {
     expect(ha.sockets.length).toBe(2);
     // un seul enregistrement malgré la reconnexion
     expect(ha.requests.filter((r) => r.path === 'POST /api/mobile_app/registrations')).toHaveLength(1);
+  }, 10_000);
+
+  it('PC inscrit avant la 0.25.2 : met l\'inscription à jour une seule fois, sans réinscrire', async () => {
+    const ha = await fakeHa();
+    cleanup.push(() => ha.close());
+    const old: HaRegistration = { webhook_id: 'wh1', cloudhook_url: null, device_id: 'dev', device_name: 'PC' };
+    const { link, reg } = makeLink(ha, 'jeton', old);
+    link.start();
+    await waitFor(() => link.status().state === 'connected');
+    const updates = () => ha.requests.filter((r) => (r.body as { type?: string })?.type === 'update_registration');
+    expect(updates()).toHaveLength(1);
+    expect((updates()[0].body as { data: { app_data: unknown } }).data.app_data).toEqual({
+      push_websocket_channel: true,
+      push_url: `${ha.base}/api/webhook/multioutils_pc_hors_ligne`,
+      push_token: 'dev'
+    });
+    expect(ha.requests.filter((r) => r.path === 'POST /api/mobile_app/registrations')).toHaveLength(0);
+    expect(reg()).toMatchObject({ webhook_id: 'wh1', push_url: `${ha.base}/api/webhook/multioutils_pc_hors_ligne` });
+
+    // reconnexion : plus de mise à jour
+    ha.sockets[0].terminate();
+    await waitFor(() => link.status().state === 'error');
+    await waitFor(() => link.status().state === 'connected', 6000);
+    expect(updates()).toHaveLength(1);
   }, 10_000);
 
   it('jeton refusé : erreur claire, pas de boucle', async () => {

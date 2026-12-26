@@ -26,7 +26,16 @@ import { Recordings } from './Recordings';
  * fabrique un nouveau fichier ; les originaux ne bougent jamais. Changer d'outil
  * ne perd rien : le montage est gardé (montage-draft.ts) et revient avec Captures.
  */
-export function MontageView({ name, onClose }: { name: string; onClose(): void }): ReactNode {
+export function MontageView({
+  name,
+  onClose,
+  backLabel
+}: {
+  name: string;
+  onClose(): void;
+  /** Texte du bouton retour : là où on revient en fermant. */
+  backLabel: string;
+}): ReactNode {
   const { t } = useI18n();
   const [draft] = useState(() => openMontage(name));
   const [sources, setSources] = useState<MontageSource[]>(draft.sources);
@@ -319,7 +328,7 @@ export function MontageView({ name, onClose }: { name: string; onClose(): void }
       <div className="page-h">
         <button type="button" className="btn gh sm" disabled={busy === 'export'} onClick={() => void leave()}>
           <Icon name="back" size={16} />
-          {t('recordings.title')}
+          {backLabel}
         </button>
         <h1 className="page-t">
           {t('montage.title')} <Aide titre={t('montage.title')} texte={t('montage.help')} exemple={t('montage.keys')} />

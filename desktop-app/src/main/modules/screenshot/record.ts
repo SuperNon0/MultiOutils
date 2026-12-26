@@ -338,6 +338,8 @@ export class RecordController {
       this.ctx.notify(this.ctx.i18n.t('record.error', { msg }), undefined, { error: true });
       return;
     }
+    // La galerie montre aussi les enregistrements : elle se met à jour.
+    this.ctx.broadcast('library:changed');
     const { t } = this.ctx.i18n;
     this.ctx.notify(t('record.saved.title'), path.basename(target), {
       onClick: () => shell.showItemInFolder(target),
@@ -412,34 +414,62 @@ export class RecordController {
     return s && s.recorder && !s.recorder.isDestroyed() && s.recorder.webContents === sender ? s : null;
   }
 
-  /** Quatre traits fins autour de la zone (dehors : jamais dans l'image). */
+  /**
+   * Trait fin autour de la zone (dehors : jamais dans l'image).
+   * Windows et Linux : une seule fenêtre découpée en cadre (setShape). Quatre
+   * petites fenêtres ne marchent pas sous Windows : il leur impose une taille
+   * minimale (environ 40 px d'épaisseur), des coins arrondis et une ombre.
+   * macOS ne sait pas découper une fenêtre : là, quatre traits suffisent.
+   */
   private openFrame(r: Rectangle): BrowserWindow[] {
+    const outer: Rectangle = {
+      x: r.x - BORDER,
+      y: r.y - BORDER,
+      width: r.width + BORDER * 2,
+      height: r.height + BORDER * 2
+    };
+    // Côtés, relatifs au coin haut gauche du cadre.
     const sides: Rectangle[] = [
-      { x: r.x - BORDER, y: r.y - BORDER, width: r.width + BORDER * 2, height: BORDER },
-      { x: r.x - BORDER, y: r.y + r.height, width: r.width + BORDER * 2, height: BORDER },
-      { x: r.x - BORDER, y: r.y, width: BORDER, height: r.height },
-      { x: r.x + r.width, y: r.y, width: BORDER, height: r.height }
+      { x: 0, y: 0, width: outer.width, height: BORDER },
+      { x: 0, y: outer.height - BORDER, width: outer.width, height: BORDER },
+      { x: 0, y: BORDER, width: BORDER, height: r.height },
+      { x: outer.width - BORDER, y: BORDER, width: BORDER, height: r.height }
     ];
+    if (process.platform !== 'darwin') {
+      const w = this.frameWindow(outer);
+      w.setShape(sides);
+      w.showInactive();
+      return [w];
+    }
     return sides.map((b) => {
-      const w = new BrowserWindow({
-        ...b,
-        frame: false,
-        show: false,
-        resizable: false,
-        movable: false,
-        focusable: false,
-        skipTaskbar: true,
-        alwaysOnTop: true,
-        hasShadow: false,
-        enableLargerThanScreen: true,
-        backgroundColor: '#e5484d'
-      });
-      w.setAlwaysOnTop(true, 'screen-saver');
-      w.setIgnoreMouseEvents(true);
-      w.setBounds(b);
+      const w = this.frameWindow({ ...b, x: outer.x + b.x, y: outer.y + b.y });
       w.showInactive();
       return w;
     });
+  }
+
+  private frameWindow(b: Rectangle): BrowserWindow {
+    const w = new BrowserWindow({
+      ...b,
+      frame: false,
+      show: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      thickFrame: false,
+      roundedCorners: false,
+      enableLargerThanScreen: true,
+      backgroundColor: '#e5484d'
+    });
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.setIgnoreMouseEvents(true);
+    w.setBounds(b);
+    return w;
   }
 
   /** Sous la zone (au-dessus s'il n'y a pas la place). */
