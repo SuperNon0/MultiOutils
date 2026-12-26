@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.25.2",
+    "date": "2026-12-26",
+    "titre": "Cadre de l’enregistrement d’une zone corrigé",
+    "nouveautes": [],
+    "corrections": [
+      "GIF ou vidéo d’une zone : le cadre rouge autour de la zone est de nouveau un trait fin. Sous Windows, il était fait de grosses barres décalées qui cachaient le bord de la zone et passaient sous la barre « Commencer »."
+    ]
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-25",
     "titre": "Seconde relecture : montage, lanceur et Home Assistant plus solides",
