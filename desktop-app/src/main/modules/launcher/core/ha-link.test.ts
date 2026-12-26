@@ -37,7 +37,7 @@ describe('Home Assistant : nom et adresses', () => {
     expect(haWebSocketUrl('http://ha.local:8123')).toBe('ws://ha.local:8123/api/websocket');
     expect(haWebSocketUrl('https://x.ui.nabu.casa')).toBe('wss://x.ui.nabu.casa/api/websocket');
   });
-  it('demande le canal local push à l\'enregistrement', () => {
+  it('demande le canal local push et donne une adresse pour le PC éteint', () => {
     const p = registrationPayload({
       deviceId: 'id',
       deviceName: 'PC',
@@ -46,8 +46,12 @@ describe('Home Assistant : nom et adresses', () => {
       model: 'PC Windows',
       osName: 'Windows',
       osVersion: '10'
+    }, 'http://ha.local:8123');
+    expect(p.app_data).toEqual({
+      push_websocket_channel: true,
+      push_url: 'http://ha.local:8123/api/webhook/multioutils_pc_hors_ligne',
+      push_token: 'id'
     });
-    expect(p.app_data).toEqual({ push_websocket_channel: true });
     expect(p.supports_encryption).toBe(false);
   });
 });
