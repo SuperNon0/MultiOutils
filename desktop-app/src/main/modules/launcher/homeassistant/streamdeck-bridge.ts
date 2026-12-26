@@ -42,6 +42,8 @@ const CAMERA_FRAME_MS = 1000;
 /** Délai pour que la vidéo d'une caméra démarre (HA ouvre le flux de la caméra). */
 const HLS_START_TIMEOUT_MS = 20_000;
 const CAMERA_PARTITION = 'mo-camera';
+/** Délai pour que la vidéo WebRTC démarre. */
+const WEBRTC_START_TIMEOUT_MS = 15_000;
 
 export interface HaCallLog {
   at: number;
@@ -315,14 +317,14 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
   ipcMain.on('ha-picker:choose', (_e, id: unknown) => finishPick(typeof id === 'string' && ENTITY_ID.test(id) ? id : null));
 
   /*
-   * Caméra en grand : la vraie vidéo, avec le flux HLS que Home Assistant prépare
-   * (une seule demande à HA pour l'adresse, puis la vidéo arrive en continu).
-   * Lu par hls.js, injecté dans la page. Si HA ne sait pas donner de flux pour
-   * cette caméra, ou si le flux tombe, on repasse aux images fixes
-   * (/api/camera_proxy, la même que la touche), environ une par seconde.
-   * On n'utilise jamais /api/camera_proxy_stream (MJPEG) : pour les caméras qui
-   * passent par un flux (imprimantes Bambu Lab, RTSP), HA y sert l'image de
-   * secours de l'intégration (fond noir, « ! » rouge).
+   * Caméra en grand, dans cet ordre :
+   *  1. WebRTC, comme l'interface de HA (go2rtc) : vidéo en direct, sans retard ;
+   *  2. le flux HLS de HA, lu par hls.js (quelques secondes de retard) ;
+   *  3. des images fixes (/api/camera_proxy, la même que la touche), une par seconde.
+   * Le titre de la fenêtre dit lequel est utilisé. On n'utilise jamais
+   * /api/camera_proxy_stream (MJPEG) : pour les caméras qui passent par un flux
+   * (imprimantes Bambu Lab, RTSP), HA y sert l'image de secours de l'intégration
+   * (fond noir, « ! » rouge).
    */
   let cameraId = '';
   let cameraLoop = 0;
@@ -387,44 +389,149 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     }
   };
 
-  const runCamera = async (win: BrowserWindow, id: string, run: number): Promise<void> => {
-    const url = await hlsUrl(id);
-    if (url) {
-      await inPage(win, run, hlsSource);
-      const started = await inPage<string>(win, run, `window.lancerFlux(${JSON.stringify(url)})`);
-      if (started === 'ok') {
-        // Le flux tourne : on vérifie seulement qu'il ne tombe pas.
-        while (run === cameraLoop && !win.isDestroyed()) {
-          await sleep(3000);
-          const down = await inPage<boolean>(win, run, 'window.fluxEnPanne === true');
-          if (down) break;
-        }
-        await inPage(win, run, 'window.arreterFlux()');
+  /** Négociation WebRTC avec HA (camera/webrtc/offer) ; vrai si la vidéo joue. */
+  const startWebRtc = async (win: BrowserWindow, id: string, run: number): Promise<string> => {
+    let config: unknown = {};
+    try {
+      const r = await socket.command<{ configuration?: unknown }>({ type: 'camera/webrtc/get_client_config', entity_id: id });
+      config = r?.configuration ?? {};
+    } catch {
+      return 'non proposée par HA'; // pas de WebRTC pour cette caméra (ou HA trop ancien)
+    }
+    const offer = await inPage<string>(win, run, `window.webrtcOffre(${JSON.stringify(config)})`);
+    if (typeof offer !== 'string' || !offer) return 'offre impossible';
+    let sessionId = '';
+    const early: unknown[] = [];
+    let failed = '';
+    const sendCandidate = (c: unknown): void => {
+      void socket.command({ type: 'camera/webrtc/candidate', entity_id: id, session_id: sessionId, candidate: c }).catch(() => undefined);
+    };
+    let stop: (() => void) | null = null;
+    try {
+      stop = await socket.subscribe(
+        { type: 'camera/webrtc/offer', entity_id: id, offer },
+        (ev) => {
+          const e = obj(ev) ?? {};
+          if (e.type === 'session') {
+            sessionId = str(e.session_id);
+            for (const c of early.splice(0)) sendCandidate(c);
+          } else if (e.type === 'answer') void inPage(win, run, `window.webrtcReponse(${JSON.stringify(str(e.answer))})`);
+          else if (e.type === 'candidate') void inPage(win, run, `window.webrtcCandidat(${JSON.stringify(e.candidate ?? null)})`);
+          else if (e.type === 'error') failed = `refusée par HA (${str(e.message) || str(e.code) || 'erreur'})`;
+        },
+        (err) => (failed = `refusée par HA (${err.message})`)
+      );
+    } catch {
+      return 'HA non connecté';
+    }
+    // candidats de la fenêtre → HA, jusqu'à ce que la vidéo joue ou échoue
+    const deadline = Date.now() + WEBRTC_START_TIMEOUT_MS;
+    let playing = false;
+    while (run === cameraLoop && !win.isDestroyed() && !failed && Date.now() < deadline) {
+      const st = await inPage<{ c: unknown[]; etat: string }>(win, run, 'window.webrtcEtat()');
+      for (const c of st?.c ?? []) {
+        if (sessionId) sendCandidate(c);
+        else early.push(c);
+      }
+      if (st?.etat === 'joue') {
+        playing = true;
+        break;
+      }
+      if (st?.etat === 'panne') {
+        failed = 'connexion impossible';
+        break;
+      }
+      await sleep(250);
+    }
+    if (playing) {
+      while (run === cameraLoop && !win.isDestroyed()) {
+        await sleep(1000);
+        const st = await inPage<{ c: unknown[]; etat: string }>(win, run, 'window.webrtcEtat()');
+        for (const c of st?.c ?? []) if (sessionId) sendCandidate(c);
+        if (st?.etat === 'panne') break;
       }
     }
-    if (run === cameraLoop && !win.isDestroyed()) await runStills(win, id, run);
+    stop?.();
+    await inPage(win, run, 'window.arreterFlux()');
+    return playing ? '' : failed || 'pas de vidéo à temps';
+  };
+
+  /** Flux HLS de HA lu par hls.js ; rend quand le flux s'arrête (ou n'a pas démarré). */
+  const startHls = async (win: BrowserWindow, id: string, run: number): Promise<string> => {
+    const url = await hlsUrl(id);
+    if (!url) return 'non proposée par HA';
+    await inPage(win, run, hlsSource);
+    const started = await inPage<string>(win, run, `window.lancerFlux(${JSON.stringify(url)})`);
+    if (started !== 'ok') {
+      const why = await inPage<string>(win, run, 'window.raisonPanne || ""');
+      await inPage(win, run, 'window.arreterFlux()');
+      return why || (started === 'lent' ? 'pas de vidéo à temps' : 'lecture impossible');
+    }
+    while (run === cameraLoop && !win.isDestroyed()) {
+      await sleep(3000);
+      if (await inPage<boolean>(win, run, 'window.fluxEnPanne === true')) break;
+    }
+    await inPage(win, run, 'window.arreterFlux()');
+    return '';
+  };
+
+  const runCamera = async (win: BrowserWindow, id: string, run: number, name: string): Promise<void> => {
+    const title = (mode: string): Promise<unknown> => inPage(win, run, `document.title = ${JSON.stringify(`${name} · ${mode}`)}`);
+    const alive = (): boolean => run === cameraLoop && !win.isDestroyed();
+    let whyDirect = '';
+    let whyHls = '';
+    // Une vidéo qui a joué puis s'est coupée est relancée (3 fois au plus).
+    for (let attempt = 0; attempt < 3 && alive(); attempt++) {
+      await title('vidéo directe');
+      whyDirect = await startWebRtc(win, id, run);
+      if (!whyDirect) continue;
+      if (!alive()) return;
+      await title('vidéo');
+      whyHls = await startHls(win, id, run);
+      if (!whyHls) continue;
+      break;
+    }
+    if (!alive()) return;
+    whyDirect ||= 'coupée';
+    whyHls ||= 'coupée';
+    // Le titre garde la raison : utile pour comprendre une caméra qui reste en images.
+    await title(`images (vidéo directe : ${whyDirect} ; vidéo : ${whyHls})`);
+    await runStills(win, id, run);
   };
 
   const cameraPage = (name: string, origin: string): string =>
     `<!doctype html><meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob:; connect-src ${origin}; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob: mediastream:; connect-src ${origin}; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
     `<title>${name.replace(/[<&"]/g, '')}</title>` +
     `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#bbb;overflow:hidden}` +
     `img,video{max-width:100%;max-height:100%;grid-area:1/1}[hidden]{display:none!important}p{grid-area:1/1}</style>` +
     `<video id="f" muted autoplay playsinline hidden></video><img id="v" alt="" hidden><p id="m">Chargement de la caméra…</p>` +
     `<script>(function(){` +
-    `var f=document.getElementById('f'),v=document.getElementById('v'),p=document.getElementById('m'),hls=null;` +
+    `var f=document.getElementById('f'),v=document.getElementById('v'),p=document.getElementById('m'),hls=null,pc=null,cands=[],etat='';` +
+    `function joue(){f.hidden=false;v.hidden=true;p.hidden=true;}` +
     `window.montrer=function(img,msg){f.hidden=true;if(img){v.src=img;v.hidden=false;}if(msg&&!img){p.textContent=msg;}p.hidden=!!img||(!msg&&!v.hidden);};` +
-    `window.arreterFlux=function(){if(hls){hls.destroy();hls=null;}f.removeAttribute('src');f.hidden=true;};` +
-    `window.lancerFlux=function(url){return new Promise(function(done){` +
+    `window.arreterFlux=function(){if(hls){hls.destroy();hls=null;}if(pc){pc.close();pc=null;}f.srcObject=null;f.removeAttribute('src');f.hidden=true;};` +
+    // WebRTC
+    `window.webrtcOffre=function(cfg){etat='';cands=[];pc=new RTCPeerConnection(cfg||{});` +
+    `pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});` +
+    `pc.onicecandidate=function(e){if(e.candidate)cands.push({candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex});};` +
+    `pc.ontrack=function(e){if(e.track.kind!=='video')return;f.srcObject=e.streams&&e.streams[0]?e.streams[0]:new MediaStream([e.track]);f.play().catch(function(){});};` +
+    `pc.onconnectionstatechange=function(){if(pc&&(pc.connectionState==='failed'||pc.connectionState==='closed'))etat='panne';};` +
+    `f.onplaying=function(){if(pc){etat='joue';joue();}};` +
+    `return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return pc.localDescription.sdp;}).catch(function(){etat='panne';return '';});};` +
+    `window.webrtcReponse=function(sdp){if(pc)pc.setRemoteDescription({type:'answer',sdp:sdp}).catch(function(){etat='panne';});};` +
+    `window.webrtcCandidat=function(c){if(pc&&c)pc.addIceCandidate(typeof c==='string'?{candidate:c,sdpMLineIndex:0}:c).catch(function(){});};` +
+    `window.webrtcEtat=function(){var c=cands;cands=[];return {c:c,etat:etat};};` +
+    // HLS
+    `window.lancerFlux=function(url){window.fluxEnPanne=false;window.raisonPanne='';return new Promise(function(done){` +
     `if(!window.Hls||!Hls.isSupported()){done('non');return;}` +
     `var fini=false;function fin(r){if(!fini){fini=true;clearTimeout(t);done(r);}}` +
     `var t=setTimeout(function(){window.fluxEnPanne=true;fin('lent');},${HLS_START_TIMEOUT_MS});` +
     `hls=new Hls({enableWorker:false,lowLatencyMode:true,liveSyncDurationCount:2,manifestLoadingMaxRetry:6,manifestLoadingRetryDelay:1000});` +
     `hls.on(Hls.Events.ERROR,function(_e,d){if(!d.fatal)return;` +
     `if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&!hls.__repare){hls.__repare=true;hls.recoverMediaError();return;}` +
-    `window.fluxEnPanne=true;fin('erreur');});` +
-    `f.addEventListener('playing',function(){f.hidden=false;v.hidden=true;p.hidden=true;fin('ok');});` +
+    `window.raisonPanne=/codec|incompatible/i.test(d.details)?'format vidéo non lu ('+d.details+')':(d.response&&d.response.code?'refusée ('+d.response.code+')':d.details);window.fluxEnPanne=true;fin('erreur');});` +
+    `f.onplaying=function(){joue();fin('ok');};` +
     `hls.loadSource(url);hls.attachMedia(f);` +
     `hls.on(Hls.Events.MANIFEST_PARSED,function(){f.play().catch(function(){});});` +
     `});};})();</script>`;
@@ -466,7 +573,7 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(cameraPage(name, new URL(socket.base).origin))}`);
     win.show();
     win.focus();
-    void runCamera(win, id, run);
+    void runCamera(win, id, run, name);
     return { ok: true };
   };
 

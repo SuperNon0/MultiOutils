@@ -269,6 +269,43 @@ export class HaSocket {
     });
   }
 
+  /**
+   * Abonnement à une commande qui répond par une suite d'événements (ex. la
+   * négociation WebRTC d'une caméra). Rend une fonction qui l'arrête ; un refus
+   * de HA arrive dans onError.
+   */
+  async subscribe(msg: Record<string, unknown>, onEvent: (event: unknown) => void, onError?: (e: Error) => void): Promise<() => void> {
+    await this.ready();
+    if (!this.ws || this.ws.readyState !== OPEN) throw new HaError('Home Assistant non connecté', 'offline');
+    const id = ++this.seq;
+    let open = true;
+    const stop = (): void => {
+      if (!open) return;
+      open = false;
+      this.subs.delete(id);
+      const p = this.pending.get(id);
+      if (p) clearTimeout(p.timer);
+      this.pending.delete(id);
+      if (this.ws?.readyState === OPEN) this.raw({ id: ++this.seq, type: 'unsubscribe_events', subscription: id });
+    };
+    this.subs.set(id, (ev) => {
+      if (open) onEvent(ev);
+    });
+    this.pending.set(id, {
+      resolve: () => undefined,
+      reject: (e) => {
+        if (!open) return;
+        open = false;
+        this.subs.delete(id);
+        this.pending.delete(id);
+        onError?.(e);
+      },
+      timer: setTimeout(() => undefined, 0)
+    });
+    this.raw({ id, ...msg });
+    return stop;
+  }
+
   /* ───────── interne ───────── */
 
   private raw(msg: Record<string, unknown>): void {
