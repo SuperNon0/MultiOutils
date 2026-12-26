@@ -78,6 +78,8 @@ interface Entry {
   watching: string;
   image?: string | null;
   imageAt?: number;
+  /** Une image est déjà demandée (une caméra vidéo peut mettre plusieurs secondes). */
+  imageBusy?: boolean;
   imageSrc?: string;
   templateValue?: string;
   templateAt?: number;
@@ -418,11 +420,19 @@ export function registerHaActions(env: Env): void {
       return;
     }
     const every = d === 'camera' ? Math.max(2, Number(e.s.refresh) || 10) * 1000 : 0;
+    if (e.imageBusy && e.imageSrc === src) return;
     if (!force && e.imageSrc === src && (!every || Date.now() - (e.imageAt ?? 0) < every)) return;
     e.imageSrc = src;
     e.imageAt = Date.now();
-    const img = await hub.image(src, 144);
-    if (img) {
+    e.imageBusy = true;
+    let img: string | null = null;
+    try {
+      img = await hub.image(src, 144);
+    } finally {
+      e.imageBusy = false;
+    }
+    // l'entité a pu changer pendant l'attente
+    if (img && e.imageSrc === src) {
       e.image = img;
       void draw(e);
     }

@@ -301,7 +301,7 @@ export class HaHub {
   async image(src: string, size = 144): Promise<string | null> {
     if (this.status.mode !== 'app') return null;
     try {
-      const r = await appFetch<{ image?: string }>(`/ha/image?src=${encodeURIComponent(src)}&size=${size}`, { timeout: 10_000 });
+      const r = await appFetch<{ image?: string }>(`/ha/image?src=${encodeURIComponent(src)}&size=${size}`, { timeout: 15_000 });
       return r.image ?? null;
     } catch {
       return null;
