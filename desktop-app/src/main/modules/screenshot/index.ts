@@ -111,11 +111,16 @@ export function createScreenshotMainModule(
       registerMedia((host, id, request) => montage.serve(host, id, request.headers.get('range')));
       ipcMain.handle('montage:list', () => montage.list());
       ipcMain.handle('montage:open', (_event, name: string) => montage.open(String(name)));
-      ipcMain.handle('montage:export', (_event, request: MontageExport) => montage.export(request));
+      ipcMain.handle('montage:export', async (_event, request: MontageExport) => {
+        const name = await montage.export(request);
+        ctx.broadcast('library:changed'); // la galerie montre aussi les enregistrements
+        return name;
+      });
       ipcMain.on('montage:close', () => montage.close());
-      ipcMain.handle('montage:act', (_event, name: string, action: 'open' | 'reveal' | 'trash') =>
-        montage.act(String(name), action)
-      );
+      ipcMain.handle('montage:act', async (_event, name: string, action: 'open' | 'reveal' | 'trash') => {
+        await montage.act(String(name), action);
+        if (action === 'trash') ctx.broadcast('library:changed');
+      });
       region = new RegionFlow((sel: RegionSelection) => {
         try {
           switch (sel.purpose) {

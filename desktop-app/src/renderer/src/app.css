@@ -2593,3 +2593,48 @@ body[data-fenetre='launcher'] #root {
   display: grid;
   place-items: center;
 }
+
+/* Galerie : enregistrements (GIF, vidéo) mêlés aux captures */
+.mo-rec-carte .shot-thumb video,
+.mo-rec-carte .shot-thumb img,
+.mo-rec-ligne .list-thumb video,
+.mo-rec-ligne .list-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mo-rec-ligne .list-thumb {
+  overflow: hidden;
+}
+.mo-rec-ligne .list-thumb :is(video, img) {
+  object-fit: cover;
+}
+.mo-rec-carte .shot-menu-btn {
+  right: 10px;
+}
+.mo-media-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font: 700 10.5px/1.5 var(--f-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--ink);
+}
+.shot-thumb .mo-media-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  box-shadow: var(--shadow-s);
+}
+.mo-media-badge.gif {
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line2);
+}
