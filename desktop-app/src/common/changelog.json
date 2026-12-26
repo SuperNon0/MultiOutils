@@ -20,7 +20,8 @@
       "GIF ou vidéo d’une zone : le cadre rouge autour de la zone est de nouveau un trait fin. Sous Windows, il était fait de grosses barres décalées qui cachaient le bord de la zone et passaient sous la barre « Commencer ».",
       "Stream Deck : la touche caméra montre en grand les images des caméras qui passent par un flux (imprimante Bambu Lab, caméras RTSP), une par seconde, au lieu d’un écran noir avec un point d’exclamation rouge.",
       "Stream Deck : l’image de la touche caméra attend un peu plus la première image, qui met quelques secondes à venir pour ces caméras.",
-      "Le plugin Stream Deck 0.15.2.0 ne redemande plus une image de caméra tant que la précédente n’est pas arrivée. Installe-le dans Paramètres → Mises à jour."
+      "Le plugin Stream Deck 0.15.2.0 ne redemande plus une image de caméra tant que la précédente n’est pas arrivée. Installe-le dans Paramètres → Mises à jour.",
+      "Home Assistant : une notification envoyée au PC éteint ou à MultiOutils fermé ne bloque plus l’automatisation. L’iPhone et l’iPad la reçoivent quand même. La mise à jour se fait toute seule au prochain lancement, sans réinscrire le PC."
     ]
   },
   {
