@@ -3,6 +3,7 @@ import type { Display, NativeImage } from 'electron';
 import type { RegionRect } from '../../../common/types';
 import type { MainHostContext } from '../../module-registry';
 import { ensureScrollInput, moveCursor, wheel } from './scroll-input';
+import { ScrollOverlay } from './scroll-overlay';
 import { Stitcher, type Frame } from './stitch';
 import { captureDisplay, clamp, delay } from './utils';
 
@@ -29,6 +30,8 @@ export interface ScrollTarget {
 export class ScrollCapture {
   private running = false;
   private stopRequested = false;
+  /** Trait autour de la zone + barre « ne touche à rien », pendant toute la capture. */
+  private overlay = new ScrollOverlay(() => this.stop());
 
   constructor(
     private ctx: MainHostContext,
@@ -40,7 +43,9 @@ export class ScrollCapture {
   }
 
   stop(): void {
+    if (!this.running) return;
     this.stopRequested = true;
+    this.overlay.update({ stopping: true });
   }
 
   async run(target: ScrollTarget): Promise<void> {
@@ -69,6 +74,12 @@ export class ScrollCapture {
 
     try {
       const { display, rect } = target;
+      this.overlay.open({
+        x: display.bounds.x + rect.x,
+        y: display.bounds.y + rect.y,
+        width: rect.width,
+        height: rect.height
+      });
       // Souris au milieu de la zone : la molette va à la fenêtre qui est dessous.
       const center = {
         x: Math.round(display.bounds.x + rect.x + rect.width / 2),
@@ -82,6 +93,7 @@ export class ScrollCapture {
       const stitcher = new Stitcher(first);
       let notches = 2;
       let sameInARow = 0;
+      let views = 1;
       for (let step = 0; step < MAX_STEPS && !this.stopRequested; step++) {
         wheel(notches);
         await delay(SETTLE_MS);
@@ -96,6 +108,7 @@ export class ScrollCapture {
           continue;
         }
         sameInARow = 0;
+        this.overlay.update({ views: ++views });
         // Ajuste le pas pour avancer d'environ la moitié de la zone à chaque fois.
         const perNotch = res.moved / notches;
         if (perNotch > 0) {
@@ -119,6 +132,7 @@ export class ScrollCapture {
 
   private finish(stopKey: boolean, cursor: Electron.Point, target: ScrollTarget): void {
     if (stopKey) globalShortcut.unregister(STOP_KEY);
+    this.overlay.close();
     this.ctx.events.emit('tray-tooltip', null);
     const p = toPhysical(cursor);
     moveCursor(p.x, p.y);
