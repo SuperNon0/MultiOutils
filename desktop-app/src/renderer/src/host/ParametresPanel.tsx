@@ -134,7 +134,7 @@ export function MesSitesSection({
             deposer(s.id);
           }}
         >
-          <span className="mo-poignee" title={t('params.mesSites.glisser')} aria-hidden="true">
+          <span className="mo-site-poignee" title={t('params.mesSites.glisser')} aria-hidden="true">
             <Icon name="grip" size={18} />
           </span>
           <LogoSite site={s} logo={logos[s.id]} />

@@ -112,6 +112,11 @@ class CapturePin extends IconKey {
   protected readonly command = 'capture.pin';
 }
 
+@action({ UUID: 'com.supernon0.multioutils.capture-live-pin' })
+class CaptureLivePin extends IconKey {
+  protected readonly command = 'capture.livePin';
+}
+
 @action({ UUID: 'com.supernon0.multioutils.open-library' })
 class OpenLibrary extends IconKey {
   protected readonly command = 'library.open';
@@ -429,6 +434,7 @@ streamDeck.actions.registerAction(new RecordGif());
 streamDeck.actions.registerAction(new RecordVideo());
 streamDeck.actions.registerAction(new CaptureText());
 streamDeck.actions.registerAction(new CapturePin());
+streamDeck.actions.registerAction(new CaptureLivePin());
 streamDeck.actions.registerAction(new OpenLibrary());
 streamDeck.actions.registerAction(new CopyLast());
 streamDeck.actions.registerAction(new ClipsOpen());

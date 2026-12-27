@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "MultiOutils",
-  "Version": "0.15.2.0",
+  "Version": "0.15.3.0",
   "Author": "SuperNon0",
   "UUID": "com.supernon0.multioutils",
   "Description": "Pilote MultiOutils (captures, presse-papiers, bureau, autoclic) et Home Assistant : entités, services, états en direct, touches PC. Nécessite l'application MultiOutils lancée (Home Assistant peut aussi se connecter directement).",
@@ -131,6 +131,17 @@
       "States": [
         {
           "Image": "imgs/key-pin"
+        }
+      ]
+    },
+    {
+      "UUID": "com.supernon0.multioutils.capture-live-pin",
+      "Name": "Épingler une zone en direct",
+      "Tooltip": "Trace une zone dans une fenêtre : l'épingle montre ce qui s'y passe en temps réel",
+      "Icon": "imgs/live-pin",
+      "States": [
+        {
+          "Image": "imgs/key-live-pin"
         }
       ]
     },
