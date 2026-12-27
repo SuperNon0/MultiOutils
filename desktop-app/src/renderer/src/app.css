@@ -2618,10 +2618,11 @@ body[data-fenetre='launcher'] #root {
 .mo-mes-sites .li.mo-tire {
   opacity: 0.5;
 }
-.mo-poignee {
+.mo-site-poignee {
   color: var(--muted);
   display: grid;
   place-items: center;
+  flex: none;
 }
 
 /* Galerie : enregistrements (GIF, vidéo) mêlés aux captures */
