@@ -9208,6 +9208,48 @@ class HaSocket {
             this.raw({ id, type: 'render_template', template, report_errors: true });
         });
     }
+    /**
+     * Abonnement à une commande qui répond par une suite d'événements (ex. la
+     * négociation WebRTC d'une caméra). Rend une fonction qui l'arrête ; un refus
+     * de HA arrive dans onError.
+     */
+    async subscribe(msg, onEvent, onError) {
+        await this.ready();
+        if (!this.ws || this.ws.readyState !== OPEN)
+            throw new HaError('Home Assistant non connecté', 'offline');
+        const id = ++this.seq;
+        let open = true;
+        const stop = () => {
+            if (!open)
+                return;
+            open = false;
+            this.subs.delete(id);
+            const p = this.pending.get(id);
+            if (p)
+                clearTimeout(p.timer);
+            this.pending.delete(id);
+            if (this.ws?.readyState === OPEN)
+                this.raw({ id: ++this.seq, type: 'unsubscribe_events', subscription: id });
+        };
+        this.subs.set(id, (ev) => {
+            if (open)
+                onEvent(ev);
+        });
+        this.pending.set(id, {
+            resolve: () => undefined,
+            reject: (e) => {
+                if (!open)
+                    return;
+                open = false;
+                this.subs.delete(id);
+                this.pending.delete(id);
+                onError?.(e);
+            },
+            timer: setTimeout(() => undefined, 0)
+        });
+        this.raw({ id, ...msg });
+        return stop;
+    }
     /* ───────── interne ───────── */
     raw(msg) {
         if (this.ws?.readyState === OPEN)
@@ -12775,6 +12817,25 @@ let CapturePin = (() => {
     });
     return _classThis;
 })();
+let CaptureLivePin = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.capture-live-pin' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = IconKey;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        command = 'capture.livePin';
+    });
+    return _classThis;
+})();
 let OpenLibrary = (() => {
     let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.open-library' })];
     let _classDescriptor;
@@ -13213,6 +13274,7 @@ streamDeck.actions.registerAction(new RecordGif());
 streamDeck.actions.registerAction(new RecordVideo());
 streamDeck.actions.registerAction(new CaptureText());
 streamDeck.actions.registerAction(new CapturePin());
+streamDeck.actions.registerAction(new CaptureLivePin());
 streamDeck.actions.registerAction(new OpenLibrary());
 streamDeck.actions.registerAction(new CopyLast());
 streamDeck.actions.registerAction(new ClipsOpen());

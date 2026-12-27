@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.26.4",
+    "date": "2026-12-27",
+    "titre": "Stream Deck : épingle en direct",
+    "nouveautes": [
+      "Stream Deck : nouvelle touche « Épingler une zone en direct ». Appuie, trace une zone dans une fenêtre : l’épingle montre ce qui s’y passe en temps réel, comme depuis Capture → Autres captures. Elle est dans la liste des actions MultiOutils, juste après « Épingler une zone à l’écran ».",
+      "Le plugin Stream Deck passe en 0.15.3.0 pour cette touche. Installe-le dans Paramètres → Mises à jour."
+    ]
+  },
+  {
     "version": "0.26.2",
     "date": "2026-12-26",
     "titre": "Caméras Home Assistant : vidéo en direct",
