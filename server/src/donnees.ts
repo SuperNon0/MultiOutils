@@ -18,6 +18,7 @@ import { getDb, parseTags, type ServerCapture, type ServerClip } from './db.ts';
 import { uploadsDir } from './env.ts';
 import { sauvegarderBase } from './migrations.ts';
 import { ErreurOutil } from './passerelle-kit/passerelle-kit.ts';
+import { MAX_CLIP_TEXT } from './routes/api.ts';
 
 const RE_CAPTURE = /^srv_[0-9a-f]{12}$/;
 const RE_CLIP = /^clip_[0-9a-f]{12}$/;
@@ -219,11 +220,11 @@ export async function importerDonnees(brut: unknown, confirmer: boolean): Promis
       );
     }
     for (const x of plan.clipsMaj) {
-      const contenu = x.kind === 'text' ? texte(x.content, 256_000) : null;
+      const contenu = x.kind === 'text' ? texte(x.content, MAX_CLIP_TEXT) : null;
       majClip.run(texte(x.folder), JSON.stringify(etiquettesDe(x.tags)), contenu, contenu, x.id);
     }
     for (const { x, chemin } of plan.clipsAjout) {
-      const contenu = x.kind === 'text' ? (texte(x.content, 256_000) ?? '') : null;
+      const contenu = x.kind === 'text' ? (texte(x.content, MAX_CLIP_TEXT) ?? '') : null;
       ajoutClip.run(
         x.id,
         x.kind,

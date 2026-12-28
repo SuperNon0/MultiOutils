@@ -452,7 +452,7 @@ const api: PreloadApi = {
   },
   ha: {
     control: (entityId, action, value) => ipcRenderer.invoke('ha:control', entityId, action, value),
-    entities: () => ipcRenderer.invoke('ha:entities'),
+    entities: (ids) => ipcRenderer.invoke('ha:entities', ids),
     toggle: (entityId) => ipcRenderer.invoke('ha:toggle', entityId),
     series: (entityId, hours) => ipcRenderer.invoke('ha:series', entityId, hours),
     status: () => ipcRenderer.invoke('ha:status'),

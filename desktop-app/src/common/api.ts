@@ -575,8 +575,8 @@ export interface PreloadApi {
   /** Liaison PC ↔ Home Assistant (pop-ups, mini tableau de bord, capteurs). */
   ha: {
     control(entityId: string, action: import('./desktop').HaWidgetAction, value?: number): Promise<{ ok: boolean }>;
-    /** Entités pilotables (zone Home Assistant du bureau). */
-    entities(): Promise<{ ok: true; list: import('./desktop').HaEntity[] } | { ok: false; error: string }>;
+    /** Entités pilotables et capteurs (zones Home Assistant du bureau) ; `ids` : celles-là seulement. */
+    entities(ids?: string[]): Promise<{ ok: true; list: import('./desktop').HaEntity[] } | { ok: false; error: string }>;
     toggle(entityId: string): Promise<boolean>;
     series(entityId: string, hours: 24 | 168): Promise<{ ok: true; points: Array<{ at: number; value: number }> } | { ok: false; error: string }>;
     status(): Promise<import('./launcher').HaLinkStatus>;

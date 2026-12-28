@@ -7,6 +7,8 @@ abstract class DesktopVisibilitySwitch extends SingletonAction {
   protected abstract readonly command: string;
   protected abstract readonly field: 'hidden' | 'peek';
   private keys = new Map<string, KeyAction>();
+  /** Dernier état envoyé à chaque touche : rien ne repart au Deck tant qu'il ne change pas. */
+  private shown = new Map<string, 0 | 1>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private reading: Promise<void> | null = null;
   private pressing = false;
@@ -22,6 +24,7 @@ abstract class DesktopVisibilitySwitch extends SingletonAction {
   override async onWillAppear(ev: WillAppearEvent): Promise<void> {
     if (!ev.action.isKey()) return;
     this.keys.set(ev.action.id, ev.action);
+    this.shown.delete(ev.action.id);
     this.lastProblem = null; // une touche qui (ré)apparaît signale à nouveau un souci
     if (!this.timer) this.timer = setInterval(() => void this.refresh(), 1000);
     await this.refresh();
@@ -29,6 +32,7 @@ abstract class DesktopVisibilitySwitch extends SingletonAction {
 
   override onWillDisappear(ev: WillDisappearEvent): void {
     this.keys.delete(ev.action.id);
+    this.shown.delete(ev.action.id);
     if (this.keys.size === 0 && this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -46,7 +50,14 @@ abstract class DesktopVisibilitySwitch extends SingletonAction {
         return;
       }
       this.lastProblem = null;
-      await Promise.all([...this.keys.values()].map((key) => key.setState(state[this.field] ? 1 : 0)));
+      const wanted = state[this.field] ? 1 : 0;
+      await Promise.all(
+        [...this.keys.values()].map(async (key) => {
+          if (this.shown.get(key.id) === wanted) return;
+          await key.setState(wanted);
+          this.shown.set(key.id, wanted);
+        })
+      );
     } catch {
       // App fermée : un seul avertissement, pas un clignotement chaque seconde.
       await this.alertOnce('offline');
@@ -65,6 +76,7 @@ abstract class DesktopVisibilitySwitch extends SingletonAction {
     this.pressing = true;
     try {
       await this.reading;
+      this.shown.delete(ev.action.id); // après un appui, l'état est toujours renvoyé
       const res = await fetch(`${BASE_URL}/command/${this.command}`, {
         method: 'POST', signal: AbortSignal.timeout(3000)
       });

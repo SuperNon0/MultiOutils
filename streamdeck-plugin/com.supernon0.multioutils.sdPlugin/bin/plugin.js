@@ -10415,7 +10415,11 @@ function registerHaActions(env) {
         const offline = hub.status.state !== 'connected';
         const mode = s.mode ?? 'auto';
         const on = mode === 'template' || mode === 'event' || mode === 'service' ? true : isOnState(st) || ['scene', 'button', 'input_button'].includes(domain);
-        await e.key.setState(on ? 1 : 0);
+        const state = on ? 1 : 0;
+        if (e.lastState !== state) {
+            e.lastState = state;
+            await e.key.setState(state);
+        }
         // icône
         let iconName = (on ? s.icon : s.iconOff || s.icon) || '';
         if (!iconName) {
@@ -11620,6 +11624,8 @@ const BASE_URL$1 = 'http://127.0.0.1:41320';
 /** Deux états du manifeste, pilotés par l'app et personnalisables dans Stream Deck. */
 class DesktopVisibilitySwitch extends SingletonAction {
     keys = new Map();
+    /** Dernier état envoyé à chaque touche : rien ne repart au Deck tant qu'il ne change pas. */
+    shown = new Map();
     timer = null;
     reading = null;
     pressing = false;
@@ -11635,6 +11641,7 @@ class DesktopVisibilitySwitch extends SingletonAction {
         if (!ev.action.isKey())
             return;
         this.keys.set(ev.action.id, ev.action);
+        this.shown.delete(ev.action.id);
         this.lastProblem = null; // une touche qui (ré)apparaît signale à nouveau un souci
         if (!this.timer)
             this.timer = setInterval(() => void this.refresh(), 1000);
@@ -11642,6 +11649,7 @@ class DesktopVisibilitySwitch extends SingletonAction {
     }
     onWillDisappear(ev) {
         this.keys.delete(ev.action.id);
+        this.shown.delete(ev.action.id);
         if (this.keys.size === 0 && this.timer) {
             clearInterval(this.timer);
             this.timer = null;
@@ -11660,7 +11668,13 @@ class DesktopVisibilitySwitch extends SingletonAction {
                 return;
             }
             this.lastProblem = null;
-            await Promise.all([...this.keys.values()].map((key) => key.setState(state[this.field] ? 1 : 0)));
+            const wanted = state[this.field] ? 1 : 0;
+            await Promise.all([...this.keys.values()].map(async (key) => {
+                if (this.shown.get(key.id) === wanted)
+                    return;
+                await key.setState(wanted);
+                this.shown.set(key.id, wanted);
+            }));
         }
         catch {
             // App fermée : un seul avertissement, pas un clignotement chaque seconde.
@@ -11681,6 +11695,7 @@ class DesktopVisibilitySwitch extends SingletonAction {
         this.pressing = true;
         try {
             await this.reading;
+            this.shown.delete(ev.action.id); // après un appui, l'état est toujours renvoyé
             const res = await fetch(`${BASE_URL$1}/command/${this.command}`, {
                 method: 'POST', signal: AbortSignal.timeout(3000)
             });
@@ -11746,8 +11761,18 @@ function progressTitle(kind, state) {
 }
 class ProgressAction extends SingletonAction {
     keys = new Map();
+    /** Dernier titre envoyé à chaque touche : rien ne repart au Deck tant qu'il ne change pas. */
+    shown = new Map();
     timer = null;
     reading = false;
+    async show(title) {
+        await Promise.all([...this.keys.values()].map(async (key) => {
+            if (this.shown.get(key.id) === title)
+                return;
+            await key.setTitle(title);
+            this.shown.set(key.id, title);
+        }));
+    }
     async refresh() {
         if (this.reading)
             return;
@@ -11757,10 +11782,10 @@ class ProgressAction extends SingletonAction {
             if (!res.ok)
                 throw new Error('unavailable');
             const data = await res.json();
-            await Promise.all([...this.keys.values()].map((key) => key.setTitle(progressTitle(this.kind, data))));
+            await this.show(progressTitle(this.kind, data));
         }
         catch {
-            await Promise.all([...this.keys.values()].map((key) => key.setTitle('—')));
+            await this.show('—');
         }
         finally {
             this.reading = false;
@@ -11770,12 +11795,14 @@ class ProgressAction extends SingletonAction {
         if (!ev.action.isKey())
             return;
         this.keys.set(ev.action.id, ev.action);
+        this.shown.delete(ev.action.id);
         if (!this.timer)
             this.timer = setInterval(() => void this.refresh(), 1000);
         await this.refresh();
     }
     onWillDisappear(ev) {
         this.keys.delete(ev.action.id);
+        this.shown.delete(ev.action.id);
         if (!this.keys.size && this.timer) {
             clearInterval(this.timer);
             this.timer = null;
@@ -13036,7 +13063,11 @@ async function resetCustomImages(key) {
 }
 /** Rafraîchit le libellé + l'image d'une touche selon l'état connu. */
 async function renderEntry(e) {
-    await e.action.setState(isLive(e) ? 1 : 0);
+    const live = isLive(e) ? 1 : 0;
+    if (e.lastState !== live) {
+        await e.action.setState(live);
+        e.lastState = live;
+    }
     if (e.kind === 'toggle') {
         await sendTitle(e, selectedId ? (names.get(selectedId) ?? '') : '');
         await sendImage(e, toggleImage(runningId != null, glow, theme.accent));

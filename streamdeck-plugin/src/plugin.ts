@@ -176,6 +176,7 @@ interface Entry {
   profileId?: string;
   customIcon?: boolean;
   /** Dernier dessin envoyé : rien n'est renvoyé au Deck tant qu'il ne change pas. */
+  lastState?: 0 | 1;
   lastTitle?: string;
   lastImage?: string;
 }
@@ -278,7 +279,11 @@ async function resetCustomImages(key: SdKey): Promise<void> {
 
 /** Rafraîchit le libellé + l'image d'une touche selon l'état connu. */
 async function renderEntry(e: Entry): Promise<void> {
-  await e.action.setState(isLive(e) ? 1 : 0);
+  const live = isLive(e) ? 1 : 0;
+  if (e.lastState !== live) {
+    await e.action.setState(live);
+    e.lastState = live;
+  }
   if (e.kind === 'toggle') {
     await sendTitle(e, selectedId ? (names.get(selectedId) ?? '') : '');
     await sendImage(e, toggleImage(runningId != null, glow, theme.accent));

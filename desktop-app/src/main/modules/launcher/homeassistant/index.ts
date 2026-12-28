@@ -20,7 +20,7 @@ import {
   type HaCommand,
   type HaRegistration
 } from '../core/ha-link';
-import { haBaseUrl } from '../core/homeassistant';
+import { haBaseUrl, type HaState } from '../core/homeassistant';
 import { DashboardWindow } from './dashboard';
 import { HaLink, type HaLinkCoreStatus } from './link';
 import { PcSensors } from './sensors';
@@ -45,6 +45,8 @@ export interface HaIntegrationDeps {
 
 export interface HaIntegration {
   status(): HaLinkStatus;
+  /** États tenus à jour en direct (voir StreamDeckBridge.live). */
+  live(start: boolean): HaState[] | null;
   /** Réglages changés : redémarre ce qui doit l'être. */
   apply(before: HaSettings | null): Promise<void>;
   /** Jeton changé. */
@@ -358,6 +360,7 @@ export function createHaIntegration(deps: HaIntegrationDeps): HaIntegration {
 
   const api: HaIntegration = {
     status,
+    live: (start) => streamDeck.live(start),
     async apply(before) {
       const cur = s();
       const urlChanged = !before || before.url !== cur.url;

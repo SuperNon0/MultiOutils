@@ -216,7 +216,7 @@ export function createRulesEngine(deps: RulesDeps) {
         busy = false;
       }
     };
-    stopWatch = watchDirs(sources, (dir) => void run(dir), 1500);
+    stopWatch = watchDirs(sources, (dir) => void run(dir), { delay: 1500 });
     // rattrapage au démarrage
     for (const s of sources) void run(s);
   };

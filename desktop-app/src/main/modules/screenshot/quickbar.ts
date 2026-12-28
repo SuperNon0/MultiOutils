@@ -28,7 +28,7 @@ export class QuickBarController {
     );
     const y = area.y + 18;
 
-    this.win = new BrowserWindow({
+    const win = new BrowserWindow({
       x,
       y,
       width: BAR_WIDTH,
@@ -48,13 +48,17 @@ export class QuickBarController {
         nodeIntegration: false
       }
     });
-    this.win.setAlwaysOnTop(true, 'screen-saver');
-    this.win.on('closed', () => {
-      this.win = null;
+    this.win = win;
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.on('closed', () => {
+      // la barre d'avant ne doit pas faire oublier celle d'une nouvelle capture
+      if (this.win === win) this.win = null;
     });
-    loadRenderer(this.win, `quickbar/${capture.id}`);
+    loadRenderer(win, `quickbar/${capture.id}`);
     // showInactive : la barre ne vole pas le focus de l'app de l'utilisateur.
-    this.win.once('ready-to-show', () => this.win?.showInactive());
+    win.once('ready-to-show', () => {
+      if (!win.isDestroyed()) win.showInactive();
+    });
     this.arm(AUTO_HIDE_MS);
   }
 

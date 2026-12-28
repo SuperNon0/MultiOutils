@@ -4,8 +4,9 @@
  *
  * - La liste vient du hub (GET /api/lanceur/sites), appelée avec la session
  *   des vues : une seule connexion Authentik pour tout, gardée un mois.
- * - Une WebContentsView par site ouvert, à droite de la barre ; 6 au plus
- *   restent chargées (la plus ancienne se ferme).
+ * - Une WebContentsView par site ouvert, à droite de la barre ; 6 à 12 restent
+ *   chargées selon la mémoire du PC (la plus ancienne se ferme). Une vue cachée
+ *   est mise en pause (animations, minuteurs), elle ne prend plus de processeur.
  * - Contrat « hôte » v1 (modules/commun/LISEZMOI.md du hub) : le preload des
  *   vues (preload/sites.ts) expose window.passerelleHote aux seules pages du
  *   domaine ; les messages ne sont crus que venant de LA vue du site.
@@ -16,6 +17,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   ipcMain,
   Menu,
   session,
@@ -27,6 +29,7 @@ import {
   type WebContents
 } from 'electron';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   cheminSur,
@@ -44,6 +47,7 @@ import {
   PRET_DELAI_MS,
   TRANSITION_MAX_MS,
   rangerSites,
+  vuesMax,
   type ChoixSites,
   type EtatSites,
   type EtatVue,
@@ -86,6 +90,8 @@ interface Vue {
   echec: boolean;
   /** Une page se charge (entre le début de la navigation et la fin du chargement). */
   navigue: boolean;
+  /** État d'avant la navigation en cours, rendu si elle n'aboutit pas (téléchargement). */
+  avantNavigation: 'pret' | 'brut' | null;
   /** L'image de la page précédente est affichée à sa place pendant le chargement. */
   transition: boolean;
   transitionJeton: number;
@@ -122,6 +128,7 @@ export class MesSites {
   private avantQuitter: number | null = null;
   /** Place de chaque site affiché (une seule, ou deux côte à côte). */
   private zones = new Map<number, Rectangle>();
+  private readonly max = vuesMax(os.totalmem());
   private couvert = false;
   private minuteur: NodeJS.Timeout | null = null;
   private ecriture: NodeJS.Timeout | null = null;
@@ -331,11 +338,17 @@ export class MesSites {
   }
 
   private diffuserMinuteur: NodeJS.Timeout | null = null;
+  private dernierEtat = '';
+  /** Envoie l'état s'il a changé : chaque envoi redessine la fenêtre principale. */
   diffuser(): void {
     if (this.diffuserMinuteur) return;
     this.diffuserMinuteur = setTimeout(() => {
       this.diffuserMinuteur = null;
-      this.deps.envoyer('sites:etat', this.etat());
+      const etat = this.etat();
+      const empreinte = JSON.stringify(etat);
+      if (empreinte === this.dernierEtat) return;
+      this.dernierEtat = empreinte;
+      this.deps.envoyer('sites:etat', etat);
     }, 30);
   }
 
@@ -371,6 +384,10 @@ export class MesSites {
       this.recharger(id);
     }
     this.garder(id);
+    // un site remplace l'autre au même endroit : affiché tout de suite, sans
+    // attendre que la fenêtre ait mesuré sa place (un éclair de fond vide sinon)
+    const place = this.actif !== null && this.aCote === null ? this.zones.get(this.actif) : undefined;
+    if (place && !this.zones.has(id)) this.zones.set(id, place);
     // le site de droite : il reste à droite, on y navigue seulement
     if (id === this.aCote && this.actif === null && this.avantQuitter !== null && this.vues.has(this.avantQuitter)) {
       this.actif = this.avantQuitter; // retour depuis un outil : les deux côtés reviennent
@@ -387,9 +404,9 @@ export class MesSites {
     this.diffuser();
   }
 
-  /** Garde la vue parmi les plus récentes ; au-delà de VUES_MAX, la plus ancienne se ferme (jamais une affichée). */
+  /** Garde la vue parmi les plus récentes ; au-delà de `max`, la plus ancienne se ferme (jamais une affichée). */
   private garder(id: number): void {
-    const { garder, fermer } = garderVues(this.ordre, id);
+    const { garder, fermer } = garderVues(this.ordre, id, this.max);
     this.ordre = garder;
     for (const f of fermer) {
       if (f === this.aCote || f === this.actif) this.ordre.push(f);
@@ -481,6 +498,10 @@ export class MesSites {
   private prechargees = new Map<string, number>();
   precharger(id: number, chemin: string): void {
     const v = this.vues.get(id);
+    if (!v) {
+      this.preconnecter(id);
+      return;
+    }
     if (!v || !cheminSur(chemin)) return;
     const cible = this.adresse(v.site, chemin);
     if (!cible || !memeSite(cible, v.site.adresse) || !memeSite(v.view.webContents.getURL(), v.site.adresse)) return;
@@ -496,6 +517,15 @@ export class MesSites {
     } catch {
       // vue fermée
     }
+  }
+
+  /** Survol d'un site pas encore ouvert : la connexion est prête quand le clic arrive. */
+  private preconnecter(id: number): void {
+    const site = this.trouver(id);
+    const cle = `${id}|`;
+    if (!site || (this.prechargees.get(cle) ?? 0) > Date.now() - PRECHARGE_MS) return;
+    this.prechargees.set(cle, Date.now());
+    this.ses.preconnect({ url: site.adresse, numSockets: 2 });
   }
 
   recharger(id = this.vueFocus()?.site.id ?? -1): void {
@@ -597,9 +627,29 @@ export class MesSites {
         v.etat.etat !== 'erreur' &&
         !attente &&
         !v.transition;
-      if (visible && zone) v.view.setBounds(zone);
-      v.view.setVisible(visible);
+      if (visible && zone) {
+        v.view.setBounds(zone);
+        v.view.setVisible(true);
+        this.pause(v, true); // agit quand la fenêtre se cache (zone de notification)
+      } else if (affiches.includes(id)) {
+        // caché un instant sous son image ou une feuille : il continue de se dessiner
+        this.pause(v, false);
+        v.view.setVisible(false);
+      } else {
+        // Site pas affiché : en pause. Sans ça, 6 sites cachés occupaient autant le
+        // processeur que s'ils étaient tous à l'écran. Le réglage n'agit que s'il
+        // est posé sur une vue visible (Electron la croit montrée sinon).
+        if (!v.view.webContents.backgroundThrottling) v.view.setVisible(true);
+        this.pause(v, true);
+        v.view.setVisible(false);
+      }
     }
+  }
+
+  /** Oui : une vue cachée arrête animations et minuteurs ; non : elle continue de se dessiner. */
+  private pause(v: Vue, oui: boolean): void {
+    const wc = v.view.webContents;
+    if (!wc.isDestroyed() && wc.backgroundThrottling !== oui) wc.setBackgroundThrottling(oui);
   }
 
   // ── Changement de page : l'ancienne page reste affichée ─────────────────
@@ -633,7 +683,10 @@ export class MesSites {
       v.transition = false;
       this.placer();
       // l'image s'en va juste après : la vue, déjà peinte, la recouvre
-      setTimeout(() => this.deps.envoyer('sites:transition', { siteId: v.site.id, image: null } satisfies TransitionSite), 120);
+      setTimeout(() => {
+        // une autre page a pu être demandée entre-temps : son image reste
+        if (!v.transition) this.deps.envoyer('sites:transition', { siteId: v.site.id, image: null } satisfies TransitionSite);
+      }, 120);
     };
     if (delai) v.transitionMinuteur = setTimeout(fin, delai);
     else fin();
@@ -648,8 +701,8 @@ export class MesSites {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
-        // cachée le temps d'un changement de page, la vue continue de se dessiner
-        backgroundThrottling: false,
+        // réglé ensuite par placer() : une vue cachée pendant son propre chargement se dessine quand même
+        backgroundThrottling: true,
         additionalArguments: [`--mo-domaine=${this.domaine}`]
       }
     });
@@ -664,6 +717,7 @@ export class MesSites {
       pretMinuteur: null,
       echec: false,
       navigue: false,
+      avantNavigation: null,
       transition: false,
       transitionJeton: 0,
       transitionMinuteur: null
@@ -707,10 +761,42 @@ export class MesSites {
       if (v.pretMinuteur) clearTimeout(v.pretMinuteur);
       v.pretMinuteur = null;
       v.echec = false;
+      if (v.etat.etat === 'pret' || v.etat.etat === 'brut') v.avantNavigation = v.etat.etat;
       v.navigue = true;
       // une page déjà montrée : son image reste pendant le chargement de la suivante
       if (v.etat.etat === 'pret' || v.etat.etat === 'brut') this.commencerTransition(v);
       if (v.etat.etat === 'pret') v.etat = { ...v.etat, etat: 'chargement' };
+    });
+    // La nouvelle page a remplacé l'ancienne : plus de retour à l'état d'avant.
+    wc.on('did-navigate', () => {
+      v.avantNavigation = null;
+    });
+    // Chargement fini sans nouvelle page (fichier téléchargé, réponse vide) : la page
+    // est toujours là et ne redira pas « pret ». Sans ceci, le site restait figé sous
+    // son image, puis ses menus rechargeaient tout.
+    wc.on('did-stop-loading', () => {
+      if (!v.navigue || v.echec) return;
+      v.navigue = false;
+      const avant = v.avantNavigation;
+      v.avantNavigation = null;
+      this.finirTransition(v);
+      if (avant && v.etat.etat === 'chargement') majEtat({ etat: avant });
+    });
+    // Page avec une saisie pas enregistrée : sans question, le changement de page
+    // était refusé en silence et le site semblait figé.
+    wc.on('will-prevent-unload', (e) => {
+      const win = this.deps.fenetre();
+      const options = {
+        type: 'question' as const,
+        buttons: ['Quitter la page', 'Rester'],
+        defaultId: 1,
+        cancelId: 1,
+        title: v.site.nom,
+        message: 'Quitter cette page ?',
+        detail: 'Ce que tu as écrit et pas encore enregistré sera perdu.'
+      };
+      const choix = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
+      if (choix === 0) e.preventDefault();
     });
     wc.on('focus', () => {
       this.focus = id;

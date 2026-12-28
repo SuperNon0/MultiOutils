@@ -37,6 +37,18 @@ describe('sources du lanceur qui peuvent être lentes', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it('Home Assistant connecté en direct : aucun téléchargement', async () => {
+    const call = vi.fn(async () => new Response(JSON.stringify([{ entity_id: 'light.a', state: 'off' }])));
+    vi.stubGlobal('fetch', call);
+    let live: Array<{ entity_id: string; state: string }> | null = [{ entity_id: 'light.a', state: 'on' }];
+    const ha = new HomeAssistantClient(() => 'http://ha.local:8123', () => 'jeton', () => live);
+    expect((await ha.states())[0].state).toBe('on');
+    expect(call).not.toHaveBeenCalled();
+    live = null; // connexion coupée : on redemande à HA
+    expect((await ha.states())[0].state).toBe('off');
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
   it('favoris : relit seulement un fichier modifié', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-favoris-'));
     const file = path.join(root, 'Chrome', 'Default', 'Bookmarks');
