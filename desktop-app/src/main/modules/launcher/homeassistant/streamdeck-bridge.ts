@@ -20,6 +20,9 @@
  *                               répond { id } (null si fermé sans choisir)
  */
 import { BrowserWindow, ipcMain, nativeImage, screen, session } from 'electron';
+import type { Rectangle } from 'electron';
+import { dirname, join } from 'node:path';
+import { cameraPage } from './camera-page';
 import { EntityChanges } from './changes';
 import { setupHaKeyEditor } from './key-editor';
 import { loadRenderer, preloadPath } from '../../../windows';
@@ -39,11 +42,12 @@ const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const CAMERA_STILL_TIMEOUT_MS = 12_000;
 /** Une image par seconde environ dans la fenêtre de la caméra. */
 const CAMERA_FRAME_MS = 1000;
-/** Délai pour que la vidéo d'une caméra démarre (HA ouvre le flux de la caméra). */
-const HLS_START_TIMEOUT_MS = 20_000;
 const CAMERA_PARTITION = 'mo-camera';
 /** Délai pour que la vidéo WebRTC démarre. */
 const WEBRTC_START_TIMEOUT_MS = 15_000;
+/** Fenêtre de la caméra : plus petite taille, et taille au premier affichage. */
+const CAMERA_MIN = { width: 160, height: 90 };
+const CAMERA_START = { width: 640, height: 360 };
 
 export interface HaCallLog {
   at: number;
@@ -476,7 +480,8 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
   };
 
   const runCamera = async (win: BrowserWindow, id: string, run: number, name: string): Promise<void> => {
-    const title = (mode: string): Promise<unknown> => inPage(win, run, `document.title = ${JSON.stringify(`${name} · ${mode}`)}`);
+    // Le titre (barre des tâches) et le petit texte des options disent ce qui est affiché.
+    const title = (mode: string): Promise<unknown> => inPage(win, run, `window.mode(${JSON.stringify(`${name} · ${mode}`)})`);
     const alive = (): boolean => run === cameraLoop && !win.isDestroyed();
     let whyDirect = '';
     let whyHls = '';
@@ -499,42 +504,96 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     await runStills(win, id, run);
   };
 
-  const cameraPage = (name: string, origin: string): string =>
-    `<!doctype html><meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob: mediastream:; connect-src ${origin}; style-src 'unsafe-inline'; script-src 'unsafe-inline'">` +
-    `<title>${name.replace(/[<&"]/g, '')}</title>` +
-    `<style>html,body{margin:0;height:100%;background:#000;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#bbb;overflow:hidden}` +
-    `img,video{max-width:100%;max-height:100%;grid-area:1/1}[hidden]{display:none!important}p{grid-area:1/1}</style>` +
-    `<video id="f" muted autoplay playsinline hidden></video><img id="v" alt="" hidden><p id="m">Chargement de la caméra…</p>` +
-    `<script>(function(){` +
-    `var f=document.getElementById('f'),v=document.getElementById('v'),p=document.getElementById('m'),hls=null,pc=null,cands=[],etat='';` +
-    `function joue(){f.hidden=false;v.hidden=true;p.hidden=true;}` +
-    `window.montrer=function(img,msg){f.hidden=true;if(img){v.src=img;v.hidden=false;}if(msg&&!img){p.textContent=msg;}p.hidden=!!img||(!msg&&!v.hidden);};` +
-    `window.arreterFlux=function(){if(hls){hls.destroy();hls=null;}if(pc){pc.close();pc=null;}f.srcObject=null;f.removeAttribute('src');f.hidden=true;};` +
-    // WebRTC
-    `window.webrtcOffre=function(cfg){etat='';cands=[];pc=new RTCPeerConnection(cfg||{});` +
-    `pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});` +
-    `pc.onicecandidate=function(e){if(e.candidate)cands.push({candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex});};` +
-    `pc.ontrack=function(e){if(e.track.kind!=='video')return;f.srcObject=e.streams&&e.streams[0]?e.streams[0]:new MediaStream([e.track]);f.play().catch(function(){});};` +
-    `pc.onconnectionstatechange=function(){if(pc&&(pc.connectionState==='failed'||pc.connectionState==='closed'))etat='panne';};` +
-    `f.onplaying=function(){if(pc){etat='joue';joue();}};` +
-    `return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return pc.localDescription.sdp;}).catch(function(){etat='panne';return '';});};` +
-    `window.webrtcReponse=function(sdp){if(pc)pc.setRemoteDescription({type:'answer',sdp:sdp}).catch(function(){etat='panne';});};` +
-    `window.webrtcCandidat=function(c){if(pc&&c)pc.addIceCandidate(typeof c==='string'?{candidate:c,sdpMLineIndex:0}:c).catch(function(){});};` +
-    `window.webrtcEtat=function(){var c=cands;cands=[];return {c:c,etat:etat};};` +
-    // HLS
-    `window.lancerFlux=function(url){window.fluxEnPanne=false;window.raisonPanne='';return new Promise(function(done){` +
-    `if(!window.Hls||!Hls.isSupported()){done('non');return;}` +
-    `var fini=false;function fin(r){if(!fini){fini=true;clearTimeout(t);done(r);}}` +
-    `var t=setTimeout(function(){window.fluxEnPanne=true;fin('lent');},${HLS_START_TIMEOUT_MS});` +
-    `hls=new Hls({enableWorker:false,lowLatencyMode:true,liveSyncDurationCount:2,manifestLoadingMaxRetry:6,manifestLoadingRetryDelay:1000});` +
-    `hls.on(Hls.Events.ERROR,function(_e,d){if(!d.fatal)return;` +
-    `if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&!hls.__repare){hls.__repare=true;hls.recoverMediaError();return;}` +
-    `window.raisonPanne=/codec|incompatible/i.test(d.details)?'format vidéo non lu ('+d.details+')':(d.response&&d.response.code?'refusée ('+d.response.code+')':d.details);window.fluxEnPanne=true;fin('erreur');});` +
-    `f.onplaying=function(){joue();fin('ok');};` +
-    `hls.loadSource(url);hls.attachMedia(f);` +
-    `hls.on(Hls.Events.MANIFEST_PARSED,function(){f.play().catch(function(){});});` +
-    `});};})();</script>`;
+
+  let cameraLastBounds: Rectangle | null = null;
+  let cameraHintShown = false;
+
+  /** Dernière place de la fenêtre si elle est encore sur un écran, sinon au milieu de l'écran de la souris. */
+  const cameraBounds = (): Rectangle => {
+    const last = cameraLastBounds;
+    if (last) {
+      const area = screen.getDisplayMatching(last).workArea;
+      const visible =
+        Math.min(last.x + last.width, area.x + area.width) - Math.max(last.x, area.x) >= 80 &&
+        Math.min(last.y + last.height, area.y + area.height) - Math.max(last.y, area.y) >= 40;
+      if (visible) return last;
+    }
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const width = Math.min(CAMERA_START.width, area.width);
+    const height = Math.min(CAMERA_START.height, area.height);
+    return {
+      x: Math.round(area.x + (area.width - width) / 2),
+      y: Math.round(area.y + (area.height - height) / 2),
+      width,
+      height
+    };
+  };
+
+  const fromCamera = (sender: Electron.WebContents): BrowserWindow | null =>
+    cameraWin && !cameraWin.isDestroyed() && cameraWin.webContents === sender ? cameraWin : null;
+
+  /** Change la taille en gardant le point (fx, fy) de la fenêtre (0..1) sous la souris. */
+  const resizeCamera = (win: BrowserWindow, width: number, height: number, fx = 0.5, fy = 0.5): void => {
+    const b = win.getBounds();
+    win.setBounds({
+      x: Math.round(b.x + (b.width - width) * fx),
+      y: Math.round(b.y + (b.height - height) * fy),
+      width: Math.round(width),
+      height: Math.round(height)
+    });
+  };
+
+  ipcMain.removeAllListeners('camera:deplacer');
+  ipcMain.on('camera:deplacer', (e, dx: unknown, dy: unknown) => {
+    const win = fromCamera(e.sender);
+    if (!win || typeof dx !== 'number' || typeof dy !== 'number') return;
+    const [x, y] = win.getPosition();
+    win.setPosition(Math.round(x + dx), Math.round(y + dy));
+  });
+  ipcMain.removeAllListeners('camera:zoom');
+  ipcMain.on('camera:zoom', (e, steps: unknown, fx: unknown, fy: unknown) => {
+    const win = fromCamera(e.sender);
+    if (!win || typeof steps !== 'number' || !steps) return;
+    const b = win.getBounds();
+    const ratio = b.width / Math.max(1, b.height);
+    const area = screen.getDisplayMatching(b).workArea;
+    const maxWidth = Math.min(area.width, area.height * ratio);
+    const minWidth = Math.max(CAMERA_MIN.width, CAMERA_MIN.height * ratio);
+    const width = Math.min(maxWidth, Math.max(minWidth, b.width * Math.pow(1.1, steps)));
+    const clamp = (v: unknown): number => (typeof v === 'number' ? Math.min(1, Math.max(0, v)) : 0.5);
+    resizeCamera(win, width, width / ratio, clamp(fx), clamp(fy));
+  });
+  // Taille de l'image de la caméra : la fenêtre en prend la forme (sans bandes noires).
+  ipcMain.removeAllListeners('camera:format');
+  ipcMain.on('camera:format', (e, w: unknown, h: unknown) => {
+    const win = fromCamera(e.sender);
+    if (!win || typeof w !== 'number' || typeof h !== 'number' || w < 16 || h < 16) return;
+    const ratio = w / h;
+    if (ratio < 0.2 || ratio > 5) return;
+    win.setAspectRatio(ratio);
+    const b = win.getBounds();
+    const area = screen.getDisplayMatching(b).workArea;
+    let width = b.width;
+    let height = width / ratio;
+    if (height > area.height * 0.9) {
+      height = area.height * 0.9;
+      width = height * ratio;
+    }
+    if (Math.abs(width - b.width) > 1 || Math.abs(height - b.height) > 1) resizeCamera(win, width, height);
+  });
+  ipcMain.removeAllListeners('camera:fermer');
+  ipcMain.on('camera:fermer', (e) => fromCamera(e.sender)?.close());
+  ipcMain.removeHandler('camera:devant');
+  ipcMain.handle('camera:devant', (e) => {
+    const win = fromCamera(e.sender);
+    if (!win) return false;
+    const next = !win.isAlwaysOnTop();
+    if (next) win.setAlwaysOnTop(true, 'floating');
+    else win.setAlwaysOnTop(false);
+    return next;
+  });
+  ipcMain.removeHandler('camera:estDevant');
+  ipcMain.handle('camera:estDevant', (e) => fromCamera(e.sender)?.isAlwaysOnTop() ?? false);
 
   const openCamera = async (body: unknown): Promise<unknown> => {
     const id = str(obj(body)?.id);
@@ -550,11 +609,31 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     }
     if (!cameraWin || cameraWin.isDestroyed()) {
       const win = new BrowserWindow({
-        width: 960,
-        height: 560,
+        ...cameraBounds(),
+        frame: false,
+        resizable: true,
+        minimizable: true,
+        maximizable: false,
+        fullscreenable: false,
+        alwaysOnTop: true,
+        hasShadow: true,
         backgroundColor: '#000000',
-        autoHideMenuBar: true,
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: cameraSession() }
+        title: name,
+        webPreferences: {
+          preload: join(dirname(preloadPath()), 'camera.js'),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          session: cameraSession(),
+          // la vidéo continue quand une autre fenêtre passe devant
+          backgroundThrottling: false
+        }
+      });
+      win.setAlwaysOnTop(true, 'floating');
+      win.setMinimumSize(CAMERA_MIN.width, CAMERA_MIN.height);
+      // La place et la taille sont gardées pour la prochaine ouverture.
+      win.on('close', () => {
+        if (!win.isDestroyed()) cameraLastBounds = win.getBounds();
       });
       win.on('closed', () => {
         if (cameraWin === win) {
@@ -570,7 +649,9 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
     const win = cameraWin;
     const run = ++cameraLoop;
     cameraId = id;
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(cameraPage(name, new URL(socket.base).origin))}`);
+    const page = cameraPage(name, new URL(socket.base).origin, !cameraHintShown);
+    cameraHintShown = true;
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
     win.show();
     win.focus();
     void runCamera(win, id, run, name);
