@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-28",
+    "titre": "L'IA passe par ton hub",
+    "nouveautes": [
+      "Paramètres → IA et clés API : nouveau choix « Par le hub ». MultiOutils pose ses questions à Claude par le hub de la Passerelle, avec la clé du hub. Plus besoin de clé dans le logiciel.",
+      "La dépense et le plafond du mois sont dans les Paramètres du hub, au même endroit que pour tes sites. Le lien « Dépense et plafond » y mène directement.",
+      "Ça sert à la traduction des captures, au rangement du Bureau par l'IA et à la recherche de sons.",
+      "Si aucune clé n'est enregistrée dans le logiciel, « Par le hub » est choisi tout seul dès que l'agent du panel a relié le logiciel. Si tu as déjà une clé, rien ne change : tu choisis dans les Paramètres.",
+      "Si le hub refuse (plafond atteint, trop de demandes…), son message s'affiche tel quel. Le logiciel ne repasse jamais en cachette sur une autre clé."
+    ]
+  },
+  {
     "version": "0.26.4",
     "date": "2026-12-27",
     "titre": "Stream Deck : épingle en direct ; Mes sites réparé",

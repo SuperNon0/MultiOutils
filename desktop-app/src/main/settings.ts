@@ -14,7 +14,8 @@ import { defaultNotifSettings, normalizeNotifSettings, notifSettingsFromHa } fro
 export const DEFAULT_AI_MODELS: AppSettings['aiModels'] = {
   anthropic: 'claude-opus-5-5',
   openai: 'gpt-4.1',
-  gemini: 'gemini-3.8-flash'
+  gemini: 'gemini-3.8-flash',
+  hub: 'claude-haiku-5-5'
 };
 
 /** Valide une apparence lue en base (valeurs inconnues → défaut). */

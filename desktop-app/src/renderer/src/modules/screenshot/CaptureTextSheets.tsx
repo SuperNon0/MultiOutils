@@ -358,7 +358,7 @@ function TranslateSheet({ captureId }: { captureId: string }): ReactNode {
     !loaded || showSaved
       ? null
       : hasKey === false
-        ? ({ ok: false, error: 'noKey' } as const)
+        ? ({ ok: false, error: settings?.aiProvider === 'hub' ? 'noHub' : 'noKey' } as const)
         : result && !result.ok
           ? result
           : null;
@@ -411,13 +411,14 @@ function TranslateSheet({ captureId }: { captureId: string }): ReactNode {
           ) : error ? (
             <div className="texte-erreur">
               <p className="statut mo-statut err">
-                <Icon name="alert" size={16} /> {t(`ai.error.${error.error}`)}
+                <Icon name="alert" size={16} />{' '}
+                {error.error === 'hub' && 'message' in error && error.message ? error.message : t(`ai.error.${error.error}`)}
               </p>
-              {'message' in error && error.message && (
+              {!error.error.startsWith('hub') && 'message' in error && error.message && (
                 <p className="muted petit mono">{error.message}</p>
               )}
               <div className="ligne">
-                {['noKey', 'invalidKey', 'encryptionUnavailable'].includes(error.error) ? (
+                {['noKey', 'invalidKey', 'encryptionUnavailable', 'noHub', 'hubToken'].includes(error.error) ? (
                   <button type="button" className="btn pri sm" onClick={openSettings}>
                     <Icon name="gear" size={16} />
                     {t('ai.openSettings')}
