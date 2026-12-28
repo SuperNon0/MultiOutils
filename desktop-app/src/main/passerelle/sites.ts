@@ -101,6 +101,8 @@ export interface SitesDeps {
   envoyer(canal: string, donnees?: unknown): void;
   /** Le hub a dit que la connexion est faite (pour l'apparence…). */
   onConnecte?(): void;
+  /** Chaque lecture de la liste : les sites lus, ou null si le hub n'a pas répondu (alertes de panne). */
+  onLecture?(sites: SiteLanceur[] | null): void;
 }
 
 export class MesSites {
@@ -275,10 +277,12 @@ export class MesSites {
       for (const v of this.vues.values()) v.site = sites.find((s) => s.id === v.site.id) ?? v.site;
       this.diffuser();
       if (etaitDeconnecte) this.deps.onConnecte?.();
+      if (sites.length) this.deps.onLecture?.(sites);
     } catch (err) {
       this.horsLigne = true;
       this.depuisCache = true;
       this.diffuser();
+      this.deps.onLecture?.(null);
       void err;
     }
   }

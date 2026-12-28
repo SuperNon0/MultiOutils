@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-28",
+    "titre": "Une panne de site te prévient sur le PC",
+    "nouveautes": [
+      "Quand un site de la Passerelle ne répond plus, une pop-up le dit sur le PC, avec un bouton « Ouvrir » pour aller voir. Elle reste à l’écran jusqu’à ce que tu la fermes, ou que le site revienne : une petite pop-up dit alors qu’il répond de nouveau.",
+      "Si c’est le hub lui-même qui ne répond plus pendant quelques minutes, tu es prévenu aussi. Sans Internet, rien ne s’affiche : ce n’est pas une panne du site.",
+      "Une maintenance prévue ne déclenche pas de message. Tout se coupe dans Réglages → Notifications → Sites. BotPanel continue de prévenir sur Discord."
+    ]
+  },
+  {
     "version": "0.26.4",
     "date": "2026-12-27",
     "titre": "Stream Deck : épingle en direct ; Mes sites réparé",
