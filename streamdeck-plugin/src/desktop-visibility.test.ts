@@ -36,6 +36,19 @@ describe('desktop visibility switch', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('sends nothing to the deck while the state stays the same', async () => {
+    const action = new DesktopToggleHide();
+    const k = key();
+    await action.onWillAppear(event(k));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(k.setState).toHaveBeenCalledTimes(1);
+    action.onWillDisappear(event(k));
+    await action.onWillAppear(event(k));
+    expect(k.setState).toHaveBeenCalledTimes(2);
+    action.onWillDisappear(event(k));
+  });
+
   it('refreshes all keys after toggling instead of guessing the next state', async () => {
     const action = new DesktopToggleHide();
     const a = key('a'), b = key('b');

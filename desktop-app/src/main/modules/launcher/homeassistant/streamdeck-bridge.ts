@@ -31,6 +31,7 @@ import { HaSocket, cleanHaUrl, type WsCtor } from '@multioutils/shared/src/ha/so
 import { buildCatalog, defaultIcon, mdiExportName, normalizeServices, type HaCatalog, type HaServiceInfo } from '@multioutils/shared/src/ha/model';
 import type { MainHostContext } from '../../../module-registry';
 import type { HaSettings } from '../../../../common/launcher';
+import type { HaState } from '../core/homeassistant';
 
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const WAIT_MAX_MS = 25_000;
@@ -57,6 +58,11 @@ export interface StreamDeckBridge {
   restart(): void;
   /** Sortie de veille. */
   nudge(): void;
+  /**
+   * États tenus à jour en direct, ou null si la connexion n'est pas (encore) là.
+   * `start` : l'appelant va en redemander souvent, on ouvre la connexion.
+   */
+  live(start: boolean): HaState[] | null;
   log(): HaCallLog[];
   dispose(): void;
 }
@@ -641,6 +647,10 @@ export function createStreamDeckBridge(deps: Deps): StreamDeckBridge {
       if (was && configured()) socket.start();
     },
     nudge: () => socket.nudge(),
+    live(start) {
+      if (start && configured()) socket.start();
+      return socket.state === 'connected' ? socket.allStates() : null;
+    },
     log: () => calls,
     dispose() {
       closeKeyEditor();

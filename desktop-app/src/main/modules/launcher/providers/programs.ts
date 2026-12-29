@@ -111,12 +111,15 @@ export class ProgramIndex {
 
     const seen = new Set<string>();
     const entries: ProgramEntry[] = [];
+    let links = 0;
     for (const file of files) {
       const ext = path.extname(file).toLowerCase();
       const name = path.basename(file, path.extname(file));
       if (SKIP_NAMES.test(name)) continue;
       const entry: ProgramEntry = { name, path: file, kind: ext === '.exe' ? 'exe' : ext === '.url' ? 'url' : 'lnk' };
       if (ext === '.lnk') {
+        // Lecture bloquante (Windows) : on rend la main entre deux paquets.
+        if (++links % 10 === 0) await new Promise<void>((r) => setImmediate(r));
         try {
           const link = shell.readShortcutLink(file);
           entry.target = link.target || undefined;

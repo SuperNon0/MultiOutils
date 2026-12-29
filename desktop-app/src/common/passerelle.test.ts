@@ -6,6 +6,7 @@ import {
   dansLeDomaine,
   domaineDe,
   garderVues,
+  vuesMax,
   lireListeSites,
   lireMessageSite,
   logoAReprendre,
@@ -133,6 +134,12 @@ describe('rangerSites et garderVues', () => {
     const l = [site(0, 'Hub'), site(1, 'Cine'), site(2, 'Bot'), site(3, 'Essai')];
     const r = rangerSites(l, { masques: [3], ordre: [2, 0] });
     expect(r.map((s) => s.id)).toEqual([2, 0, 1]);
+  });
+  it('garde plus de sites ouverts quand le PC a de la mémoire', () => {
+    const Go = 1024 ** 3;
+    // Windows annonce un peu moins que la mémoire installée
+    expect([4, 7.8, 15.9, 31.9].map((n) => vuesMax(n * Go))).toEqual([6, 8, 12, 12]);
+    expect(garderVues([1, 2, 3, 4, 5, 6, 7], 8, 8)).toEqual({ garder: [8, 1, 2, 3, 4, 5, 6, 7], fermer: [] });
   });
   it('garde au plus 6 vues, la plus ancienne sort', () => {
     expect(garderVues([1, 2, 3, 4, 5, 6], 7)).toEqual({ garder: [7, 1, 2, 3, 4, 5], fermer: [6] });

@@ -73,10 +73,15 @@ export async function listDesktop(): Promise<DesktopEntry[]> {
  * Surveille des dossiers (fs.watch natif, non récursif) et appelle `onChange`
  * une fois les changements calmés. Retourne la fonction d'arrêt.
  */
-export function watchDirs(dirs: string[], onChange: (dir: string) => void, delay = 350): () => void {
+export function watchDirs(
+  dirs: string[],
+  onChange: (dir: string) => void,
+  { delay = 350, onLost }: { delay?: number; onLost?: (dir: string) => void } = {}
+): () => void {
+  let stopped = false;
   const watchers: fs.FSWatcher[] = [];
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  for (const dir of dirs) {
+  const watch = (dir: string): void => {
     try {
       const w = fs.watch(dir, { persistent: false }, () => {
         const old = timers.get(dir);
@@ -89,13 +94,30 @@ export function watchDirs(dirs: string[], onChange: (dir: string) => void, delay
           }, delay)
         );
       });
-      w.on('error', () => w.close());
+      w.on('error', () => {
+        w.close();
+        if (!stopped) onLost?.(dir);
+      });
       watchers.push(w);
     } catch {
       // dossier absent ou réseau indisponible : la zone l'affichera
+      onLost?.(dir);
     }
+  };
+  for (const dir of dirs) {
+    // fs.watch bloque tout le logiciel tant qu'un dossier réseau éteint ne répond
+    // pas : on vérifie d'abord, en arrière-plan, qu'il est joignable.
+    fs.promises.access(dir).then(
+      () => {
+        if (!stopped) watch(dir);
+      },
+      () => {
+        if (!stopped) onLost?.(dir);
+      }
+    );
   }
   return () => {
+    stopped = true;
     for (const w of watchers) w.close();
     for (const t of timers.values()) clearTimeout(t);
     timers.clear();

@@ -127,6 +127,21 @@ describe('Jeton mo_ et pages', () => {
     assert.equal((await fetch(`${B}/api/clips/${id}/raw`, { headers: auth() })).status, 200);
   });
 
+  test('un long texte envoyé par l’API est gardé en entier, un trop gros est refusé (jamais coupé)', async () => {
+    const envoyer = (text: string): Promise<Response> =>
+      fetch(`${B}/api/clips`, {
+        method: 'POST',
+        headers: { ...auth(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+    const r = await envoyer(`${'a'.repeat(900_000)}FIN`);
+    assert.equal(r.status, 201);
+    const { id } = (await r.json()) as { id: string };
+    const { n } = db.prepare('SELECT length(content) AS n FROM clips WHERE id = ?').get(id) as { n: number };
+    assert.equal(n, 900_003);
+    assert.equal((await envoyer('a'.repeat(1_100_000))).ok, false);
+  });
+
   test('filtre par étiquette entière, numéro de page farfelu, long texte collé, images gardées', async () => {
     const moi = { 'X-Passerelle-Cle': CLE, 'X-Authentik-Email': 'essai@exemple.fr', 'X-Authentik-Username': 'essai' };
     db.prepare(
@@ -239,7 +254,7 @@ describe('Jeton mo_ et pages', () => {
 
     const trop = await fetch(`${B}/clips/deposer`, {
       method: 'POST', redirect: 'manual',
-      headers: { ...moi, 'Sec-Fetch-Site': 'same-origin' }, body: new URLSearchParams({ text: 'a'.repeat(256_001) })
+      headers: { ...moi, 'Sec-Fetch-Site': 'same-origin' }, body: new URLSearchParams({ text: 'a'.repeat(1_048_577) })
     });
     assert.equal(trop.status, 413);
     assert.match(await trop.text(), /Rien n&#39;a été enregistré|Rien n'a été enregistré/);

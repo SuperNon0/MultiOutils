@@ -419,7 +419,7 @@ input[type='radio'] {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%; /* pas « transform » : l'animation d'entrée s'en sert */
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -808,7 +808,7 @@ input[type='radio'] {
   position: absolute;
   left: 50%;
   bottom: 18px;
-  transform: translateX(-50%);
+  translate: -50%; /* pas « transform » : l'animation d'entrée s'en sert */
   display: flex;
   gap: 8px;
   padding: 8px;

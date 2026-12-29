@@ -134,8 +134,8 @@ export function createLauncherMainModule(): MainToolModule {
       return null;
     }
   };
-  const haClient = new HomeAssistantClient(() => settings.homeAssistant.url, haToken);
   let ha: HaIntegration | null = null;
+  const haClient = new HomeAssistantClient(() => settings.homeAssistant.url, haToken, () => ha?.live(false) ?? null);
   let haShortcutOk = true;
 
   /** Raccourci de la mini fenêtre Home Assistant (aucun si vide). */
@@ -427,9 +427,13 @@ export function createLauncherMainModule(): MainToolModule {
           return handleOutcome(outcome);
         }
       );
-      ipcMain.handle('ha:entities', async () => {
+      ipcMain.handle('ha:entities', async (_e, ids?: unknown) => {
+        const only = Array.isArray(ids) ? new Set(ids) : null;
         try {
+          // Les zones redemandent toutes les 20 s : la connexion en direct évite de tout retélécharger.
+          if (only?.size !== 0) ha?.live(true);
           const list = (await haClient.states())
+            .filter((st) => !only || only.has(st.entity_id))
             .filter((st) => isControllable(st) || ['sensor', 'binary_sensor'].includes(st.entity_id.split('.')[0]))
             .map(widgetEntity);
           return { ok: true, list };

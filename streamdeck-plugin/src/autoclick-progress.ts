@@ -10,8 +10,19 @@ export function progressTitle(kind: 'time' | 'count', state: Progress): string {
 abstract class ProgressAction extends SingletonAction {
   protected abstract readonly kind: 'time' | 'count';
   private keys = new Map<string, KeyAction>();
+  /** Dernier titre envoyé à chaque touche : rien ne repart au Deck tant qu'il ne change pas. */
+  private shown = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private reading = false;
+  private async show(title: string): Promise<void> {
+    await Promise.all(
+      [...this.keys.values()].map(async (key) => {
+        if (this.shown.get(key.id) === title) return;
+        await key.setTitle(title);
+        this.shown.set(key.id, title);
+      })
+    );
+  }
   private async refresh(): Promise<void> {
     if (this.reading) return;
     this.reading = true;
@@ -19,19 +30,21 @@ abstract class ProgressAction extends SingletonAction {
       const res = await fetch('http://127.0.0.1:41320/autoclick/progress', { signal: AbortSignal.timeout(2500) });
       if (!res.ok) throw new Error('unavailable');
       const data = await res.json() as Progress;
-      await Promise.all([...this.keys.values()].map((key) => key.setTitle(progressTitle(this.kind, data))));
+      await this.show(progressTitle(this.kind, data));
     } catch {
-      await Promise.all([...this.keys.values()].map((key) => key.setTitle('—')));
+      await this.show('—');
     } finally { this.reading = false; }
   }
   override async onWillAppear(ev: WillAppearEvent): Promise<void> {
     if (!ev.action.isKey()) return;
     this.keys.set(ev.action.id, ev.action);
+    this.shown.delete(ev.action.id);
     if (!this.timer) this.timer = setInterval(() => void this.refresh(), 1000);
     await this.refresh();
   }
   override onWillDisappear(ev: WillDisappearEvent): void {
     this.keys.delete(ev.action.id);
+    this.shown.delete(ev.action.id);
     if (!this.keys.size && this.timer) { clearInterval(this.timer); this.timer = null; }
   }
 }

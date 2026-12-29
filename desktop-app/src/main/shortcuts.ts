@@ -14,6 +14,8 @@ export interface GlobalShortcutDef {
  */
 export class ShortcutManager {
   private defs = new Map<string, GlobalShortcutDef>();
+  /** Raccourcis réellement posés dans Windows : id → combinaison. */
+  private active = new Map<string, string>();
 
   register(def: GlobalShortcutDef): void {
     this.defs.set(def.id, def);
@@ -28,34 +30,40 @@ export class ShortcutManager {
     if (def) def.accelerator = accelerator;
   }
 
-  /** (Ré)enregistre tous les raccourcis et rapporte les conflits. */
+  /**
+   * Met Windows d'accord avec la liste et rapporte les conflits. Seuls les
+   * raccourcis qui ont changé sont reposés : les autres restent disponibles
+   * sans coupure (appelé à chaque réglage modifié).
+   */
   applyAll(): ShortcutStatus[] {
-    globalShortcut.unregisterAll();
-    const statuses: ShortcutStatus[] = [];
-    for (const def of this.defs.values()) {
-      let ok = false;
-      if (def.accelerator) {
-        try {
-          ok = globalShortcut.register(def.accelerator, def.run);
-        } catch {
-          ok = false;
-        }
-      }
-      statuses.push({ id: def.id, accelerator: def.accelerator, ok });
+    for (const [id, accelerator] of this.active) {
+      if (this.defs.get(id)?.accelerator === accelerator) continue;
+      globalShortcut.unregister(accelerator);
+      this.active.delete(id);
     }
-    return statuses;
+    for (const { id, accelerator } of this.defs.values()) {
+      if (!accelerator || this.active.has(id)) continue;
+      try {
+        // l'action est relue au moment de l'appui : un module peut la remplacer
+        if (globalShortcut.register(accelerator, () => this.defs.get(id)?.run())) this.active.set(id, accelerator);
+      } catch {
+        // combinaison refusée par Electron : signalée comme un conflit
+      }
+    }
+    return this.status();
   }
 
   status(): ShortcutStatus[] {
-    return [...this.defs.values()].map((def) => ({
-      id: def.id,
-      accelerator: def.accelerator,
-      ok: def.accelerator ? globalShortcut.isRegistered(def.accelerator) : false
+    return [...this.defs.values()].map(({ id, accelerator }) => ({
+      id,
+      accelerator,
+      ok: !!accelerator && this.active.get(id) === accelerator
     }));
   }
 
   dispose(): void {
     globalShortcut.unregisterAll();
+    this.active.clear();
     this.defs.clear();
   }
 }

@@ -42,7 +42,9 @@ export class HomeAssistantClient {
 
   constructor(
     private url: () => string,
-    private token: () => string | null
+    private token: () => string | null,
+    /** États déjà tenus à jour par la connexion en direct (null : pas connectée). */
+    private live: () => HaState[] | null = () => null
   ) {}
 
   invalidate(): void {
@@ -65,7 +67,13 @@ export class HomeAssistantClient {
     return res.json().catch(() => null);
   }
 
+  /**
+   * Tous les états. La connexion en direct les a déjà : rien à télécharger. Sinon,
+   * la liste complète est demandée à HA (souvent plus d'un Mo), puis gardée 15 s.
+   */
   async states(): Promise<HaState[]> {
+    const live = this.live();
+    if (live) return live;
     if (this.cache && Date.now() - this.cache.at < 15_000) return this.cache.states;
     if (this.pending) return this.pending;
     if (this.failure && Date.now() - this.failure.at < 10_000) throw this.failure.error;

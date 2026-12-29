@@ -119,7 +119,8 @@ function closeLayer(id: number, after?: () => void): void {
   if (!layer || layer.sortie) return;
   set({ layers: state.layers.map((l) => (l.id === id ? { ...l, sortie: true } : l)) });
   after?.();
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce =
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.mouvement === 'reduit';
   window.setTimeout(
     () => set({ layers: state.layers.filter((l) => l.id !== id) }),
     layer.kind === 'menu' || reduce ? 0 : 200

@@ -11,8 +11,19 @@
 export const HUB_PAR_DEFAUT = 'https://super-nono.cc';
 /** Version du contrat « hôte » parlée par le logiciel. */
 export const HOTE_VERSION = 1;
-/** Vues gardées chargées en même temps (la plus ancienne se ferme). */
-export const VUES_MAX = 6;
+/**
+ * Sites gardés ouverts en même temps, selon la mémoire du PC. Au-delà, le site
+ * le plus ancien se ferme et se recharge en entier au clic suivant (la cause des
+ * attentes quand on passe d'un site à l'autre). Un site caché est mis en pause :
+ * il ne coûte que sa mémoire, autour de 100 Mo.
+ */
+export function vuesMax(memoireOctets: number): number {
+  const go = memoireOctets / 1024 ** 3;
+  // un PC de 16 Go en annonce un peu moins (mémoire réservée à la carte graphique)
+  if (go >= 14) return 12;
+  if (go >= 7) return 8;
+  return 6;
+}
 /** Sans message « pret » après ce délai : site pas encore en mode intégré. */
 export const PRET_DELAI_MS = 5000;
 /** Changement de page : l'image de l'ancienne page reste au plus ce temps-là. */
@@ -282,7 +293,7 @@ export function rangerSites(sites: SiteLanceur[], choix: ChoixSites): SiteLanceu
 }
 
 /** Vues gardées : le site ouvert passe en tête ; au-delà de max, la plus ancienne sort. */
-export function garderVues(ouvertes: number[], id: number, max = VUES_MAX): { garder: number[]; fermer: number[] } {
+export function garderVues(ouvertes: number[], id: number, max = 6): { garder: number[]; fermer: number[] } {
   const garder = [id, ...ouvertes.filter((x) => x !== id)];
   return { garder: garder.slice(0, max), fermer: garder.slice(max) };
 }
