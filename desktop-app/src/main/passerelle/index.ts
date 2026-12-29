@@ -15,6 +15,7 @@ import { normalizeAppearance } from '../settings';
 import type { UpdaterControl } from '../updater';
 import { getMainWindow, inkBackground, preloadPath } from '../windows';
 import { AgentLogiciel, lireSiteJson, noterErreur, noterMajDispo } from './agent';
+import { creerAlertesSites } from './alertes';
 import { dossierLogiciel, dossierPasserelle, fichier } from './chemins';
 import { sourceCommun } from './commun';
 import { definirSourceSites } from './registre';
@@ -30,6 +31,8 @@ export interface Passerelle {
 
 export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterControl | null): Passerelle {
   const sitesPreload = path.join(path.dirname(preloadPath()), 'sites.js');
+  // « Une panne de site te prévient sur le PC » (Réglages → Notifications → Sites)
+  const alertes = creerAlertesSites(ctx);
   const sites = new MesSites(
     {
       fenetre: getMainWindow,
@@ -38,7 +41,8 @@ export function setupPasserelle(ctx: MainHostContext, updater: () => UpdaterCont
       // l'état des sites va aussi aux zones « Mes sites » du bureau
       envoyer: (canal, donnees) =>
         canal === 'sites:etat' ? ctx.broadcast(canal, donnees) : getMainWindow()?.webContents.send(canal, donnees),
-      onConnecte: () => void synchroniserApparence()
+      onConnecte: () => void synchroniserApparence(),
+      onLecture: (liste) => alertes.lecture(liste)
     },
     path.join(app.getPath('userData'), 'mes-sites.json'),
     sitesPreload

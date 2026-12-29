@@ -1,19 +1,12 @@
 [
   {
-    "version": "0.26.5",
-    "date": "2026-12-27",
-    "titre": "Sites plus fluides et logiciel plus léger",
-    "corrections": [
-      "Mes sites : passer d’un site à l’autre recharge moins souvent. Le logiciel garde jusqu’à 12 sites ouverts sur un PC de 16 Go ou plus, 8 sur un PC de 8 Go, 6 sinon.",
-      "Mes sites : un site caché ne fait presque plus travailler le processeur, et le survol d’un site prépare déjà sa connexion.",
-      "Mes sites : après un téléchargement ou un lien sans page, le site ne reste plus figé quelques secondes sur « chargement ». Un site qui contient une saisie non enregistrée demande avant de partir.",
-      "Zones du bureau : un dossier lent ou un lecteur réseau absent ne retarde plus les autres zones.",
-      "Home Assistant : les zones et le lanceur ne redemandent plus tous les appareils toutes les 15 secondes quand la connexion en direct marche.",
-      "Raccourcis : changer un raccourci ne coupe plus les autres. Deux fonctions avec la même combinaison sont signalées.",
-      "Capture : la barre rapide reste bien liée à la dernière capture quand deux captures se suivent.",
-      "Sauvegarde du jour : elle attend que le logiciel soit lancé, et elle est vérifiée avant de remplacer une ancienne.",
-      "Animations : le badge « Copié » et la barre de recadrage n’arrivent plus de travers, et l’animation des sons demande moins de travail.",
-      "Stream Deck (plugin 0.15.4.0) : les touches ne sont renvoyées que si elles changent. Installe-le dans Paramètres → Mises à jour."
+    "version": "0.27.0",
+    "date": "2026-12-28",
+    "titre": "Une panne de site te prévient sur le PC",
+    "nouveautes": [
+      "Quand un site de la Passerelle ne répond plus, une pop-up le dit sur le PC, avec un bouton « Ouvrir » pour aller voir. Elle reste à l’écran jusqu’à ce que tu la fermes, ou que le site revienne : une petite pop-up dit alors qu’il répond de nouveau.",
+      "Si c’est le hub lui-même qui ne répond plus pendant quelques minutes, tu es prévenu aussi. Sans Internet, rien ne s’affiche : ce n’est pas une panne du site.",
+      "Une maintenance prévue ne déclenche pas de message. Tout se coupe dans Réglages → Notifications → Sites. BotPanel continue de prévenir sur Discord."
     ]
   },
   {
