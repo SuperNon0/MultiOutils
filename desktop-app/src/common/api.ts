@@ -308,6 +308,20 @@ export interface PreloadApi {
     /** Remet le compteur à zéro (provider absent = tous les fournisseurs). */
     resetUsage(provider?: import('./types').AiProviderId): Promise<void>;
   };
+  /** Fonds d'écran animés (module wallpaper). */
+  fonds: {
+    get(): Promise<{ reglages: import('./wallpaper').FondsReglages; etat: import('./wallpaper').FondsEtat }>;
+    set(reglages: import('./wallpaper').FondsReglages): Promise<import('./wallpaper').FondsReglages>;
+    /** Couleurs principales du fond d'écran actuel de Windows. */
+    couleursWindows(): Promise<string[]>;
+    /** Couleurs principales d'une image choisie (null : annulé). */
+    couleursImage(): Promise<string[] | null>;
+    onEtat(cb: (etat: import('./wallpaper').FondsEtat) => void): Unsubscribe;
+    onReglages(cb: (reglages: import('./wallpaper').FondsReglages) => void): Unsubscribe;
+    /* fenêtre d'un écran */
+    pret(ecranId: string): void;
+    onRendu(cb: (rendu: import('./wallpaper').FondRendu) => void): Unsubscribe;
+  };
   autoclicker: {
     getStore(): Promise<AutoclickStore>;
     getState(): Promise<AutoclickState>;

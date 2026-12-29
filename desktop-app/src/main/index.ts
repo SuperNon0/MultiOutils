@@ -11,6 +11,7 @@ import type { MainHostContext } from './module-registry';
 import { MainModuleRegistry } from './module-registry';
 import { createNotificationCenter } from './notifications/center';
 import { createAutoclickerMainModule } from './modules/autoclicker';
+import { createWallpaperMainModule } from './modules/wallpaper';
 import { createAudioMainModule } from './modules/audio';
 import { createClipboardMainModule } from './modules/clipboard';
 import { createColorPickerMainModule } from './modules/color-picker';
@@ -159,6 +160,7 @@ async function bootstrap(): Promise<void> {
   registry.register(createAudioMainModule((handler) => { audioMedia = handler; }));
   registry.register(createLauncherMainModule());
   registry.register(createDesktopMainModule());
+  registry.register(createWallpaperMainModule());
   await registry.activateAll(ctx);
   handleArgv = (argv) => {
     if (argv.includes('--desktop-new-zone')) {

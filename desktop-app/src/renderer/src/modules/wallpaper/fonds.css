@@ -1,0 +1,203 @@
+/* Module Fonds d'écran : fenêtre d'un écran et page de gestion.
+   Seulement des jetons du kit encre ; classes propres en fd-…. */
+
+/* ------------------------------------------------ fenêtre d'un écran */
+html:has(> body[data-fenetre='fond']),
+body[data-fenetre='fond'],
+body[data-fenetre='fond'] #root {
+  margin: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  cursor: default;
+}
+.fd-plein {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+/* Le dessin est fait en petit : le navigateur l'agrandit en douceur. */
+.fd-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* Grain fixe, posé une fois : ne coûte rien à chaque image. */
+.fd-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  background-size: 128px 128px;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+}
+
+/* ------------------------------------------------------- page du module */
+.fd-bandeau {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--text);
+  font-size: 13.5px;
+  margin-bottom: 14px;
+}
+.fd-haut {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+@media (max-width: 1100px) {
+  .fd-haut {
+    grid-template-columns: 1fr;
+  }
+}
+.fd-carte-apercu {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fd-apercu {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.fd-apercu-pied {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px 2px;
+}
+.fd-ecrans {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fd-ecran {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.fd-ecran:first-of-type {
+  border-top: 0;
+}
+.fd-ecran-vignette {
+  width: 64px;
+  flex: none;
+  border-radius: 5px;
+  border: 1px solid var(--line2);
+  background: var(--creux);
+}
+.fd-ecran-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fd-ecran select {
+  max-width: 220px;
+}
+.fd-titre-liste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.fd-liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.fd-vignette {
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.fd-vignette:hover {
+  border-color: var(--line2);
+}
+.fd-vignette.on {
+  border-color: var(--accent);
+}
+.fd-vignette-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.fd-vignette-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fd-vignette-img {
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 11px 11px 0 0;
+}
+.fd-vignette-tx {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 40px 10px 12px;
+  min-width: 0;
+}
+.fd-vignette-tx b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-vignette-plus {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+}
+.fd-bas {
+  display: grid;
+  gap: 18px;
+}
+.fd-champ {
+  width: 220px;
+}
+.fd-couleurs,
+.fd-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fd-couleur {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.fd-curseur {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.fd-curseur input {
+  width: 160px;
+}
+.fd-val {
+  min-width: 44px;
+  text-align: right;
+}

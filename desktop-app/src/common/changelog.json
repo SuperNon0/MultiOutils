@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-28",
+    "titre": "Fonds d'écran animés",
+    "nouveautes": [
+      "Nouvel outil « Fonds d'écran » : un fond animé fait de tes couleurs, posé derrière les icônes du bureau. Quatre dessins sobres (Flou, Vagues, Aurore, Halos) qui bougent lentement et sans arrêt.",
+      "Crée et range autant de fonds que tu veux : nom, 2 à 5 couleurs, vitesse, luminosité, grain fin. Les couleurs peuvent venir de ton fond d'écran Windows actuel ou d'une image.",
+      "Chaque écran peut avoir son fond, ou garder celui de Windows. Les écrans de résolutions différentes sont gérés.",
+      "Très léger : le dessin est fait en petit par la carte graphique puis agrandi, à 24 images par seconde au plus (15 ou 30 au choix). L'animation d'un écran s'arrête dès qu'une fenêtre agrandie ou un jeu le cache, quand le PC est verrouillé, et sur batterie.",
+      "Allumer ou éteindre le fond animé : depuis l'outil, le menu de l'icône près de l'horloge, ou le lanceur."
+    ]
+  },
+  {
     "version": "0.26.4",
     "date": "2026-12-27",
     "titre": "Stream Deck : épingle en direct ; Mes sites réparé",

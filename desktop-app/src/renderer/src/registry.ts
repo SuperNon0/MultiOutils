@@ -12,6 +12,7 @@ import { desktopModule } from './modules/desktop';
 import { iconsModule } from './modules/icons';
 import { launcherModule } from './modules/launcher';
 import { screenshotModule } from './modules/screenshot';
+import { wallpaperModule } from './modules/wallpaper';
 
 export const modules: ToolModule[] = [
   screenshotModule,
@@ -21,5 +22,6 @@ export const modules: ToolModule[] = [
   audioModule,
   launcherModule,
   desktopModule,
+  wallpaperModule,
   iconsModule
 ].sort((a, b) => a.order - b.order);
