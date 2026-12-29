@@ -14,10 +14,12 @@ export default defineConfig({
     plugins: [external],
     build: {
       rollupOptions: {
-        // index : fenêtres du logiciel ; sites : vues « Mes sites » (contrat « hôte »)
+        // index : fenêtres du logiciel ; sites : vues « Mes sites » (contrat « hôte ») ;
+        // camera : fenêtre sans barre de la caméra Home Assistant
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
-          sites: resolve(__dirname, 'src/preload/sites.ts')
+          sites: resolve(__dirname, 'src/preload/sites.ts'),
+          camera: resolve(__dirname, 'src/preload/camera.ts')
         }
       }
     }
