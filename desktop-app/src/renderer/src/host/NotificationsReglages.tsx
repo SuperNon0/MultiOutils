@@ -22,6 +22,7 @@ const KIND_ICONS: Record<NotifKind, string> = {
   desktop: 'grid',
   launcher: 'search',
   homeassistant: 'home',
+  sites: 'signal',
   app: 'bell'
 };
 

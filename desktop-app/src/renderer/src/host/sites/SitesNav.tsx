@@ -90,6 +90,7 @@ export function SitesNav({ etat, logos, ouvert, aCote, onOuvrir, onOuvrirACote }
                 aria-expanded={menus.length ? estOuvert : undefined}
                 onClick={(e) => ouvrirSelon(e, s.id)}
                 onContextMenu={(e) => menuSite(e, s)}
+                onMouseEnter={() => !vue && window.api.sites.precharger(s.id, '/')}
               >
                 <LogoSite site={s} logo={logos[s.id]} />
                 <span className="nom">{nomSite(s, t('sites.hub'))}</span>

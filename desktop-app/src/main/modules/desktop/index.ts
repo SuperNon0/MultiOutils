@@ -94,6 +94,8 @@ const SETTINGS_KEY = 'desktop.settings';
 const ZONES_KEY = 'desktop.zones';
 const NOTES_KEY = 'desktop.savedNotes';
 const OPENS_KEY = 'desktop.opens';
+/** Au-delà, les zones s'affichent sans attendre un dossier lent (réseau). */
+const FOLDER_SLOW_MS = 300;
 /** Raccourcis globaux du module et réglage qui porte chacun. */
 const SHORTCUTS = {
   'desktop.peek': 'peekShortcut',
@@ -295,13 +297,23 @@ export function createDesktopMainModule(): MainToolModule {
       saveZones();
       pushState();
     }
-    await Promise.all(
+    const folders = Promise.all(
       zones
         .filter((z) => z.kind === 'folder' && z.enabled)
         .map((z) => folderPath(z))
         .filter((p): p is string => !!p)
         .map((p) => readFolder(p))
     );
+    // Un dossier réseau qui ne répond pas peut prendre 20 s : les autres zones
+    // s'affichent sans l'attendre.
+    const slow = setTimeout(() => {
+      if (stopping) return;
+      lastDist = distribute(zones, desktop);
+      sendAll(lastDist);
+    }, FOLDER_SLOW_MS);
+    await folders;
+    clearTimeout(slow);
+    if (stopping) return;
     lastDist = distribute(zones, desktop);
     sendAll(lastDist);
     applyNativeIcons();
@@ -314,14 +326,26 @@ export function createDesktopMainModule(): MainToolModule {
     }, delay);
   };
 
+  /** Dossiers surveillés en ce moment : inutile de tout reposer à chaque réglage. */
+  let watchKey: string | null = null;
   const rewatch = (): void => {
-    stopWatch?.();
     const dirs = new Set(desktopDirs());
     for (const z of zones) {
       const p = z.enabled ? folderPath(z) : null;
       if (p) dirs.add(p);
     }
-    stopWatch = settings.enabled ? watchDirs([...dirs], () => scheduleRefresh(0)) : null;
+    const key = settings.enabled ? JSON.stringify([...dirs]) : null;
+    if (key === watchKey) return;
+    stopWatch?.();
+    watchKey = key;
+    stopWatch = key
+      ? watchDirs([...dirs], () => scheduleRefresh(0), {
+          // Dossier absent ou perdu : la prochaine mise à jour le réessaiera.
+          onLost: () => {
+            if (watchKey === key) watchKey = null;
+          }
+        })
+      : null;
   };
 
   /* ------------------------------------------------------- fenêtres */
@@ -610,6 +634,10 @@ export function createDesktopMainModule(): MainToolModule {
   let fgTimer: ReturnType<typeof setInterval> | null = null;
   const followShowDesktop = (): void => {
     if (stopping) return;
+    if (windows.size === 0) {
+      desktopFront = false;
+      return;
+    }
     const kind = foregroundKind();
     if (kind === 'self') return; // clic dans une zone : on ne bouge rien
     // Simple clic sur le bureau : il reste au fond, rien à faire. Win+D : il
@@ -1146,6 +1174,8 @@ export function createDesktopMainModule(): MainToolModule {
   const poll = (): void => {
     if (stopping || !settings.enabled) return;
     if (++autoTick % 8 === 0) checkAutoPage();
+    // Rien à surveiller : on ne lit ni la souris ni les zones quatre fois par seconde.
+    if (settings.hotCorner === 'off' && settings.autoHideSec === 0 && !(hidden && settings.edgeReveal)) return;
     const pt = screen.getCursorScreenPoint();
     const d = screen.getDisplayNearestPoint(pt);
     const b = d.bounds;
@@ -1232,7 +1262,8 @@ export function createDesktopMainModule(): MainToolModule {
     syncWindows();
     watchExplorer();
     applyContextMenu();
-    await refresh();
+    // Sans attendre : le reste du logiciel s'ouvre pendant que les dossiers sont lus.
+    void refresh().catch((err) => console.error('[desktop] lecture du bureau', err));
   };
 
   return {

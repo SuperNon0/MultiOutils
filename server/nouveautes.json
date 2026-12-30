@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.9.2",
+    "date": "2026-12-27",
+    "titre": "Longs textes gardés en entier",
+    "points": [
+      "Clips : un long texte envoyé par l'iPhone n'est plus coupé sans prévenir. Le site garde maintenant environ un million de caractères, quatre fois plus qu'avant."
+    ]
+  },
+  {
     "version": "0.9.1",
     "date": "2026-12-25",
     "titre": "Corrections sur « Choisir »",

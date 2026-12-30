@@ -85,6 +85,7 @@ interface Entry {
   templateAt?: number;
   confirmUntil?: number;
   lastSvg?: string;
+  lastState?: 0 | 1;
   /** Dernier titre envoyé (undefined = celui de Stream Deck). */
   lastTitle?: { text: string | undefined };
   drawRevision?: number;
@@ -186,7 +187,11 @@ export function registerHaActions(env: Env): void {
     const mode = s.mode ?? 'auto';
     const on = mode === 'template' || mode === 'event' || mode === 'service' ? true : isOnState(st) || ['scene', 'button', 'input_button'].includes(domain);
 
-    await e.key.setState(on ? 1 : 0);
+    const state = on ? 1 : 0;
+    if (e.lastState !== state) {
+      e.lastState = state;
+      await e.key.setState(state);
+    }
 
     // icône
     let iconName = (on ? s.icon : s.iconOff || s.icon) || '';

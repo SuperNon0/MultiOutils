@@ -64,6 +64,17 @@ describe.each(['autoclick-profile', 'autoclick-toggle'])('%s : icônes personnal
     expect(k.setTitle).toHaveBeenLastCalledWith('Mon profil');
   });
 
+  it('n’envoie rien au Deck tant que rien ne change', async () => {
+    const action = actions.get(`com.supernon0.multioutils.${uuid}`);
+    const k = key();
+    await action.onWillAppear(event(k, { profileId: 'profile-a', customIcon: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    k.setState.mockClear(); k.setTitle.mockClear();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(k.setState).not.toHaveBeenCalled();
+    expect(k.setTitle).not.toHaveBeenCalled();
+  });
+
   it('permet de basculer entre l’image personnalisée et le mode animé existant', async () => {
     const action = actions.get(`com.supernon0.multioutils.${uuid}`);
     const k = key();

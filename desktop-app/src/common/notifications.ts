@@ -13,6 +13,7 @@ export const NOTIF_KINDS = [
   'desktop',
   'launcher',
   'homeassistant',
+  'sites',
   'app'
 ] as const;
 export type NotifKind = (typeof NOTIF_KINDS)[number];

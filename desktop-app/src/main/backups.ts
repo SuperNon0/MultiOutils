@@ -10,6 +10,8 @@ import path from 'node:path';
 
 const KEEP = 7;
 const PREFIX = 'multioutils-auto-';
+/** Attente avant la sauvegarde du jour : le démarrage passe d'abord. */
+const AUTO_DELAY_MS = 20_000;
 const STAGED = 'restore-pending.sqlite';
 
 function backupDir(): string {
@@ -18,10 +20,10 @@ function backupDir(): string {
 function dbPath(): string {
   return path.join(app.getPath('userData'), 'multioutils.db');
 }
-function validate(file: string): void {
+function validate(file: string, check: 'integrity_check' | 'quick_check' = 'integrity_check'): void {
   const source = new Database(file, { readonly: true, fileMustExist: true });
   try {
-    if (source.pragma('integrity_check', { simple: true }) !== 'ok') {
+    if (source.pragma(check, { simple: true }) !== 'ok') {
       throw new Error('La base de sauvegarde est corrompue.');
     }
     const required = ['settings', 'captures', 'folders', 'tags'];
@@ -98,7 +100,8 @@ export function registerBackups(db: Database.Database): void {
     const temporary = path.join(dir, `${name}.tmp`);
     try {
       await db.backup(temporary);
-      validate(temporary);
+      // quick_check : mêmes pages lues, sans recroiser tous les index (bien plus court).
+      validate(temporary, 'quick_check');
       fs.renameSync(temporary, dest);
       const names = (await fs.promises.readdir(dir)).filter((v) => /^multioutils-auto-\d{4}-\d{2}-\d{2}\.sqlite$/.test(v)).sort().reverse();
       for (const old of names.slice(KEEP)) await fs.promises.rm(path.join(dir, old));
@@ -164,6 +167,10 @@ export function registerBackups(db: Database.Database): void {
     retention: KEEP
   }));
 
-  // Sauvegarde au lancement : pas de timer permanent ni d'accès au réseau.
-  void automatic().catch((e) => console.error('[backups] Échec de la sauvegarde quotidienne', e));
+  // Une sauvegarde par jour, une fois le logiciel ouvert : pas de timer permanent
+  // ni d'accès au réseau, et rien qui ralentisse le démarrage.
+  setTimeout(() => {
+    if (!db.open) return;
+    void automatic().catch((e) => console.error('[backups] Échec de la sauvegarde quotidienne', e));
+  }, AUTO_DELAY_MS).unref?.();
 }

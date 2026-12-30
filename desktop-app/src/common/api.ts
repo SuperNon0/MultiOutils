@@ -308,6 +308,20 @@ export interface PreloadApi {
     /** Remet le compteur à zéro (provider absent = tous les fournisseurs). */
     resetUsage(provider?: import('./types').AiProviderId): Promise<void>;
   };
+  /** Fonds d'écran animés (module wallpaper). */
+  fonds: {
+    get(): Promise<{ reglages: import('./wallpaper').FondsReglages; etat: import('./wallpaper').FondsEtat }>;
+    set(reglages: import('./wallpaper').FondsReglages): Promise<import('./wallpaper').FondsReglages>;
+    /** Couleurs principales du fond d'écran actuel de Windows. */
+    couleursWindows(): Promise<string[]>;
+    /** Couleurs principales d'une image choisie (null : annulé). */
+    couleursImage(): Promise<string[] | null>;
+    onEtat(cb: (etat: import('./wallpaper').FondsEtat) => void): Unsubscribe;
+    onReglages(cb: (reglages: import('./wallpaper').FondsReglages) => void): Unsubscribe;
+    /* fenêtre d'un écran */
+    pret(ecranId: string): void;
+    onRendu(cb: (rendu: import('./wallpaper').FondRendu) => void): Unsubscribe;
+  };
   autoclicker: {
     getStore(): Promise<AutoclickStore>;
     getState(): Promise<AutoclickState>;
@@ -575,8 +589,8 @@ export interface PreloadApi {
   /** Liaison PC ↔ Home Assistant (pop-ups, mini tableau de bord, capteurs). */
   ha: {
     control(entityId: string, action: import('./desktop').HaWidgetAction, value?: number): Promise<{ ok: boolean }>;
-    /** Entités pilotables (zone Home Assistant du bureau). */
-    entities(): Promise<{ ok: true; list: import('./desktop').HaEntity[] } | { ok: false; error: string }>;
+    /** Entités pilotables et capteurs (zones Home Assistant du bureau) ; `ids` : celles-là seulement. */
+    entities(ids?: string[]): Promise<{ ok: true; list: import('./desktop').HaEntity[] } | { ok: false; error: string }>;
     toggle(entityId: string): Promise<boolean>;
     series(entityId: string, hours: 24 | 168): Promise<{ ok: true; points: Array<{ at: number; value: number }> } | { ok: false; error: string }>;
     status(): Promise<import('./launcher').HaLinkStatus>;

@@ -257,6 +257,16 @@ const api: PreloadApi = {
     getUsage: (provider) => ipcRenderer.invoke('ai:getUsage', provider),
     resetUsage: (provider) => ipcRenderer.invoke('ai:resetUsage', provider)
   },
+  fonds: {
+    get: () => ipcRenderer.invoke('fonds:get'),
+    set: (reglages) => ipcRenderer.invoke('fonds:set', reglages),
+    couleursWindows: () => ipcRenderer.invoke('fonds:couleursWindows'),
+    couleursImage: () => ipcRenderer.invoke('fonds:couleursImage'),
+    onEtat: (cb) => subscribe('fonds:etat', cb),
+    onReglages: (cb) => subscribe('fonds:reglages', cb),
+    pret: (ecranId) => ipcRenderer.send('fonds:pret', ecranId),
+    onRendu: (cb) => subscribe('fonds:rendu', cb)
+  },
   autoclicker: {
     getStore: () => ipcRenderer.invoke('autoclick:getStore'),
     getState: () => ipcRenderer.invoke('autoclick:getState'),
@@ -452,7 +462,7 @@ const api: PreloadApi = {
   },
   ha: {
     control: (entityId, action, value) => ipcRenderer.invoke('ha:control', entityId, action, value),
-    entities: () => ipcRenderer.invoke('ha:entities'),
+    entities: (ids) => ipcRenderer.invoke('ha:entities', ids),
     toggle: (entityId) => ipcRenderer.invoke('ha:toggle', entityId),
     series: (entityId, hours) => ipcRenderer.invoke('ha:series', entityId, hours),
     status: () => ipcRenderer.invoke('ha:status'),

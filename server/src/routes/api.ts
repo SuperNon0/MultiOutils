@@ -213,8 +213,12 @@ apiRouter.get('/captures', (req, res) => {
 // Reçoit les textes/photos partagés depuis l'iPhone (Raccourci iOS), la page
 // web « Déposer » ou l'app. L'app PC les récupère via GET /clips.
 
-/** Longueur gardée d'un clip texte (l'API coupe au-delà, la page Déposer prévient). */
-export const MAX_CLIP_TEXT = 256_000;
+/**
+ * Longueur gardée d'un clip texte. C'est la taille maximale d'un envoi JSON
+ * (1 Mo) : un texte accepté par l'API n'est donc jamais coupé, un plus gros est
+ * refusé avec une erreur. La page Déposer prévient avant.
+ */
+export const MAX_CLIP_TEXT = 1_048_576;
 
 /** Organisation d'un clip : dossier lisible + noms de tags (comme les captures). */
 export interface ClipMeta {

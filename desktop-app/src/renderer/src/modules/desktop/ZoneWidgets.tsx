@@ -161,7 +161,7 @@ function HaChartWidget({ zone }: { zone: Zone }): ReactNode {
         return;
       }
       try {
-        const [series, list] = await Promise.all([window.api.ha.series(entityId, zone.chartHours), window.api.ha.entities()]);
+        const [series, list] = await Promise.all([window.api.ha.series(entityId, zone.chartHours), window.api.ha.entities([entityId])]);
         if (!alive) return;
         if (list.ok) setEntity(list.list.find((e) => e.id === entityId) ?? null);
         if (series.ok) {
@@ -300,10 +300,13 @@ function HaWidget({ zone }: { zone: Zone }): ReactNode {
   const [list, setList] = useState<HaEntity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  // Toujours la liste du moment, même depuis la minuterie.
+  const ids = useRef(zone.entities);
+  ids.current = zone.entities;
 
   const load = async (): Promise<void> => {
     try {
-      const result = await window.api.ha.entities();
+      const result = await window.api.ha.entities(ids.current);
       if (!alive.current) return;
       if (result.ok) {
         setList(result.list);
@@ -323,7 +326,7 @@ function HaWidget({ zone }: { zone: Zone }): ReactNode {
       clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [zone.entities.join(',')]);
 
   if (error) return <div className="zw-vide">{t(error === 'not-configured' ? 'desktop.ha.notConfigured' : 'desktop.ha.error', { error })}</div>;
   if (!list) return <div className="zw-vide">…</div>;

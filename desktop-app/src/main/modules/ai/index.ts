@@ -1,7 +1,8 @@
-import { ipcMain, nativeImage, safeStorage } from 'electron';
+import { ipcMain, nativeImage, net, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AI_KEY_PROVIDERS,
   AI_PROVIDERS,
   type AiConfig,
   type AiProviderId,
@@ -21,6 +22,8 @@ import { AiError, cleanTargetLang, pickModel, resolveModel, type TranslateImage 
 import { pickGeminiModel } from './gemini';
 import { costOf, priceFor } from '../../../common/aiPricing';
 import { createProviders } from './providers';
+import { shouldStartOnHub, textByHub, type HubFetch } from './hub';
+import { lireAccesHub } from '../../passerelle/logos';
 import { summarizeUsage } from './usage';
 import { textCall } from './text';
 import { runLoggedRequest, type MeasuredReply } from './request-log';
@@ -37,7 +40,8 @@ export function createAiMainModule(): MainToolModule {
 
     activate(ctx: MainHostContext): void {
       const repo = new CaptureRepo(ctx.db);
-      const providers = createProviders();
+      const hubFetch: HubFetch = (url, init) => net.fetch(url, init);
+      const providers = createProviders(lireAccesHub, hubFetch);
       const getStmt = ctx.db.prepare('SELECT value FROM settings WHERE key = ?');
       const setStmt = ctx.db.prepare(
         'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -59,6 +63,34 @@ export function createAiMainModule(): MainToolModule {
       };
       const keys = new AiKeyStore(kv, safeStorage);
 
+      /**
+       * « Par le hub » devient le choix de départ quand l'agent a relié le
+       * logiciel au hub et qu'aucune clé n'est enregistrée. Une seule fois :
+       * un choix fait ensuite dans les Paramètres n'est jamais changé.
+       */
+      const startOnHub = (): void => {
+        try {
+          const hubReady = lireAccesHub() !== null;
+          const decision = {
+            hubReady,
+            anyKey: AI_KEY_PROVIDERS.some((id) => keys.has(id)),
+            alreadyDecided: kv.get('ai.hubStart') === 'done',
+            provider: ctx.settings.get().aiProvider
+          };
+          if (!hubReady || decision.alreadyDecided) return;
+          if (shouldStartOnHub(decision)) ctx.settings.set({ aiProvider: 'hub' });
+          kv.set('ai.hubStart', 'done');
+        } catch {
+          // site.json illisible ou base occupée : on réessaiera à la prochaine ouverture
+        }
+      };
+      startOnHub();
+      /** Peut-on lancer une demande avec ce fournisseur (clé ou hub relié) ? */
+      const ready = (provider: AiProviderId): boolean =>
+        provider === 'hub' ? lireAccesHub() !== null : keys.has(provider);
+      const missing = (provider: AiProviderId): AiError =>
+        new AiError(provider === 'hub' ? 'noHub' : 'noKey');
+
       const isProvider = (id: unknown): id is AiProviderId =>
         AI_PROVIDERS.includes(id as AiProviderId);
       const fail = (err: unknown): { ok: false; error: AiError['code']; message?: string } => {
@@ -66,14 +98,18 @@ export function createAiMainModule(): MainToolModule {
         return { ok: false, error: e.code, message: e.message !== e.code ? e.message : undefined };
       };
 
-      ipcMain.handle('ai:getConfig', (): AiConfig => ({
-        providers: AI_PROVIDERS.map((id) => providers[id].info),
-        hasKey: Object.fromEntries(AI_PROVIDERS.map((id) => [id, keys.has(id)])) as AiConfig['hasKey'],
-        encryptionAvailable: keys.encryptionAvailable
-      }));
+      ipcMain.handle('ai:getConfig', (): AiConfig => {
+        startOnHub();
+        return {
+          providers: AI_PROVIDERS.map((id) => providers[id].info),
+          hasKey: Object.fromEntries(AI_PROVIDERS.map((id) => [id, ready(id)])) as AiConfig['hasKey'],
+          encryptionAvailable: keys.encryptionAvailable,
+          hubUrl: lireAccesHub()?.hub ?? ''
+        };
+      });
 
       ipcMain.handle('ai:setKey', (_e, provider: unknown, key: unknown): AiSimpleResult => {
-        if (!isProvider(provider) || typeof key !== 'string') return { ok: false, error: 'api' };
+        if (!isProvider(provider) || provider === 'hub' || typeof key !== 'string') return { ok: false, error: 'api' };
         try {
           keys.set(provider, key);
           return { ok: true };
@@ -88,8 +124,8 @@ export function createAiMainModule(): MainToolModule {
         const model = resolveModel(p.info, ctx.settings.get().aiModels[provider]);
         try {
           await track(provider, model, 'keyTest', async () => {
-            const apiKey = keys.get(provider);
-            if (!apiKey) throw new AiError('noKey');
+            const apiKey = provider === 'hub' ? '' : keys.get(provider);
+            if (apiKey === null || !ready(provider)) throw missing(provider);
             await p.testKey(apiKey, model);
             return { model, usage: { inputTokens: 0, outputTokens: 0 } };
           });
@@ -192,7 +228,8 @@ export function createAiMainModule(): MainToolModule {
       );
       /** Compte une traduction réussie ; renvoie son coût estimé (null si prix inconnu). */
       const record = (provider: AiProviderId, requested: string, r: MeasuredReply): number | null => {
-        if (!r.usage) return null;
+        // « Par le hub » : la dépense est comptée et plafonnée par le hub.
+        if (!r.usage || provider === 'hub') return null;
         const s = ctx.settings.get();
         const free = provider === 'gemini' && s.aiGeminiFreeTier;
         const price = free
@@ -291,11 +328,11 @@ export function createAiMainModule(): MainToolModule {
         const provider = isProvider(settings.aiProvider) ? settings.aiProvider : 'anthropic';
         const p = providers[provider];
         const model = resolveModel(p.info, settings.aiModels[provider]);
-        const apiKey = keys.get(provider);
+        const apiKey = provider === 'hub' ? '' : keys.get(provider);
         const capture = typeof captureId === 'string' ? repo.get(captureId) : null;
         const target = cleanTargetLang(typeof targetLang === 'string' ? targetLang : settings.aiTargetLang);
         const attempt = (requested: string) => track(provider, requested, 'translation', async () => {
-          if (!apiKey) throw new AiError('noKey');
+          if (apiKey === null || !ready(provider)) throw missing(provider);
           if (!capture || !fs.existsSync(capture.path)) throw new AiError('notFound');
           return p.translate({ image: prepareImage(capture.path), apiKey, model: requested, targetLang: target });
         });
@@ -320,11 +357,15 @@ export function createAiMainModule(): MainToolModule {
         void (async () => {
           try {
             const provider = ctx.settings.get().aiProvider;
-            const apiKey = keys.get(provider);
             const p = providers[provider];
             const model = resolveModel(p.info, ctx.settings.get().aiModels[provider]);
             const { result } = await track(provider, model, req.operation === 'desktop' ? 'desktop' : 'text',
               async () => {
+                if (provider === 'hub') {
+                  const usage = req.usage ?? (req.operation === 'desktop' ? 'ranger le bureau' : 'texte libre');
+                  return textByHub(lireAccesHub(), req.system, req.prompt, usage, hubFetch);
+                }
+                const apiKey = keys.get(provider);
                 if (!apiKey) throw new AiError('noKey');
                 return textCall(provider, apiKey, model, req.system, req.prompt);
               });
@@ -341,6 +382,8 @@ export function createAiMainModule(): MainToolModule {
 /** Requête de texte libre envoyée par un autre module via ctx.events ('ai:text'). */
 export interface AiTextRequest {
   operation?: 'desktop' | 'text';
+  /** « Par le hub » : deux ou trois mots, sans rien de privé, pour le suivi du hub. */
+  usage?: string;
   system: string;
   prompt: string;
   resolve(text: string): void;
