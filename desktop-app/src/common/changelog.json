@@ -2,9 +2,14 @@
   {
     "version": "0.27.0",
     "depuis": "0.26.5",
-    "date": "2026-12-29",
-    "titre": "Pannes de site, caméra épinglée et IA par le hub",
+    "date": "2026-12-30",
+    "titre": "Fonds d’écran animés, pannes de site, caméra épinglée, IA par le hub",
     "nouveautes": [
+      "Nouvel outil « Fonds d'écran » : un fond animé fait de tes couleurs, posé derrière les icônes du bureau. Quatre dessins sobres (Flou, Vagues, Aurore, Halos) qui bougent lentement et sans arrêt.",
+      "Crée et range autant de fonds que tu veux : nom, 2 à 5 couleurs, vitesse, luminosité, grain fin. Les couleurs peuvent venir de ton fond d'écran Windows actuel ou d'une image.",
+      "Chaque écran peut avoir son fond, ou garder celui de Windows. Les écrans de résolutions différentes sont gérés.",
+      "Très léger : le dessin est fait en petit par la carte graphique puis agrandi, à 24 images par seconde au plus (15 ou 30 au choix). L'animation d'un écran s'arrête dès qu'une fenêtre agrandie ou un jeu le cache, quand le PC est verrouillé, et sur batterie.",
+      "Allumer ou éteindre le fond animé : depuis l'outil, le menu de l'icône près de l'horloge, ou le lanceur.",
       "Quand un site de la Passerelle ne répond plus, une pop-up le dit sur le PC, avec un bouton « Ouvrir » pour aller voir. Elle reste à l’écran jusqu’à ce que tu la fermes, ou que le site revienne : une petite pop-up dit alors qu’il répond de nouveau.",
       "Si c’est le hub lui-même qui ne répond plus pendant quelques minutes, tu es prévenu aussi. Sans Internet, rien ne s’affiche : ce n’est pas une panne du site.",
       "Une maintenance prévue ne déclenche pas de message. Tout se coupe dans Réglages → Notifications → Sites. BotPanel continue de prévenir sur Discord.",

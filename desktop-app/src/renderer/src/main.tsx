@@ -42,6 +42,8 @@ const Launcher = lazy(() => import('./windows/Launcher'));
 const ZoneWindow = lazy(() => import('./modules/desktop/ZoneWindow').then((m) => ({ default: m.ZoneWindow })));
 const ZoneDraw = lazy(() => import('./modules/desktop/ZoneDraw').then((m) => ({ default: m.ZoneDraw })));
 const ZonePages = lazy(() => import('./modules/desktop/ZonePages').then((m) => ({ default: m.ZonePages })));
+// Fonds animés : la fenêtre d'un écran ne charge que son dessin.
+const FondWindow = lazy(() => import('./modules/wallpaper/FondWindow').then((m) => ({ default: m.FondWindow })));
 const ZonePeek = lazy(() => import('./modules/desktop/ZonePeek').then((m) => ({ default: m.ZonePeek })));
 
 /**
@@ -51,6 +53,14 @@ const ZonePeek = lazy(() => import('./modules/desktop/ZonePeek').then((m) => ({ 
  */
 function Root(): ReactNode {
   if (window.location.hash === '#/audio-player') return <AudioPlayer />;
+  const fond = window.location.hash.match(/^#\/fond\/(.+)$/);
+  if (fond) {
+    return (
+      <Suspense fallback={null}>
+        <FondWindow ecranId={decodeURIComponent(fond[1])} />
+      </Suspense>
+    );
+  }
   if (window.location.hash.startsWith('#/launcher')) {
     document.body.dataset.fenetre = 'launcher'; // fond transparent dès le premier rendu
     return (

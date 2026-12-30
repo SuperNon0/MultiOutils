@@ -226,5 +226,7 @@ export const TOOL_ENTRIES: ToolEntry[] = [
   { command: 'awake.on', fr: 'Empêcher la veille jusqu’à l’arrêt', en: 'Keep awake until stopped', subFr: 'L’écran et le PC restent allumés', subEn: 'The screen and PC stay on', icon: 'tasse', keywords: 'veille sommeil sleep awake caffeine café écran allumé' },
   { command: 'awake.off', fr: 'Autoriser de nouveau la veille', en: 'Allow sleep again', subFr: 'Arrête « Empêcher la veille »', subEn: 'Stops “Keep awake”', icon: 'moon', keywords: 'veille sommeil sleep awake arrêter stop' },
   { command: 'autoclick.toggle', fr: 'Autoclic marche / arrêt', en: 'Toggle autoclicker', subFr: 'Profil sélectionné', subEn: 'Selected profile', icon: 'mouse', keywords: 'autoclick autoclic clic click auto' },
+  { command: 'fonds.toggle', fr: 'Fond animé marche / arrêt', en: 'Toggle animated wallpaper', subFr: "Fonds d'écran", subEn: 'Wallpapers', icon: 'image', keywords: "fond ecran écran wallpaper anime animé animated bureau desktop" },
+  { openTool: 'wallpaper', fr: "Fonds d'écran — mes fonds", en: 'Wallpapers — my wallpapers', subFr: 'MultiOutils', subEn: 'MultiOutils', icon: 'image', keywords: "fond ecran écran wallpaper anime animé couleurs colors" },
   { openTool: 'autoclicker', fr: 'Autoclic — profils', en: 'Autoclicker — profiles', subFr: 'MultiOutils', subEn: 'MultiOutils', icon: 'mouse', keywords: 'autoclick autoclic profils profiles' }
 ];
