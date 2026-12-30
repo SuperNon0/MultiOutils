@@ -96,15 +96,14 @@ void main(){
   } else {
     // Halos : des ronds de lumière très flous qui montent doucement.
     col = mix(uC[0], uC[1], uv.y * 0.9);
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 8; i++) {
       float fi = float(i);
       float k = fi * 7.31 + s;
       float r = 0.12 + 0.16 * fract(sin(k) * 91.7);
       float x = asp * fract(sin(k * 3.1) * 47.3) + 0.08 * sin(t * 0.05 + k);
       float y = fract(fract(sin(k * 1.9) * 13.7) + t * (0.004 + 0.003 * fract(k))) * (1.0 + 2.0 * r) - r;
       float d = distance(p, vec2(x, y));
-      float a = smoothstep(r, r * 0.15, d) * 0.45;
-      col = mix(col, pal(0.45 + 0.55 * fract(k * 0.37)), a);
+      if (d < r) col = mix(col, pal(0.45 + 0.55 * fract(k * 0.37)), smoothstep(r, r * 0.15, d) * 0.45);
     }
   }
 

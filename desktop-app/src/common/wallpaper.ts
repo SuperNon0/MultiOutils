@@ -26,7 +26,7 @@ export interface Fond {
   vitesse: number;
   /** 40 à 100 % : plus bas, le fond est plus sombre et les icônes plus lisibles. */
   luminosite: number;
-  /** Fin grain par-dessus : cache les marches entre deux couleurs proches. */
+  /** Fin grain par-dessus : cache les marches entre deux couleurs proches (éteint par défaut : un calque de plus à afficher). */
   grain: boolean;
 }
 
@@ -86,7 +86,7 @@ export const FONDS_DE_BASE: Fond[] = [
     couleurs: ['#120F24', '#2A2152', '#5B4BA8', '#A99BFF'],
     vitesse: 1,
     luminosite: 80,
-    grain: true
+    grain: false
   },
   {
     id: 'f_braise',
@@ -95,7 +95,7 @@ export const FONDS_DE_BASE: Fond[] = [
     couleurs: ['#1A0E14', '#4A1D2C', '#9E3B45', '#F08A6C'],
     vitesse: 1,
     luminosite: 80,
-    grain: true
+    grain: false
   },
   {
     id: 'f_ocean',
@@ -104,7 +104,7 @@ export const FONDS_DE_BASE: Fond[] = [
     couleurs: ['#07111F', '#0F2A4A', '#1F5F99', '#6FB3F2'],
     vitesse: 1,
     luminosite: 80,
-    grain: true
+    grain: false
   },
   {
     id: 'f_ardoise',
@@ -113,7 +113,7 @@ export const FONDS_DE_BASE: Fond[] = [
     couleurs: ['#101217', '#1F242E', '#3A4252', '#8A93A6'],
     vitesse: 1,
     luminosite: 85,
-    grain: true
+    grain: false
   },
   {
     id: 'f_aube',
@@ -122,7 +122,7 @@ export const FONDS_DE_BASE: Fond[] = [
     couleurs: ['#1E1430', '#6B2F5E', '#C0566B', '#F2A65A'],
     vitesse: 1,
     luminosite: 75,
-    grain: true
+    grain: false
   }
 ];
 
@@ -158,7 +158,7 @@ export function normalizeFond(value: unknown, fallbackId = 'f_1'): Fond | null {
     couleurs: couleurs.slice(0, FOND_COULEURS_MAX),
     vitesse: Math.round(clamp(num(v.vitesse, 1), 0.25, 2) * 100) / 100,
     luminosite: Math.round(clamp(num(v.luminosite, 80), 40, 100)),
-    grain: v.grain !== false
+    grain: v.grain === true
   };
 }
 

@@ -15,6 +15,8 @@ import { Icon } from '../../host/Icon';
 import { RegLigne, RegSec, RegSwitch } from '../../host/reglages';
 import { useI18n } from '../../i18n';
 import { EncreColorPicker } from '../desktop/EncreColorPicker';
+// Styles du sélecteur de couleur Encre (encre-picker).
+import '../desktop/desktop.css';
 import { degradeFixe, FondEngine, grainTuile } from './engine';
 import './fonds.css';
 
@@ -233,7 +235,7 @@ export function FondsPanel(): ReactNode {
                     maj({ ...r, ecrans }, true);
                   }}
                 >
-                  <option value="">{t('fonds.screen.same', { name: r.fonds.find((f) => f.id === r.parDefaut)?.nom ?? '' })}</option>
+                  <option value="">{t('fonds.screen.same')}</option>
                   {r.fonds.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.nom}
