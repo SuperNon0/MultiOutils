@@ -74,7 +74,7 @@ export function createAudioMainModule(registerMedia: (handler: (id: string, requ
       const suggest = (query: string): Promise<string[]> => new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('timeout')), 8000);
         const request: AiTextRequest = {
-          operation: 'text', system: AI_SYSTEM, prompt: query,
+          operation: 'text', usage: 'chercher un son', system: AI_SYSTEM, prompt: query,
           resolve: (text) => { clearTimeout(timer); resolve(text); },
           reject: (error) => { clearTimeout(timer); reject(error); }
         };

@@ -77,6 +77,7 @@ export function TraductionSection({
 
   if (!config) return null;
   const provider = config.providers.find((p) => p.id === providerId) ?? config.providers[0];
+  const parHub = provider.id === 'hub';
   const hasKey = config.hasKey[provider.id];
   const model = settings.aiModels[provider.id] || provider.defaultModel;
 
@@ -137,7 +138,7 @@ export function TraductionSection({
           </div>
         </RegLigne>
 
-        {provider.fixedModels ? (
+        {parHub ? null : provider.fixedModels ? (
           <RegLigne titre={t('ai.model')} aide={<Aide titre={t('ai.model')} texte={t('ai.model.help.anthropic')} />}>
             <select
               className="select reg-select"
@@ -203,6 +204,10 @@ export function TraductionSection({
         </RegLigne>
       </RegSec>
 
+      {parHub ? (
+        <HubBloc hubUrl={config.hubUrl} reload={reload} />
+      ) : (
+        <>
       <div className="reg-sec">
         <div className="lbl-mono">
           {t('ai.key', { provider: provider.label })}{' '}
@@ -254,20 +259,83 @@ export function TraductionSection({
               {t('ai.key.create')}
             </a>
           </div>
-          {result && (
-            <p className={`statut mo-statut ${result.ok ? 'ok' : 'err'}`} role="status">
-              <Icon name={result.ok ? 'check' : 'alert'} size={16} />{' '}
-              {result.ok ? t('ai.key.ok') : t(`ai.error.${result.error}`)}
-            </p>
-          )}
-          {result && !result.ok && result.message && (
-            <p className="muted petit mono">{result.message}</p>
-          )}
+          <ResultatEssai result={result} ok={t('ai.key.ok')} />
         </div>
       </div>
 
       <DepensesIA provider={provider} model={model} settings={settings} update={update} />
+        </>
+      )}
       <JournalIA />
     </>
+  );
+}
+
+/** Résultat d'un essai : un refus du hub est montré avec son propre message. */
+function ResultatEssai({ result, ok }: { result: AiSimpleResult | null; ok: string }): ReactNode {
+  const { t } = useI18n();
+  if (!result) return null;
+  const parLeHub = !result.ok && result.error === 'hub' && Boolean(result.message);
+  return (
+    <>
+      <p className={`statut mo-statut ${result.ok ? 'ok' : 'err'}`} role="status">
+        <Icon name={result.ok ? 'check' : 'alert'} size={16} />{' '}
+        {result.ok ? ok : parLeHub ? result.message : t(`ai.error.${result.error}`)}
+      </p>
+      {!result.ok && !result.error.startsWith('hub') && result.message && <p className="muted petit mono">{result.message}</p>}
+    </>
+  );
+}
+
+/**
+ * « Par le hub » : pas de clé ni de modèle. On dit si le logiciel est relié,
+ * on propose un essai et on renvoie vers la dépense et le plafond du hub.
+ */
+function HubBloc({ hubUrl, reload }: { hubUrl: string; reload(): Promise<void> }): ReactNode {
+  const { t } = useI18n();
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<AiSimpleResult | null>(null);
+  const essayer = async (): Promise<void> => {
+    setTesting(true);
+    setResult(null);
+    await reload();
+    setResult(await window.api.ai.testKey('hub'));
+    setTesting(false);
+  };
+  return (
+    <div className="reg-sec">
+      <div className="lbl-mono">
+        {t('ai.hub.title')} <Aide titre={t('ai.hub.title')} texte={t('ai.hub.help')} />
+      </div>
+      <div className="form">
+        {hubUrl ? (
+          <p className="statut mo-statut ok reg-note">
+            <Icon name="check" size={16} /> {t('ai.hub.linked', { hub: hubUrl.replace(/^https?:\/\//, '') })}
+          </p>
+        ) : (
+          <p className="statut mo-statut err reg-note">
+            <Icon name="alert" size={16} /> {t('ai.error.noHub')}
+          </p>
+        )}
+        <div className="ligne">
+          <button
+            type="button"
+            className={`btn pri${testing ? ' occupe' : ''}`}
+            disabled={testing || !hubUrl}
+            onClick={() => void essayer()}
+          >
+            <Icon name="check" />
+            {t('ai.hub.test')}
+          </button>
+          {hubUrl && (
+            <a className="lien" href={`${hubUrl}/parametres#ia`} target="_blank" rel="noreferrer">
+              <Icon name="external" size={16} />
+              {t('ai.hub.spend')}
+            </a>
+          )}
+        </div>
+        <ResultatEssai result={result} ok={t('ai.hub.ok')} />
+      </div>
+    </div>
   );
 }

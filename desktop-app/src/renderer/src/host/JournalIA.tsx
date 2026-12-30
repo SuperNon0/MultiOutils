@@ -31,7 +31,7 @@ export function JournalIA(): ReactNode {
     <div className="ligne ia-actions">
       <select className="select mo-compact" value={provider} aria-label={t('ai.provider')} onChange={(e) => setProvider(e.target.value as AiProviderId | '')}>
         <option value="">{t('ai.journal.allProviders')}</option>
-        {(['anthropic', 'openai', 'gemini'] as const).map((p) => <option key={p} value={p}>{t('ai.provider.' + p)}</option>)}
+        {(['hub', 'anthropic', 'openai', 'gemini'] as const).map((p) => <option key={p} value={p}>{t('ai.provider.' + p)}</option>)}
       </select>
       <select className="select mo-compact" value={status} aria-label={t('ai.journal.status')} onChange={(e) => setStatus(e.target.value)}>
         <option value="">{t('ai.journal.allStatuses')}</option>
@@ -49,12 +49,12 @@ export function JournalIA(): ReactNode {
         <span className="tx">
           <b>{t('ai.operation.' + r.operation)}</b>
           <small>{formatDate(r.createdAt, lang)} · {t('ai.provider.' + r.provider)} · {r.model}</small>
-          <small>{r.inputTokens === null || r.outputTokens === null ? t('ai.journal.unknownUsage') : t('ai.usage.tokens', { in: formatTokens(r.inputTokens, lang), out: formatTokens(r.outputTokens, lang) })}
+          <small>{r.provider === 'hub' ? t('ai.journal.byHub') : r.inputTokens === null || r.outputTokens === null ? t('ai.journal.unknownUsage') : t('ai.usage.tokens', { in: formatTokens(r.inputTokens, lang), out: formatTokens(r.outputTokens, lang) })}
             {r.durationMs !== null && ' · ' + (r.durationMs / 1000).toFixed(1) + ' s'}</small>
           {r.error && <small className="err">{t('ai.error.' + r.error)}</small>}
         </span>
         <span className="ia-request-result"><span className={'badge ' + (r.status === 'error' ? 'err' : '')}>{t('ai.journal.' + r.status)}</span>
-          <span className="mono">{r.costUsd === null ? t('ai.journal.unknownCost') : '≈ ' + formatUsd(r.costUsd, lang)}</span></span>
+          {r.provider !== 'hub' && <span className="mono">{r.costUsd === null ? t('ai.journal.unknownCost') : '≈ ' + formatUsd(r.costUsd, lang)}</span>}</span>
       </div>)}
     </div>
   </div>;

@@ -162,8 +162,10 @@ export interface AppSettings {
 export type OcrLang = 'fra' | 'eng' | 'fra+eng';
 export const OCR_LANGS: OcrLang[] = ['fra', 'eng', 'fra+eng'];
 
-export type AiProviderId = 'anthropic' | 'openai' | 'gemini';
-export const AI_PROVIDERS: AiProviderId[] = ['anthropic', 'openai', 'gemini'];
+export type AiProviderId = 'anthropic' | 'openai' | 'gemini' | 'hub';
+export const AI_PROVIDERS: AiProviderId[] = ['hub', 'anthropic', 'openai', 'gemini'];
+/** Fournisseurs appelés avec une clé rangée dans le logiciel (pas « Par le hub »). */
+export const AI_KEY_PROVIDERS: AiProviderId[] = ['anthropic', 'openai', 'gemini'];
 
 /** Description d'un fournisseur, telle que l'affiche Réglages → Traduction IA. */
 export interface AiProviderInfo {
@@ -186,6 +188,8 @@ export interface AiConfig {
   hasKey: Record<AiProviderId, boolean>;
   /** safeStorage disponible (sinon on refuse d'enregistrer une clé). */
   encryptionAvailable: boolean;
+  /** Adresse du hub quand l'agent a relié le logiciel (site.json), sinon ''. Jamais le jeton. */
+  hubUrl: string;
 }
 
 export type AiErrorCode =
@@ -200,7 +204,15 @@ export type AiErrorCode =
   | 'image'
   | 'notFound'
   | 'encryptionUnavailable'
-  | 'api';
+  | 'api'
+  /** « Par le hub » : le logiciel n'est pas relié au hub (pas de site.json). */
+  | 'noHub'
+  /** « Par le hub » : jeton refusé (401). */
+  | 'hubToken'
+  /** « Par le hub » : hub injoignable. */
+  | 'hubOffline'
+  /** « Par le hub » : refus du hub, son message est montré tel quel. */
+  | 'hub';
 
 export interface AiTranslation {
   sourceLanguage: string;

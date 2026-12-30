@@ -1,12 +1,33 @@
 [
   {
     "version": "0.27.0",
-    "date": "2026-12-28",
-    "titre": "Caméra épinglée devant les autres fenêtres",
+    "depuis": "0.26.5",
+    "date": "2026-12-29",
+    "titre": "Pannes de site, caméra épinglée et IA par le hub",
     "nouveautes": [
+      "Quand un site de la Passerelle ne répond plus, une pop-up le dit sur le PC, avec un bouton « Ouvrir » pour aller voir. Elle reste à l’écran jusqu’à ce que tu la fermes, ou que le site revienne : une petite pop-up dit alors qu’il répond de nouveau.",
+      "Si c’est le hub lui-même qui ne répond plus pendant quelques minutes, tu es prévenu aussi. Sans Internet, rien ne s’affiche : ce n’est pas une panne du site.",
+      "Une maintenance prévue ne déclenche pas de message. Tout se coupe dans Réglages → Notifications → Sites. BotPanel continue de prévenir sur Discord.",
       "Stream Deck : la touche caméra ouvre maintenant la caméra comme une épingle. Plus de barre en haut, et elle reste devant les autres fenêtres.",
       "Tire la caméra pour la déplacer. La molette ou les bords changent sa taille, et la fenêtre prend la forme de l’image, sans bandes noires. Elle revient à la même place et à la même taille la fois suivante.",
-      "Double-clic sur la caméra : une croix pour la fermer, une épingle pour qu’elle ne reste plus devant (un autre clic la remet devant), et ce qui est affiché (vidéo directe, vidéo ou images). Échap cache ces boutons, puis ferme la caméra."
+      "Double-clic sur la caméra : une croix pour la fermer, une épingle pour qu’elle ne reste plus devant (un autre clic la remet devant), et ce qui est affiché (vidéo directe, vidéo ou images). Échap cache ces boutons, puis ferme la caméra.",
+      "Paramètres → IA et clés API : nouveau choix « Par le hub ». MultiOutils pose ses questions à Claude par le hub de la Passerelle, avec la clé du hub. Plus besoin de clé dans le logiciel.",
+      "La dépense et le plafond du mois sont dans les Paramètres du hub, au même endroit que pour tes sites. Le lien « Dépense et plafond » y mène directement.",
+      "Ça sert à la traduction des captures, au rangement du Bureau par l'IA et à la recherche de sons.",
+      "Si aucune clé n'est enregistrée dans le logiciel, « Par le hub » est choisi tout seul dès que l'agent du panel a relié le logiciel. Si tu as déjà une clé, rien ne change : tu choisis dans les Paramètres.",
+      "Si le hub refuse (plafond atteint, trop de demandes…), son message s'affiche tel quel. Le logiciel ne repasse jamais en cachette sur une autre clé."
+    ],
+    "corrections": [
+      "Mes sites : passer d’un site à l’autre recharge moins souvent. Le logiciel garde jusqu’à 12 sites ouverts sur un PC de 16 Go ou plus, 8 sur un PC de 8 Go, 6 sinon.",
+      "Mes sites : un site caché ne fait presque plus travailler le processeur, et le survol d’un site prépare déjà sa connexion.",
+      "Mes sites : après un téléchargement ou un lien sans page, le site ne reste plus figé quelques secondes sur « chargement ». Un site qui contient une saisie non enregistrée demande avant de partir.",
+      "Zones du bureau : un dossier lent ou un lecteur réseau absent ne retarde plus les autres zones.",
+      "Home Assistant : les zones et le lanceur ne redemandent plus tous les appareils toutes les 15 secondes quand la connexion en direct marche.",
+      "Raccourcis : changer un raccourci ne coupe plus les autres. Deux fonctions avec la même combinaison sont signalées.",
+      "Capture : la barre rapide reste bien liée à la dernière capture quand deux captures se suivent.",
+      "Sauvegarde du jour : elle attend que le logiciel soit lancé, et elle est vérifiée avant de remplacer une ancienne.",
+      "Animations : le badge « Copié » et la barre de recadrage n’arrivent plus de travers, et l’animation des sons demande moins de travail.",
+      "Stream Deck (plugin 0.15.4.0) : les touches ne sont renvoyées que si elles changent. Installe-le dans Paramètres → Mises à jour."
     ]
   },
   {
