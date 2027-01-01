@@ -12,20 +12,26 @@ export const BATTERY_BG = '#16181c';
 /** Étapes de l'animation de charge (la jauge monte jusqu'à plein, puis repart). */
 export const CHARGE_FRAMES = 5;
 
+/** Couleurs choisies : écriture et contour (absentes = selon le fond). */
+interface Colors {
+  background: string;
+  ink?: string;
+  outline?: string;
+}
+
 export type BatteryView =
-  | { kind: 'none'; background: string }
-  | { kind: 'app'; background: string }
-  | { kind: 'off'; background: string; name: string }
-  | {
+  | ({ kind: 'none' } & Colors)
+  | ({ kind: 'app' } & Colors)
+  | ({ kind: 'off'; name: string } & Colors)
+  | ({
       kind: 'level';
-      background: string;
       name: string;
       level: number;
       charging: boolean;
       showPercent: boolean;
       /** Étape de l'animation de charge (0 = niveau réel). */
       frame: number;
-    };
+    } & Colors);
 
 /** « #abc » ou « #aabbcc » → « #aabbcc », sinon la couleur par défaut. */
 export function cleanHex(v: unknown, d = BATTERY_BG): string {
@@ -91,7 +97,7 @@ function svg(inner: string, background: string): string {
 }
 
 /** Corps de la batterie (contour + borne), centré, décalé si le nom est absent. */
-function body(ink: string, y: number, outline = ink): string {
+function body(outline: string, y: number): string {
   return (
     `<rect x="24" y="${y}" width="88" height="48" rx="11" fill="none" stroke="${outline}" stroke-width="5"/>` +
     `<rect x="115" y="${y + 15}" width="8" height="18" rx="3" fill="${outline}"/>`
@@ -101,29 +107,30 @@ function body(ink: string, y: number, outline = ink): string {
 const BOLT = 'M76 -22 L58 3 L70 3 L65 24 L85 -5 L73 -5 L79 -22 Z';
 
 export function batteryImage(v: BatteryView): string {
-  const ink = inkFor(v.background);
+  const ink = v.ink ?? inkFor(v.background);
+  const line = v.outline ?? ink;
   if (v.kind === 'none') {
-    return svg(body(ink, 38) + text(72, 116, 17, 'Choisir', ink, 600) + text(72, 134, 13, 'un appareil', ink, 500, 0.75), v.background);
+    return svg(body(line, 38) + text(72, 116, 17, 'Choisir', ink, 600) + text(72, 134, 13, 'un appareil', ink, 500, 0.75), v.background);
   }
   if (v.kind === 'app') {
-    return svg(body(ink, 38) + text(72, 70, 26, '?', ink, 700, 0.8) + text(72, 116, 15, 'G HUB', ink, 700) + text(72, 134, 12, 'ne répond pas', ink, 500, 0.75), v.background);
+    return svg(body(line, 38) + text(72, 70, 26, '?', ink, 700, 0.8) + text(72, 116, 15, 'G HUB', ink, 700) + text(72, 134, 12, 'ne répond pas', ink, 500, 0.75), v.background);
   }
   const hasName = v.name.length > 0;
   const percentShown = v.kind === 'level' ? v.showPercent : true;
   const top = hasName ? (percentShown ? 36 : 56) : percentShown ? 28 : 48;
   const name = hasName ? text(72, percentShown ? 24 : 40, 17, fit(v.name, 12), ink, 600, 0.95) : '';
   if (v.kind === 'off') {
-    return svg(name + body(ink, top, ink) + text(72, top + 33, 24, '—', ink, 700, 0.55) + text(72, top + 80, 16, 'Éteint', ink, 600, 0.8), v.background);
+    return svg(name + body(line, top) + text(72, top + 33, 24, '—', ink, 700, 0.55) + text(72, top + 80, 16, 'Éteint', ink, 600, 0.8), v.background);
   }
   const shown = shownLevel(v.level, v.charging, v.frame);
   const color = levelColor(shown);
   const w = Math.max(shown > 0 ? 6 : 0, Math.round((74 * shown) / 100));
   const low = !v.charging && v.level <= 10;
-  const outline = low ? levelColor(0) : ink;
+  const outline = low ? levelColor(0) : line;
   const fill = w > 0 ? `<rect x="31" y="${top + 7}" width="${w}" height="34" rx="6" fill="${color}"/>` : '';
   const bolt = v.charging
     ? `<path d="${BOLT}" transform="translate(-4 ${top + 24})" fill="#ffffff" stroke="#16181c" stroke-width="3" stroke-linejoin="round"/>`
     : '';
   const percent = v.showPercent ? text(72, top + 86, 30, `${v.level} %`, ink, 700) : '';
-  return svg(name + body(ink, top, outline) + fill + bolt + percent, v.background);
+  return svg(name + body(outline, top) + fill + bolt + percent, v.background);
 }

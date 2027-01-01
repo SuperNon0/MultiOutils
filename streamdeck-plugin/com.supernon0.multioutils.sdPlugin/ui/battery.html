@@ -15,6 +15,9 @@ main { gap: 12px; }
 .pastille { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(127,127,127,.5); cursor: pointer; padding: 0; }
 .pastille.on { outline: 2px solid var(--acc, #a99bff); outline-offset: 2px; }
 .sous { font-size: 12px; }
+.couleur { display: grid; gap: 6px; }
+.auto { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(127,127,127,.5); background: none; color: inherit; cursor: pointer; }
+.auto.on { outline: 2px solid var(--acc, #a99bff); outline-offset: 1px; }
 [hidden] { display: none !important; }
 </style>
 <main>
@@ -23,13 +26,10 @@ main { gap: 12px; }
   </label>
   <p class="muted sous" id="etat" hidden></p>
   <label><span class="lbl-mono">Nom sur la touche</span><input class="input" id="nom" type="text" maxlength="30" placeholder="Casque, Souris…"></label>
-  <div>
-    <span class="lbl-mono">Couleur du fond</span>
-    <div class="fond" id="fond">
-      <input type="color" id="couleur" aria-label="Couleur du fond">
-    </div>
-    <div class="fond" id="recentes" hidden></div>
-  </div>
+  <div class="couleur" data-cle="fond" data-titre="Couleur du fond"></div>
+  <div class="couleur" data-cle="texte" data-titre="Couleur de l'écriture" data-auto="1"></div>
+  <div class="couleur" data-cle="contour" data-titre="Couleur du contour de la batterie" data-auto="1"></div>
+  <p class="muted sous">« Auto » : l'écriture se lit sur n'importe quel fond, et le contour prend la couleur de l'écriture. Sous 10 %, le contour passe au rouge pour te prévenir.</p>
   <label class="check"><input type="checkbox" id="pourcentage"> <span>Afficher le pourcentage</span></label>
   <label class="check"><input type="checkbox" id="afficherNom"> <span>Afficher le nom</span></label>
   <label class="check"><input type="checkbox" id="animation"> <span>Animer la batterie pendant la charge</span></label>
@@ -57,18 +57,47 @@ function fillDevices(s) {
   else if (devices !== null && devices.length === 0) { etat.textContent = 'Aucun appareil avec batterie. Allume ton casque ou ta souris sans fil.'; etat.hidden = false; }
   else etat.hidden = true;
 }
+const DEFAUTS = { fond: '#16181c', texte: '#f4f1ea', contour: '#f4f1ea' };
+const TEXTES = ['#f4f1ea', '#ffffff', '#16181c', '#a99bff', '#e8c547', '#f0a04b', '#e85c47'];
+let extras = [];
 function fillColors(s) {
-  const fond = s.fond || '#16181c';
-  el('couleur').value = fond;
-  document.querySelectorAll('.pastille').forEach((b) => b.classList.toggle('on', b.dataset.hex === fond.toLowerCase()));
+  document.querySelectorAll('.couleur').forEach((box) => {
+    const cle = box.dataset.cle;
+    const val = (s[cle] || '').toLowerCase();
+    box.querySelector('input[type=color]').value = val || DEFAUTS[cle];
+    box.querySelectorAll('.pastille').forEach((b) => b.classList.toggle('on', b.dataset.hex === val || (!val && cle === 'fond' && b.dataset.hex === DEFAUTS.fond)));
+    const auto = box.querySelector('.auto');
+    if (auto) auto.classList.toggle('on', !val);
+  });
 }
-function swatch(hex, parent, title) {
+function swatch(hex, parent, cle, title) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'pastille'; b.style.background = hex; b.dataset.hex = hex.toLowerCase(); b.title = title || hex;
-  b.onclick = () => { panel.save({ fond: hex.toLowerCase() }); fillColors(panel.settings); };
+  b.onclick = () => { panel.save({ [cle]: hex.toLowerCase() }); fillColors(panel.settings); };
   parent.appendChild(b);
 }
-for (const hex of PRESETS) swatch(hex, el('fond'));
+function buildColors() {
+  document.querySelectorAll('.couleur').forEach((box) => {
+    const cle = box.dataset.cle;
+    box.replaceChildren();
+    const t = document.createElement('span'); t.className = 'lbl-mono'; t.textContent = box.dataset.titre; box.appendChild(t);
+    const row = document.createElement('div'); row.className = 'fond'; box.appendChild(row);
+    if (box.dataset.auto) {
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'auto'; a.textContent = 'Auto';
+      a.onclick = () => { panel.save({ [cle]: undefined }); fillColors(panel.settings); };
+      row.appendChild(a);
+    }
+    const input = document.createElement('input'); input.type = 'color'; input.setAttribute('aria-label', box.dataset.titre);
+    input.oninput = () => { panel.save({ [cle]: input.value }); fillColors(panel.settings); };
+    row.appendChild(input);
+    for (const hex of cle === 'fond' ? PRESETS : TEXTES) swatch(hex, row, cle);
+    if (extras.length) {
+      const row2 = document.createElement('div'); row2.className = 'fond'; box.appendChild(row2);
+      for (const c of extras) swatch(c.hex, row2, cle, c.title);
+    }
+  });
+  fillColors(panel ? panel.settings : {});
+}
 const panel = moPanel((s) => {
   fillDevices(s);
   fillColors(s);
@@ -82,11 +111,11 @@ const panel = moPanel((s) => {
   ghub = m.state;
   fillDevices(panel.settings);
 });
+buildColors();
 panel.onOpen = () => panel.toPlugin({ cmd: 'devices' });
 setInterval(() => panel.toPlugin({ cmd: 'devices' }), 5000);
 el('appareil').onchange = () => panel.save({ deviceId: el('appareil').value || undefined });
 el('nom').oninput = () => panel.save({ nom: el('nom').value.slice(0, 30) });
-el('couleur').oninput = () => { panel.save({ fond: el('couleur').value }); fillColors(panel.settings); };
 el('pourcentage').onchange = () => panel.save({ pourcentage: el('pourcentage').checked });
 el('afficherNom').onchange = () => panel.save({ afficherNom: el('afficherNom').checked });
 el('animation').onchange = () => panel.save({ animation: el('animation').checked });
@@ -94,12 +123,9 @@ el('animation').onchange = () => panel.save({ animation: el('animation').checked
 fetch('http://127.0.0.1:41320/colorpicker/colors', { cache: 'no-store', signal: AbortSignal.timeout(2500) })
   .then((r) => r.json())
   .then((data) => {
-    const box = el('recentes');
     const named = ((data.library && data.library.colors) || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c.hex)).slice(0, 10);
     const recent = (data.colors || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6);
-    for (const c of named) swatch(c.hex, box, c.name ? String(c.name).slice(0, 40) : c.hex);
-    for (const hex of recent) swatch(hex, box, hex + ' (pipette)');
-    box.hidden = !box.children.length;
-    fillColors(panel.settings);
+    extras = named.map((c) => ({ hex: c.hex, title: c.name ? String(c.name).slice(0, 40) : c.hex })).concat(recent.map((hex) => ({ hex, title: hex + ' (pipette)' })));
+    if (extras.length) buildColors();
   }).catch(() => {});
 </script>

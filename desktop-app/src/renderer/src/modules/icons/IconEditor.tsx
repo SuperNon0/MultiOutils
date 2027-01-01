@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ColorLibrary } from '../../../../common/colors';
 import type { IconLibraryPublic } from '../../../../common/api';
 import {
+  ICON_TEXT_MAX_CHARS,
+  ICON_TEXT_MAX_LINES,
   THEME_GROUPS,
   applyStyle,
+  cleanIconText,
   applyTheme,
   exportFileName,
   newIconId,
@@ -456,11 +459,16 @@ export function IconEditor({
       {tab === 'extras' && (
         <section className="ic-sec">
           <h3 className="lbl-mono">{t('icons.text')}</h3>
-          <input
-            className="input"
+          <textarea
+            className="input ic-text"
+            rows={Math.min(ICON_TEXT_MAX_LINES, Math.max(2, (d.text?.value ?? '').split('\n').length))}
+            maxLength={ICON_TEXT_MAX_CHARS}
             value={d.text?.value ?? ''}
             placeholder={t('icons.textPh')}
-            onChange={(e) => set({ text: e.target.value ? { size: 26, position: 'bottom', weight: 600, ...(d.text ?? {}), value: e.target.value } : undefined })}
+            onChange={(e) => {
+              const value = cleanIconText(e.target.value);
+              set({ text: value.trim() ? { size: 26, position: 'bottom', weight: 600, ...(d.text ?? {}), value } : undefined });
+            }}
           />
           {d.text && (
             <>

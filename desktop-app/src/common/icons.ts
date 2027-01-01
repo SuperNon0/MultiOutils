@@ -254,6 +254,21 @@ export function sanitizeSymbol(v: unknown): SymbolRef | null {
   return { lib, name, ...(typeof r.weight === 'string' ? { weight: r.weight.slice(0, 20) } : {}), ...(typeof r.pack === 'string' ? { pack: r.pack.slice(0, 200) } : {}) };
 }
 
+/** Texte d'une icône : 4 lignes au plus, 60 caractères en tout. */
+export const ICON_TEXT_MAX_LINES = 4;
+export const ICON_TEXT_MAX_CHARS = 60;
+export function cleanIconText(v: string): string {
+  return v.replace(/\r\n?/g, '\n').split('\n').slice(0, ICON_TEXT_MAX_LINES).join('\n').slice(0, ICON_TEXT_MAX_CHARS);
+}
+
+/** Lignes du texte à dessiner (sans les lignes vides du début et de la fin). */
+export function iconTextLines(v: string): string[] {
+  const l = cleanIconText(v).split('\n');
+  while (l.length && !l[0].trim()) l.shift();
+  while (l.length && !l[l.length - 1].trim()) l.pop();
+  return l;
+}
+
 /** Nettoie une icône reçue du renderer ou lue sur le disque. */
 export function sanitizeDesign(v: unknown): IconDesign | null {
   if (!v || typeof v !== 'object') return null;
@@ -289,7 +304,7 @@ export function sanitizeDesign(v: unknown): IconDesign | null {
     text:
       textRaw && typeof textRaw.value === 'string' && textRaw.value.trim()
         ? {
-            value: textRaw.value.slice(0, 24),
+            value: cleanIconText(textRaw.value),
             size: num(textRaw.size, 8, 90, 26),
             ...(typeof textRaw.color === 'string' && HEX.test(textRaw.color) ? { color: textRaw.color } : {}),
             position: (['top', 'center', 'bottom'] as const).includes(textRaw.position as 'top') ? (textRaw.position as 'top' | 'center' | 'bottom') : 'bottom',
@@ -475,11 +490,24 @@ export function renderIconSvg({ design: d, art, badgeArt, size = 144 }: RenderIn
   }
   parts.push(shapeMarkup(d.shape, S, bgFill));
 
-  const textOn = !!d.text?.value;
-  const symSize = S * d.scale;
+  const lines = d.text?.value ? iconTextLines(d.text.value) : [];
+  const textOn = lines.length > 0;
+  const fs = d.text ? (d.text.size / 144) * S : 0;
+  const lh = fs * 1.12;
+  let symSize = S * d.scale;
   let cy = S / 2 + (d.dy / 100) * S;
-  if (textOn && d.text?.position === 'bottom') cy -= S * 0.08;
-  if (textOn && d.text?.position === 'top') cy += S * 0.08;
+  if (lines.length > 1 && d.text?.position !== 'center') {
+    // plusieurs lignes en haut ou en bas : le symbole se place (et rapetisse
+    // s'il le faut) dans la place qui reste, sans toucher le texte
+    const extra = (lines.length - 1) * lh;
+    const [from, to] =
+      d.text?.position === 'top'
+        ? [S * 0.2 + fs * 0.55 + extra + S * 0.03, S * 0.92]
+        : [S * 0.08, S * 0.86 - extra - fs * 0.78 - S * 0.03];
+    symSize = Math.max(S * 0.12, Math.min(symSize, to - from));
+    cy = (from + to) / 2 + (d.dy / 100) * S;
+  } else if (textOn && d.text?.position === 'bottom') cy -= S * 0.08;
+  else if (textOn && d.text?.position === 'top') cy += S * 0.08;
   const cx = S / 2 + (d.dx / 100) * S;
   if (art && !(textOn && d.text?.position === 'center')) {
     if (d.shadow !== 'none') {
@@ -495,10 +523,16 @@ export function renderIconSvg({ design: d, art, badgeArt, size = 144 }: RenderIn
   }
   if (textOn && d.text) {
     const t = d.text;
-    const fs = (t.size / 144) * S;
-    const y = t.position === 'top' ? S * 0.2 + fs * 0.35 : t.position === 'center' ? S / 2 + fs * 0.35 : S * 0.86;
+    const extra = (lines.length - 1) * lh;
+    // y = ligne de base de la première ligne ; le bloc grandit vers le bas (haut),
+    // vers le haut (bas) ou des deux côtés (centre)
+    const y = t.position === 'top' ? S * 0.2 + fs * 0.35 : t.position === 'center' ? S / 2 + fs * 0.35 - extra / 2 : S * 0.86 - extra;
+    const body =
+      lines.length === 1
+        ? escText(lines[0])
+        : lines.map((l, i) => (l.trim() ? `<tspan x="${S / 2}" y="${(y + i * lh).toFixed(1)}">${escText(l)}</tspan>` : '')).join('');
     parts.push(
-      `<text x="${S / 2}" y="${y.toFixed(1)}" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="${fs.toFixed(1)}" font-weight="${t.weight}" fill="${t.color ?? d.fg}">${escText(t.value)}</text>`
+      `<text x="${S / 2}" y="${y.toFixed(1)}" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="${fs.toFixed(1)}" font-weight="${t.weight}" fill="${t.color ?? d.fg}">${body}</text>`
     );
   }
   if (d.badge && badgeArt) {
@@ -790,7 +824,7 @@ export function buildSeries(o: SeriesOptions): IconDesign[] {
       d = applyTheme(d, o.colors);
     }
     // un texte dans le style devient le nom de chaque icône (pas le même mot partout)
-    if (d.text) d = { ...d, text: { ...d.text, value: d.name.slice(0, 24) } };
+    if (d.text) d = { ...d, text: { ...d.text, value: d.name.slice(0, ICON_TEXT_MAX_CHARS) } };
     out.push({ ...d, createdAt: at, updatedAt: at });
   }
   return out;
