@@ -14,8 +14,8 @@ export default {
   plugins: [
     typescript({
       tsconfig: './tsconfig.json',
-      // le modèle Home Assistant et le tri des pistes Son sont partagés avec l'app (packages/shared)
-      include: ['src/**/*.ts', '../packages/shared/src/ha/*.ts', '../packages/shared/src/icon-indicator.ts', '../packages/shared/src/audio.ts'],
+      // le modèle Home Assistant, le tri des pistes Son et la lecture de G HUB sont partagés avec l'app (packages/shared)
+      include: ['src/**/*.ts', '../packages/shared/src/ha/*.ts', '../packages/shared/src/icon-indicator.ts', '../packages/shared/src/audio.ts', '../packages/shared/src/ghub.ts'],
       exclude: ['**/*.test.ts']
     }),
     nodeResolve({ preferBuiltins: true, extensions: ['.mjs', '.js', '.json', '.node', '.ts'] }),

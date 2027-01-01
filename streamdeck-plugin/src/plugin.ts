@@ -12,6 +12,7 @@ import { registerAudioActions } from './audio/actions';
 import { DesktopToggleHide, DesktopPeek } from './desktop-visibility';
 import { AutoclickTime, AutoclickCount } from './autoclick-progress';
 import { registerExtraActions } from './extras/actions';
+import { registerBatteryActions } from './battery/actions';
 
 /**
  * Plugin Stream Deck MultiOutils (docs/00 §8) : chaque touche appelle le
@@ -462,6 +463,7 @@ registerHaActions({ theme: () => theme });
 registerAudioActions();
 // Minuteur, état d'un site de la Passerelle, dernière couleur prise.
 registerExtraActions();
+registerBatteryActions();
 
 void streamDeck.connect();
 

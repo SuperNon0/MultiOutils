@@ -10299,7 +10299,7 @@ const lum = (hex) => {
     const [r, g, b] = hexRgb(hex);
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
-const FONT$1 = 'font-family="Segoe UI, Arial, sans-serif"';
+const FONT$2 = 'font-family="Segoe UI, Arial, sans-serif"';
 const wrap = (body, dim = false) => `data:image/svg+xml;charset=utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"${dim ? ' opacity="0.4"' : ''}>${body}</svg>`)}`;
 function textOn(bg) {
     return lum(bg) > 0.6 ? '#15161a' : '#ffffff';
@@ -10312,7 +10312,7 @@ function renderSlot(look, s, active) {
     }
     const hex = slotHex(s);
     const ink = textOn(hex);
-    const label = s.k ? `<text x="72" y="124" text-anchor="middle" ${FONT$1} font-size="21" font-weight="700" fill="${ink}" opacity=".85">${s.k} K</text>` : '';
+    const label = s.k ? `<text x="72" y="124" text-anchor="middle" ${FONT$2} font-size="21" font-weight="700" fill="${ink}" opacity=".85">${s.k} K</text>` : '';
     const ring = active ? `<rect x="5" y="5" width="134" height="134" rx="19" fill="none" stroke="${ink}" stroke-width="6"/>` : '';
     const check = active ? `<path d="M50 70l15 15 30-32" fill="none" stroke="${ink}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>` : '';
     return wrap(`<rect width="144" height="144" rx="22" fill="${hex}"/>${ring}${check}${label}`);
@@ -10328,14 +10328,14 @@ function renderLevel(look, pct, index, active, lampHex) {
         const on = i <= index;
         return `<rect x="${31 + i * 17}" y="${74 - h}" width="12" height="${h}" rx="3" fill="${on ? (active ? ink : color) : ink}" opacity="${on ? 1 : 0.22}"/>`;
     }).join('');
-    return wrap(`<rect width="144" height="144" rx="22" fill="${bg}"/>${bars}<text x="72" y="118" text-anchor="middle" ${FONT$1} font-size="32" font-weight="700" fill="${ink}">${pct} %</text>`);
+    return wrap(`<rect width="144" height="144" rx="22" fill="${bg}"/>${bars}<text x="72" y="118" text-anchor="middle" ${FONT$2} font-size="32" font-weight="700" fill="${ink}">${pct} %</text>`);
 }
 /** Touche « Retour ». */
 function renderBack(look, name) {
     const fg = look.dark ? '#f0ede6' : '#1b1d22';
     return wrap(`<rect width="144" height="144" rx="22" fill="${look.background}"/>` +
         `<path d="M62 34 38 56l24 22M40 56h44a22 22 0 0 1 0 44h-8" fill="none" stroke="${look.accent}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>` +
-        `<text x="72" y="130" text-anchor="middle" ${FONT$1} font-size="19" font-weight="600" fill="${fg}">${esc$1(fit$1(name || 'Retour', 13))}</text>`);
+        `<text x="72" y="130" text-anchor="middle" ${FONT$2} font-size="19" font-weight="600" fill="${fg}">${esc$1(fit$1(name || 'Retour', 13))}</text>`);
 }
 /** Touche « Page » : 1/2 ou 2/2, avec ce que contient la page suivante. */
 function renderPage(look, page, caps, lampHex, offline) {
@@ -10343,8 +10343,8 @@ function renderPage(look, page, caps, lampHex, offline) {
     const dot = lampHex ? `<circle cx="72" cy="40" r="16" fill="${lampHex}"/>` : `<circle cx="72" cy="40" r="15" fill="none" stroke="${fg}" stroke-opacity=".35" stroke-width="3"/>`;
     const warn = offline ? `<circle cx="18" cy="18" r="8" fill="#efb36b" stroke="${look.background}" stroke-width="3"/>` : '';
     return wrap(`<rect width="144" height="144" rx="22" fill="${look.background}"/>${dot}` +
-        `<text x="72" y="94" text-anchor="middle" ${FONT$1} font-size="30" font-weight="700" fill="${fg}">${page + 1} / ${PAGES}</text>` +
-        `<text x="72" y="124" text-anchor="middle" ${FONT$1} font-size="17" fill="${fg}" opacity=".7">${esc$1(capsLabel(caps) === 'luminosité seule' ? 'Page' : 'Teintes')}</text>${warn}`);
+        `<text x="72" y="94" text-anchor="middle" ${FONT$2} font-size="30" font-weight="700" fill="${fg}">${page + 1} / ${PAGES}</text>` +
+        `<text x="72" y="124" text-anchor="middle" ${FONT$2} font-size="17" fill="${fg}" opacity=".7">${esc$1(capsLabel(caps) === 'luminosité seule' ? 'Page' : 'Teintes')}</text>${warn}`);
 }
 
 /**
@@ -11308,10 +11308,10 @@ function renderAudioSlot(slot, look, custom, design) {
 
 const BASE = 'http://127.0.0.1:41320';
 const pages = new Map();
-const keys = new Map();
+const keys$1 = new Map();
 /** Touches « Volume général » posées sur n'importe quel profil. */
 const masterKeys = new Map();
-const watched = () => keys.size + masterKeys.size > 0;
+const watched = () => keys$1.size + masterKeys.size > 0;
 const held = new Map();
 let snapshot = null;
 let look = AUDIO_DARK;
@@ -11340,10 +11340,10 @@ function designFor(id) {
     }
     return null;
 }
-const text$1 = (value) => typeof value === 'string' && value ? value : undefined;
+const text$2 = (value) => typeof value === 'string' && value ? value : undefined;
 function newPage(settings = {}, forced) {
     const { mode, bank, step, masterColumn } = settings;
-    const icon = (nav) => ({ design: text$1(settings[nav + 'Design']), image: text$1(settings[nav + 'Icon']) });
+    const icon = (nav) => ({ design: text$2(settings[nav + 'Design']), image: text$2(settings[nav + 'Icon']) });
     return {
         mode: forced ?? (mode === 'soundboards' ? mode : 'mix'),
         bank: typeof bank === 'string' ? bank : undefined,
@@ -11382,7 +11382,7 @@ function draw() {
         void key.draw(image).catch(() => { key.last = undefined; });
     }
     const available = new Map();
-    for (const key of keys.values()) {
+    for (const key of keys$1.values()) {
         const page = pageFor(key.device);
         if (!available.has(key.device))
             available.set(key.device, audioSlots(snapshot, page));
@@ -11537,7 +11537,7 @@ class AudioPanelKey extends SingletonAction {
     addKey(key, slot) {
         if (slot === undefined || !Number.isInteger(slot) || slot < 0 || slot > 14)
             return;
-        keys.set(key.id, { draw: (image) => key.setImage(image), device: key.device.id, slot });
+        keys$1.set(key.id, { draw: (image) => key.setImage(image), device: key.device.id, slot });
         draw();
         void listen();
         void refreshTheme();
@@ -11546,10 +11546,10 @@ class AudioPanelKey extends SingletonAction {
         const id = event.action.id;
         clearTimeout(held.get(id)?.timer);
         held.delete(id);
-        keys.delete(id);
+        keys$1.delete(id);
     }
     onKeyDown(event) {
-        const key = keys.get(event.action.id);
+        const key = keys$1.get(event.action.id);
         if (!key || held.has(event.action.id))
             return;
         const page = pageFor(key.device);
@@ -11572,7 +11572,7 @@ class AudioPanelKey extends SingletonAction {
             return;
         clearTimeout(press.timer);
         held.delete(id);
-        const key = keys.get(id);
+        const key = keys$1.get(id);
         if (!key || press.long)
             return;
         const page = pageFor(key.device);
@@ -11862,7 +11862,7 @@ const LOOK = {
     warn: '#f0a04b',
     danger: '#e85c47'
 };
-const FONT = 'Segoe UI, Arial, sans-serif';
+const FONT$1 = 'Segoe UI, Arial, sans-serif';
 function esc(value) {
     return value.replace(/[<>&"'\u0000-\u001f]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] ?? ' ');
 }
@@ -11871,15 +11871,15 @@ function fit(value, max) {
     const chars = Array.from(value.trim());
     return chars.length <= max ? chars.join('') : chars.slice(0, max - 1).join('').trimEnd() + '…';
 }
-function svg(inner, background = LOOK.background) {
+function svg$1(inner, background = LOOK.background) {
     const s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">' +
         `<rect width="144" height="144" rx="20" fill="${background}"/>` +
         inner +
         '</svg>';
     return `data:image/svg+xml;charset=utf8,${encodeURIComponent(s)}`;
 }
-function text(x, y, size, value, fill, weight = 600, opacity = 1) {
-    return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${esc(value)}</text>`;
+function text$1(x, y, size, value, fill, weight = 600, opacity = 1) {
+    return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT$1}" font-size="${size}" font-weight="${weight}" fill="${fill}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${esc(value)}</text>`;
 }
 // ── Minuteur ────────────────────────────────────────────────────────────
 /** 65 s → « 1:05 », 3725 s → « 1:02:05 ». Arrondi à la seconde supérieure. */
@@ -11896,9 +11896,9 @@ function timerImage(v) {
     if (v.state === 'done') {
         const bg = v.flash ? LOOK.accent : LOOK.background;
         const fg = v.flash ? '#16181c' : LOOK.accent;
-        return svg(text(72, 70, 30, 'Fini', fg, 700) +
-            text(72, 98, 14, 'Appuie : arrêter', fg, 500, 0.85) +
-            (v.name ? text(72, 128, 17, fit(v.name, 13), fg, 600) : ''), bg);
+        return svg$1(text$1(72, 70, 30, 'Fini', fg, 700) +
+            text$1(72, 98, 14, 'Appuie : arrêter', fg, 500, 0.85) +
+            (v.name ? text$1(72, 128, 17, fit(v.name, 13), fg, 600) : ''), bg);
     }
     // Anneau : la part qui reste.
     const r = 46;
@@ -11913,10 +11913,10 @@ function timerImage(v) {
     const label = clock(v.state === 'idle' ? v.durationMs : v.remainingMs);
     const size = label.length > 5 ? 21 : 29;
     const sub = v.state === 'paused' ? 'En pause' : v.state === 'idle' ? 'Prêt' : '';
-    return svg(ring +
-        text(72, 60 + size * 0.35, size, label, LOOK.text, 700) +
-        (sub ? text(72, 84, 12, sub, LOOK.muted, 500) : '') +
-        (v.name ? text(72, 136, 16, fit(v.name, 13), LOOK.text, 600, 0.95) : ''));
+    return svg$1(ring +
+        text$1(72, 60 + size * 0.35, size, label, LOOK.text, 700) +
+        (sub ? text$1(72, 84, 12, sub, LOOK.muted, 500) : '') +
+        (v.name ? text$1(72, 136, 16, fit(v.name, 13), LOOK.text, 600, 0.95) : ''));
 }
 /** Logo utilisable dans la touche : une image matricielle en data: seulement. */
 function rasterLogo(logo) {
@@ -11953,12 +11953,12 @@ function siteImage(v) {
     const mark = logo
         ? `<image x="46" y="18" width="52" height="52" xlink:href="${logo}" href="${logo}" preserveAspectRatio="xMidYMid meet"/>`
         : `<circle cx="72" cy="44" r="26" fill="#2a2d35"/>` +
-            text(72, 54, 28, Array.from(site?.nom.trim() || '?')[0].toUpperCase(), LOOK.text, 700);
+            text$1(72, 54, 28, Array.from(site?.nom.trim() || '?')[0].toUpperCase(), LOOK.text, 700);
     const dot = `<circle cx="112" cy="22" r="10" fill="${color}" stroke="${LOOK.background}" stroke-width="4"/>`;
     const update = site && hasUpdate(site)
-        ? `<rect x="10" y="12" width="38" height="20" rx="10" fill="${LOOK.accent}"/>` + text(29, 27, 13, 'MAJ', '#16181c', 700)
+        ? `<rect x="10" y="12" width="38" height="20" rx="10" fill="${LOOK.accent}"/>` + text$1(29, 27, 13, 'MAJ', '#16181c', 700)
         : '';
-    return svg(mark + dot + update + text(72, 98, 19, name, LOOK.text, 700) + text(72, 124, 15, label, color, 600));
+    return svg$1(mark + dot + update + text$1(72, 98, 19, name, LOOK.text, 700) + text$1(72, 124, 15, label, color, 600));
 }
 // ── Dernière couleur ────────────────────────────────────────────────────
 /** Texte lisible (noir ou blanc) sur une couleur #rrggbb. */
@@ -11974,14 +11974,14 @@ function inkOn(hex) {
 function colorImage(hex) {
     if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
         // Pas encore de couleur : une pipette, appuyer en prend une.
-        return svg(`<g fill="none" stroke="${LOOK.accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">` +
+        return svg$1(`<g fill="none" stroke="${LOOK.accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">` +
             '<path d="M84 34 l26 26"/><path d="M96 48 L54 90 l-14 4 4 -14 L86 38"/></g>' +
             `<circle cx="104" cy="40" r="13" fill="${LOOK.accent}"/>` +
-            text(72, 128, 15, 'Aucune couleur', LOOK.muted, 600));
+            text$1(72, 128, 15, 'Aucune couleur', LOOK.muted, 600));
     }
     const value = hex.toUpperCase();
-    return svg(`<rect x="10" y="10" width="124" height="124" rx="16" fill="${value}"/>` +
-        text(72, 82, 24, value, inkOn(hex), 700), LOOK.background);
+    return svg$1(`<rect x="10" y="10" width="124" height="124" rx="16" fill="${value}"/>` +
+        text$1(72, 82, 24, value, inkOn(hex), 700), LOOK.background);
 }
 /** Une tasse : pleine et fumante quand le PC reste allumé. */
 function cup(color, on) {
@@ -11996,7 +11996,7 @@ function awakeImage(info, now) {
     const on = !!info?.active && (info.until === null || info.until > now);
     const label = !info ? 'Logiciel fermé' : !on ? 'Veille normale' : info.until === null ? 'Reste allumé' : clock(info.until - now);
     const timed = on && info.until !== null;
-    return svg(cup(on ? LOOK.accent : LOOK.muted, on) + text(72, 122, timed ? 24 : 15, label, on ? LOOK.text : LOOK.muted, timed ? 700 : 600));
+    return svg$1(cup(on ? LOOK.accent : LOOK.muted, on) + text$1(72, 122, timed ? 24 : 15, label, on ? LOOK.text : LOOK.muted, timed ? 700 : 600));
 }
 /** Le prochain à sonner, ou null. */
 function nextReminder(items, now) {
@@ -12006,20 +12006,20 @@ function nextReminder(items, now) {
 function remindersImage(items, now) {
     const next = items ? nextReminder(items, now) : null;
     if (!next) {
-        return svg(`<g fill="none" stroke="${LOOK.muted}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
+        return svg$1(`<g fill="none" stroke="${LOOK.muted}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
             '<path d="M46 76h52l-7-10V50a19 19 0 0 0-38 0v16z"/><path d="M65 88a8 8 0 0 0 14 0"/></g>' +
-            text(72, 122, 15, items ? 'Aucun rappel' : 'Logiciel fermé', LOOK.muted, 600));
+            text$1(72, 122, 15, items ? 'Aucun rappel' : 'Logiciel fermé', LOOK.muted, 600));
     }
     const left = next.at - now;
     const label = clock(left);
     const others = (items ?? []).filter((r) => r.at > now).length - 1;
     const part = next.durationMs ? Math.min(1, left / next.durationMs) : 0;
-    return svg((others > 0 ? text(72, 28, 14, `et ${others} de plus`, LOOK.muted, 600) : '') +
-        text(72, 78, label.length > 5 ? 32 : 42, label, LOOK.text, 700) +
+    return svg$1((others > 0 ? text$1(72, 28, 14, `et ${others} de plus`, LOOK.muted, 600) : '') +
+        text$1(72, 78, label.length > 5 ? 32 : 42, label, LOOK.text, 700) +
         (part > 0
             ? `<rect x="22" y="92" width="100" height="6" rx="3" fill="#2a2d35"/><rect x="22" y="92" width="${(100 * part).toFixed(1)}" height="6" rx="3" fill="${LOOK.accent}"/>`
             : '') +
-        text(72, 126, 17, fit(next.label || 'Minuteur', 13), LOOK.accent, 600));
+        text$1(72, 126, 17, fit(next.label || 'Minuteur', 13), LOOK.accent, 600));
 }
 
 /** Outils communs aux touches qui dessinent leur image et parlent au logiciel. */
@@ -12622,6 +12622,528 @@ function registerExtraActions() {
     streamDeck.actions.registerAction(new ColorLastKey());
     streamDeck.actions.registerAction(new AwakeKey());
     streamDeck.actions.registerAction(new RemindersKey());
+}
+
+const GHUB_URL = 'ws://localhost:9010';
+function typeOf(raw) {
+    const v = String(raw ?? '').toLowerCase();
+    if (v.includes('headset') || v.includes('audio'))
+        return 'headset';
+    if (v.includes('mouse'))
+        return 'mouse';
+    if (v.includes('keyboard'))
+        return 'keyboard';
+    return 'other';
+}
+function str(v, max = 80) {
+    return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
+}
+/** Appareils avec batterie dans la réponse de GET /devices/list. */
+function parseDeviceList(payload) {
+    const infos = payload?.deviceInfos;
+    if (!Array.isArray(infos))
+        return [];
+    const out = [];
+    for (const d of infos) {
+        if (!d || typeof d !== 'object')
+            continue;
+        const r = d;
+        const id = str(r.id, 64);
+        if (!id || !/^[\w.-]+$/.test(id))
+            continue;
+        const caps = (r.capabilities ?? {});
+        if (caps.hasBatteryStatus === false)
+            continue;
+        const name = str(r.extendedDisplayName) || str(r.displayName) || str(r.name) || id;
+        out.push({ id, name, type: typeOf(r.deviceType) });
+    }
+    return out;
+}
+/** Batterie lue dans GET /battery/<id>/state ou /battery/state/changed. */
+function parseBatteryState(payload) {
+    if (!payload || typeof payload !== 'object')
+        return null;
+    const r = payload;
+    const id = str(r.deviceId, 64);
+    const n = typeof r.percentage === 'number' ? r.percentage : Number(r.percentage);
+    if (!id || !Number.isFinite(n))
+        return null;
+    return { id, level: Math.min(100, Math.max(0, Math.round(n))), charging: r.charging === true || r.charging === 'true' };
+}
+const RETRY_MIN = 5_000;
+const RETRY_MAX = 60_000;
+class GhubBatteries {
+    opts;
+    ws = null;
+    state = 'off';
+    devices = new Map();
+    retry = RETRY_MIN;
+    retryTimer = null;
+    pollTimer = null;
+    running = false;
+    constructor(opts) {
+        this.opts = opts;
+    }
+    snapshot() {
+        return { state: this.state, devices: [...this.devices.values()].map((d) => ({ ...d })) };
+    }
+    start() {
+        if (this.running)
+            return;
+        this.running = true;
+        this.connect();
+        this.pollTimer = setInterval(() => this.readAll(), this.opts.pollMs ?? 60_000);
+    }
+    stop() {
+        this.running = false;
+        if (this.retryTimer)
+            clearTimeout(this.retryTimer);
+        if (this.pollTimer)
+            clearInterval(this.pollTimer);
+        this.retryTimer = null;
+        this.pollTimer = null;
+        const ws = this.ws;
+        this.ws = null;
+        if (ws) {
+            ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null;
+            try {
+                ws.close();
+            }
+            catch {
+                /* déjà fermé */
+            }
+        }
+        this.set('off');
+    }
+    /** Redemande la liste et toutes les batteries (appui sur la touche). */
+    refresh() {
+        if (this.state === 'connected')
+            this.send('GET', '/devices/list');
+        else if (this.running && !this.ws) {
+            if (this.retryTimer)
+                clearTimeout(this.retryTimer);
+            this.retryTimer = null;
+            this.retry = RETRY_MIN;
+            this.connect();
+        }
+    }
+    now() {
+        return this.opts.now ? this.opts.now() : Date.now();
+    }
+    set(state) {
+        if (this.state === state)
+            return;
+        this.state = state;
+        this.emit();
+    }
+    emit() {
+        try {
+            this.opts.onChange?.(this.snapshot());
+        }
+        catch (e) {
+            this.opts.log?.('ghub onChange', e);
+        }
+    }
+    connect() {
+        if (!this.running)
+            return;
+        if (this.state !== 'absent')
+            this.set('connecting');
+        let ws;
+        try {
+            ws = this.opts.open(this.opts.url ?? GHUB_URL);
+        }
+        catch (e) {
+            this.opts.log?.('ghub open', e);
+            this.lost();
+            return;
+        }
+        this.ws = ws;
+        ws.onopen = () => {
+            this.retry = RETRY_MIN;
+            this.set('connected');
+            this.send('SUBSCRIBE', '/devices/state/changed');
+            this.send('SUBSCRIBE', '/battery/state/changed');
+            this.send('GET', '/devices/list');
+        };
+        ws.onmessage = (ev) => this.onMessage(ev.data);
+        ws.onerror = () => {
+            /* la fermeture suit */
+        };
+        ws.onclose = () => {
+            if (this.ws !== ws)
+                return;
+            this.ws = null;
+            this.lost();
+        };
+    }
+    lost() {
+        if (!this.running)
+            return;
+        this.set('absent');
+        if (this.retryTimer)
+            clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            this.connect();
+        }, this.retry);
+        this.retry = Math.min(RETRY_MAX, this.retry * 2);
+    }
+    send(verb, path) {
+        const ws = this.ws;
+        if (!ws || ws.readyState !== 1)
+            return;
+        try {
+            ws.send(JSON.stringify({ msgId: '', verb, path }));
+        }
+        catch (e) {
+            this.opts.log?.('ghub send', e);
+        }
+    }
+    readAll() {
+        for (const id of this.devices.keys())
+            this.send('GET', `/battery/${id}/state`);
+    }
+    /** Message de G HUB (public pour les essais). */
+    onMessage(data) {
+        let m;
+        try {
+            m = JSON.parse(typeof data === 'string' ? data : String(data));
+        }
+        catch {
+            return;
+        }
+        const path = typeof m.path === 'string' ? m.path : '';
+        if (path === '/devices/list') {
+            if (m.result?.code && m.result.code !== 'SUCCESS')
+                return; // G HUB démarre encore
+            const list = parseDeviceList(m.payload);
+            const next = new Map();
+            for (const d of list) {
+                const old = this.devices.get(d.id);
+                next.set(d.id, { ...d, level: old?.level ?? null, charging: old?.charging ?? false, at: old?.at ?? null });
+            }
+            this.devices = next;
+            this.emit();
+            this.readAll();
+            return;
+        }
+        if (path === '/devices/state/changed') {
+            // appareil branché, allumé ou éteint : on relit tout
+            this.send('GET', '/devices/list');
+            return;
+        }
+        const one = /^\/battery\/([\w.-]+)\/state$/.exec(path);
+        if (path === '/battery/state/changed' || one) {
+            const b = parseBatteryState(m.payload);
+            if (!b) {
+                // appareil éteint ou hors de portée : niveau inconnu
+                const d = one ? this.devices.get(one[1]) : undefined;
+                if (d && d.level !== null) {
+                    d.level = null;
+                    d.charging = false;
+                    this.emit();
+                }
+                return;
+            }
+            const d = this.devices.get(b.id);
+            if (!d) {
+                // batterie d'un appareil pas encore dans la liste
+                this.send('GET', '/devices/list');
+                return;
+            }
+            const changed = d.level !== b.level || d.charging !== b.charging;
+            d.level = b.level;
+            d.charging = b.charging;
+            d.at = this.now();
+            if (changed)
+                this.emit();
+        }
+    }
+}
+
+/**
+ * Dessin de la touche « Batterie » (casque, souris Logitech) : une batterie
+ * qui se remplit du rouge au vert selon le niveau, un éclair quand elle
+ * charge (la jauge monte alors en boucle), le pourcentage, le nom, et le
+ * fond de la couleur choisie. Fonctions pures (testées) : elles rendent une
+ * image data:image/svg+xml.
+ */
+const FONT = 'Segoe UI, Arial, sans-serif';
+const BATTERY_BG = '#16181c';
+/** Étapes de l'animation de charge (la jauge monte jusqu'à plein, puis repart). */
+const CHARGE_FRAMES = 5;
+/** « #abc » ou « #aabbcc » → « #aabbcc », sinon la couleur par défaut. */
+function cleanHex(v, d = BATTERY_BG) {
+    if (typeof v !== 'string')
+        return d;
+    const s = v.trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(s))
+        return s;
+    if (/^#[0-9a-f]{3}$/.test(s))
+        return '#' + [...s.slice(1)].map((c) => c + c).join('');
+    return d;
+}
+function rgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+/** Texte sombre sur un fond clair, clair sur un fond sombre. */
+function inkFor(background) {
+    const [r, g, b] = rgb(cleanHex(background)).map((c) => {
+        const x = c / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.35 ? '#16181c' : '#f4f1ea';
+}
+/** 0 % rouge → 50 % orange-jaune → 100 % vert (en hexadécimal, lu partout). */
+function levelColor(level) {
+    const h = (Math.min(100, Math.max(0, level)) * 1.2) / 360;
+    const s = 0.78;
+    const l = 0.5;
+    const q = l + s - l * s;
+    const p = 2 * l - q;
+    const f = (t) => {
+        let x = t;
+        if (x < 0)
+            x += 1;
+        if (x > 1)
+            x -= 1;
+        if (x < 1 / 6)
+            return p + (q - p) * 6 * x;
+        if (x < 1 / 2)
+            return q;
+        if (x < 2 / 3)
+            return p + (q - p) * (2 / 3 - x) * 6;
+        return p;
+    };
+    return '#' + [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+}
+/** Niveau affiché par la jauge : le vrai, ou une étape de la montée en charge. */
+function shownLevel(level, charging, frame) {
+    if (!charging || frame <= 0)
+        return level;
+    const step = Math.min(CHARGE_FRAMES - 1, frame);
+    return Math.round(level + ((100 - level) * step) / (CHARGE_FRAMES - 1));
+}
+function text(x, y, size, value, fill, weight = 600, opacity = 1) {
+    return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${esc(value)}</text>`;
+}
+function svg(inner, background) {
+    const s = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">' +
+        `<rect width="144" height="144" rx="20" fill="${cleanHex(background)}"/>` +
+        inner +
+        '</svg>';
+    return `data:image/svg+xml;charset=utf8,${encodeURIComponent(s)}`;
+}
+/** Corps de la batterie (contour + borne), centré, décalé si le nom est absent. */
+function body(ink, y, outline = ink) {
+    return (`<rect x="24" y="${y}" width="88" height="48" rx="11" fill="none" stroke="${outline}" stroke-width="5"/>` +
+        `<rect x="115" y="${y + 15}" width="8" height="18" rx="3" fill="${outline}"/>`);
+}
+const BOLT = 'M76 -22 L58 3 L70 3 L65 24 L85 -5 L73 -5 L79 -22 Z';
+function batteryImage(v) {
+    const ink = inkFor(v.background);
+    if (v.kind === 'none') {
+        return svg(body(ink, 38) + text(72, 116, 17, 'Choisir', ink, 600) + text(72, 134, 13, 'un appareil', ink, 500, 0.75), v.background);
+    }
+    if (v.kind === 'app') {
+        return svg(body(ink, 38) + text(72, 70, 26, '?', ink, 700, 0.8) + text(72, 116, 15, 'G HUB', ink, 700) + text(72, 134, 12, 'ne répond pas', ink, 500, 0.75), v.background);
+    }
+    const hasName = v.name.length > 0;
+    const percentShown = v.kind === 'level' ? v.showPercent : true;
+    const top = hasName ? (percentShown ? 36 : 56) : percentShown ? 28 : 48;
+    const name = hasName ? text(72, percentShown ? 24 : 40, 17, fit(v.name, 12), ink, 600, 0.95) : '';
+    if (v.kind === 'off') {
+        return svg(name + body(ink, top, ink) + text(72, top + 33, 24, '—', ink, 700, 0.55) + text(72, top + 80, 16, 'Éteint', ink, 600, 0.8), v.background);
+    }
+    const shown = shownLevel(v.level, v.charging, v.frame);
+    const color = levelColor(shown);
+    const w = Math.max(shown > 0 ? 6 : 0, Math.round((74 * shown) / 100));
+    const low = !v.charging && v.level <= 10;
+    const outline = low ? levelColor(0) : ink;
+    const fill = w > 0 ? `<rect x="31" y="${top + 7}" width="${w}" height="34" rx="6" fill="${color}"/>` : '';
+    const bolt = v.charging
+        ? `<path d="${BOLT}" transform="translate(-4 ${top + 24})" fill="#ffffff" stroke="#16181c" stroke-width="3" stroke-linejoin="round"/>`
+        : '';
+    const percent = v.showPercent ? text(72, top + 86, 30, `${v.level} %`, ink, 700) : '';
+    return svg(name + body(ink, top, outline) + fill + bolt + percent, v.background);
+}
+
+const keys = new Map();
+const paint = new Painter();
+let snap = null;
+let fromApp = false;
+let frame = 0;
+let readLoop = null;
+let animLoop = null;
+let direct = null;
+/** Nom court par défaut : « Casque », « Souris », sinon le nom G HUB. */
+function defaultName(d) {
+    if (d.type === 'headset')
+        return 'Casque';
+    if (d.type === 'mouse')
+        return 'Souris';
+    if (d.type === 'keyboard')
+        return 'Clavier';
+    return d.name;
+}
+function batteryView(data, s, f) {
+    const background = cleanHex(s.fond);
+    if (!s.deviceId)
+        return { kind: 'none', background };
+    if (!data || data.state !== 'connected')
+        return { kind: 'app', background };
+    const d = data.devices.find((x) => x.id === s.deviceId);
+    const custom = typeof s.nom === 'string' ? s.nom.trim().slice(0, 30) : '';
+    const name = s.afficherNom === false ? '' : custom || (d ? defaultName(d) : '');
+    if (!d || d.level === null)
+        return { kind: 'off', background, name };
+    return {
+        kind: 'level',
+        background,
+        name,
+        level: d.level,
+        charging: d.charging,
+        showPercent: s.pourcentage !== false,
+        frame: s.animation === false ? 0 : f
+    };
+}
+async function drawAll() {
+    for (const k of keys.values())
+        await paint.paint(k.key, batteryImage(batteryView(snap, k.settings, frame)));
+    syncAnimation();
+}
+/** L'animation ne tourne que si une touche montre un appareil en charge. */
+function syncAnimation() {
+    const needed = [...keys.values()].some((k) => {
+        const v = batteryView(snap, k.settings, 1);
+        return v.kind === 'level' && v.charging && k.settings.animation !== false;
+    });
+    if (needed && !animLoop) {
+        animLoop = setInterval(() => {
+            frame = (frame + 1) % CHARGE_FRAMES;
+            void drawAll();
+        }, 700);
+    }
+    else if (!needed && animLoop) {
+        clearInterval(animLoop);
+        animLoop = null;
+        frame = 0;
+    }
+}
+function startDirect() {
+    if (direct)
+        return;
+    direct = new GhubBatteries({
+        open: (url) => new WebSocket(url, 'json', { origin: 'file://', handshakeTimeout: 4000 }),
+        onChange: (s) => {
+            if (fromApp)
+                return;
+            snap = s;
+            void drawAll();
+        }
+    });
+    direct.start();
+}
+function stopDirect() {
+    direct?.stop();
+    direct = null;
+}
+async function read(relire = false) {
+    const data = await get(`/batteries${relire ? '?relire=1' : ''}`);
+    if (data && Array.isArray(data.devices)) {
+        fromApp = true;
+        stopDirect();
+        snap = data;
+    }
+    else {
+        // logiciel fermé : le plugin lit G HUB lui-même
+        fromApp = false;
+        startDirect();
+        if (relire)
+            direct?.refresh();
+        snap = direct?.snapshot() ?? null;
+    }
+    await drawAll();
+}
+function startLoop() {
+    if (readLoop)
+        return;
+    readLoop = setInterval(() => {
+        if (!keys.size) {
+            if (readLoop)
+                clearInterval(readLoop);
+            readLoop = null;
+            stopDirect();
+            syncAnimation();
+            return;
+        }
+        void read();
+    }, 10_000);
+}
+let BatteryKey = (() => {
+    let _classDecorators = [action({ UUID: 'com.supernon0.multioutils.battery' })];
+    let _classDescriptor;
+    let _classExtraInitializers = [];
+    let _classThis;
+    let _classSuper = SingletonAction;
+    (class extends _classSuper {
+        static { _classThis = this; }
+        static {
+            const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+            __esDecorate(null, _classDescriptor = { value: _classThis }, _classDecorators, { kind: "class", name: _classThis.name, metadata: _metadata }, null, _classExtraInitializers);
+            _classThis = _classDescriptor.value;
+            if (_metadata) Object.defineProperty(_classThis, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+            __runInitializers(_classThis, _classExtraInitializers);
+        }
+        async onWillAppear(ev) {
+            const key = ev.action;
+            keys.set(key.id, { key, settings: (ev.payload.settings ?? {}) });
+            paint.forget(key.id);
+            await key.setTitle('');
+            await drawAll();
+            startLoop();
+            void read();
+        }
+        onWillDisappear(ev) {
+            keys.delete(ev.action.id);
+            syncAnimation();
+        }
+        async onDidReceiveSettings(ev) {
+            const k = keys.get(ev.action.id);
+            if (!k)
+                return;
+            k.settings = (ev.payload.settings ?? {});
+            await drawAll();
+        }
+        async onKeyDown(ev) {
+            const key = ev.action;
+            await read(true);
+            // G HUB répond en une fraction de seconde : on redessine juste après
+            setTimeout(() => void read(), 1200);
+            const v = batteryView(snap, keys.get(key.id)?.settings ?? {}, 0);
+            if (v.kind === 'app')
+                await key.showAlert();
+        }
+        async onSendToPlugin(ev) {
+            const p = ev.payload;
+            if (p?.cmd !== 'devices')
+                return;
+            if (!snap)
+                await read();
+            await streamDeck.ui.current?.sendToPropertyInspector({
+                cmd: 'devices',
+                state: snap?.state ?? 'off',
+                devices: (snap?.devices ?? []).map((d) => ({ id: d.id, name: d.name, type: d.type, level: d.level, charging: d.charging }))
+            });
+        }
+    });
+    return _classThis;
+})();
+function registerBatteryActions() {
+    streamDeck.actions.registerAction(new BatteryKey());
 }
 
 /**
@@ -13327,6 +13849,7 @@ registerHaActions({ theme: () => theme });
 registerAudioActions();
 // Minuteur, état d'un site de la Passerelle, dernière couleur prise.
 registerExtraActions();
+registerBatteryActions();
 void streamDeck.connect();
 // Animation des touches « en cours » : alterne le halo ~toutes les 500 ms.
 setInterval(() => {

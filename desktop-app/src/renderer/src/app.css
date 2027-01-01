@@ -2669,3 +2669,10 @@ body[data-fenetre='launcher'] #root {
   color: var(--text);
   border: 1px solid var(--line2);
 }
+
+/* Réglages → Notifications : niveau de batterie d'un casque ou d'une souris */
+.mo-batt-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}

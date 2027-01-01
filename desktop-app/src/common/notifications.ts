@@ -14,6 +14,7 @@ export const NOTIF_KINDS = [
   'launcher',
   'homeassistant',
   'sites',
+  'batteries',
   'app'
 ] as const;
 export type NotifKind = (typeof NOTIF_KINDS)[number];
@@ -38,6 +39,10 @@ export interface NotifSettings {
   /** Les erreurs s'affichent même si leur famille est coupée. */
   errorsAlways: boolean;
   kinds: Record<NotifKind, boolean>;
+  /** Casque et souris Logitech : prévenir à ce pourcentage ou en dessous. */
+  batteryThreshold: number;
+  /** Casque et souris Logitech : prévenir quand la charge est finie. */
+  batteryFull: boolean;
 }
 
 export function defaultNotifSettings(): NotifSettings {
@@ -51,7 +56,9 @@ export function defaultNotifSettings(): NotifSettings {
     volume: 70,
     doNotDisturb: false,
     errorsAlways: true,
-    kinds: Object.fromEntries(NOTIF_KINDS.map((k) => [k, true])) as Record<NotifKind, boolean>
+    kinds: Object.fromEntries(NOTIF_KINDS.map((k) => [k, true])) as Record<NotifKind, boolean>,
+    batteryThreshold: 20,
+    batteryFull: true
   };
 }
 
@@ -80,7 +87,9 @@ export function normalizeNotifSettings(raw: unknown): NotifSettings {
     volume: int(r.volume, 0, 100, d.volume),
     doNotDisturb: bool(r.doNotDisturb, d.doNotDisturb),
     errorsAlways: bool(r.errorsAlways, d.errorsAlways),
-    kinds: Object.fromEntries(NOTIF_KINDS.map((kind) => [kind, bool(k[kind], d.kinds[kind])])) as Record<NotifKind, boolean>
+    kinds: Object.fromEntries(NOTIF_KINDS.map((kind) => [kind, bool(k[kind], d.kinds[kind])])) as Record<NotifKind, boolean>,
+    batteryThreshold: int(r.batteryThreshold, 5, 50, d.batteryThreshold),
+    batteryFull: bool(r.batteryFull, d.batteryFull)
   };
 }
 
