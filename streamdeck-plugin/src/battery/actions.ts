@@ -26,6 +26,10 @@ export interface BatterySettings {
   deviceId?: string;
   nom?: string;
   fond?: string;
+  /** Couleur de l'écriture (absente = selon le fond). */
+  texte?: string;
+  /** Couleur du contour de la batterie (absente = celle de l'écriture). */
+  contour?: string;
   pourcentage?: boolean;
   afficherNom?: boolean;
   animation?: boolean;
@@ -49,16 +53,20 @@ export function defaultName(d: Pick<GhubDevice, 'type' | 'name'>): string {
 }
 
 export function batteryView(data: GhubSnapshot | null, s: BatterySettings, f: number): BatteryView {
-  const background = cleanHex(s.fond);
-  if (!s.deviceId) return { kind: 'none', background };
-  if (!data || data.state !== 'connected') return { kind: 'app', background };
+  const colors = {
+    background: cleanHex(s.fond),
+    ...(s.texte ? { ink: cleanHex(s.texte) } : {}),
+    ...(s.contour ? { outline: cleanHex(s.contour) } : {})
+  };
+  if (!s.deviceId) return { kind: 'none', ...colors };
+  if (!data || data.state !== 'connected') return { kind: 'app', ...colors };
   const d = data.devices.find((x) => x.id === s.deviceId);
   const custom = typeof s.nom === 'string' ? s.nom.trim().slice(0, 30) : '';
   const name = s.afficherNom === false ? '' : custom || (d ? defaultName(d) : '');
-  if (!d || d.level === null) return { kind: 'off', background, name };
+  if (!d || d.level === null) return { kind: 'off', ...colors, name };
   return {
     kind: 'level',
-    background,
+    ...colors,
     name,
     level: d.level,
     charging: d.charging,

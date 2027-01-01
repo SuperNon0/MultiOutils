@@ -46,6 +46,8 @@ describe('battery key', () => {
       kind: 'level', background: '#3b2f63', name: 'Casque PC', level: 42, charging: true, showPercent: true, frame: 0
     });
     expect(defaultName({ type: 'other', name: 'G733' })).toBe('G733');
+    expect(batteryView(snap, { deviceId: 'h', texte: '#E8C547', contour: 'rouge' }, 0)).toMatchObject({ ink: '#e8c547', outline: '#16181c' });
+    expect(batteryView(snap, { deviceId: 'h' }, 0)).not.toHaveProperty('ink');
   });
   it('draws the battery with the bolt, the percentage and the chosen background', () => {
     const img = decode(batteryImage(batteryView(snap, { deviceId: 'h', fond: '#ffffff' }, 0)));
@@ -53,6 +55,9 @@ describe('battery key', () => {
     expect(img).toContain('42 %');
     expect(img).toContain('Casque');
     expect(img).toContain('<path d="M76');
+    const colored = decode(batteryImage(batteryView(snap, { deviceId: 'h', texte: '#e8c547', contour: '#a99bff' }, 0)));
+    expect(colored).toContain('stroke="#a99bff"');
+    expect(colored).toMatch(/fill="#e8c547"[^>]*>42 %/);
     const off = decode(batteryImage(batteryView(snap, { deviceId: 'm' }, 0)));
     expect(off).toContain('Éteint');
     const esc = decode(batteryImage(batteryView(snap, { deviceId: 'h', nom: '<b>' }, 0)));

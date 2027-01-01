@@ -1,9 +1,11 @@
 [
   {
-    "version": "0.28.2",
+    "version": "0.28.1",
     "date": "2027-01-01",
-    "titre": "Texte sur plusieurs lignes dans les icônes",
+    "titre": "Touche Batterie en couleurs, texte sur plusieurs lignes dans les icônes",
     "nouveautes": [
+      "Stream Deck, touche « Batterie » : tu peux maintenant choisir la couleur de l'écriture et celle du contour de la batterie, en plus du fond. Couleurs toutes prêtes, tes couleurs de la pipette, ou n'importe laquelle.",
+      "« Auto » garde le réglage d'avant : une écriture qui se lit sur le fond choisi, et un contour de la même couleur. Sous 10 %, le contour passe toujours au rouge pour te prévenir.",
       "Atelier d'icônes : le texte d'une icône peut maintenant tenir sur plusieurs lignes. Appuie sur Entrée pour aller à la ligne (4 lignes au plus).",
       "Les lignes restent centrées. En bas, le texte monte ligne après ligne ; en haut, il descend ; au centre, il grandit des deux côtés. Le symbole se place au-dessus ou en dessous, et rapetisse un peu s’il le faut pour ne jamais toucher le texte."
     ],
