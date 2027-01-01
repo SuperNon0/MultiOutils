@@ -7,6 +7,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AppSettings } from '../../../common/types';
 import type { HaSoundList, HaToastSize } from '../../../common/launcher';
 import { HA_TOAST_POSITIONS } from '../../../common/launcher';
+import { BATTERY_THRESHOLDS } from '../../../common/batteries';
+import type { GhubSnapshot } from '@multioutils/shared/src/ghub';
+import { Aide } from '../encre/ui';
 import { NOTIF_DURATIONS, NOTIF_KINDS, NOTIF_SIZES, type NotifKind, type NotifSettings } from '../../../common/notifications';
 import { playHaSound } from '../modules/launcher/ha/sounds';
 import '../modules/launcher/ha/ha.css';
@@ -23,6 +26,7 @@ const KIND_ICONS: Record<NotifKind, string> = {
   launcher: 'search',
   homeassistant: 'home',
   sites: 'signal',
+  batteries: 'batterie',
   app: 'bell'
 };
 
@@ -126,6 +130,69 @@ export function SoundSettings({
   );
 }
 
+
+/** Casque et souris Logitech (G HUB) : niveaux actuels, seuil, « chargé ». */
+function BatteriesSettings({ n, off, save }: { n: NotifSettings; off: boolean; save(patch: Partial<NotifSettings>): void }): ReactNode {
+  const { t } = useI18n();
+  const [snap, setSnap] = useState<GhubSnapshot | null>(null);
+  useEffect(() => {
+    void window.api.batteries.get().then(setSnap);
+    return window.api.batteries.onChanged(setSnap);
+  }, []);
+  const disabled = off || !n.kinds.batteries;
+  const devices = snap?.devices ?? [];
+  return (
+    <RegSec
+      titre={
+        <>
+          {t('batteries.set.title')} <Aide titre={t('batteries.set.title')} texte={t('batteries.set.help')} />
+        </>
+      }
+    >
+      <RegLigne titre={t('batteries.set.threshold')} sous={t('batteries.set.thresholdDesc')}>
+        <select
+          className="select reg-select"
+          value={n.batteryThreshold}
+          disabled={disabled}
+          aria-label={t('batteries.set.threshold')}
+          onChange={(e) => save({ batteryThreshold: Number(e.target.value) })}
+        >
+          {[...new Set<number>([...BATTERY_THRESHOLDS, n.batteryThreshold])].sort((a, b) => a - b).map((v) => (
+            <option key={v} value={v}>
+              {v} %
+            </option>
+          ))}
+        </select>
+      </RegLigne>
+      <RegSwitch
+        titre={t('batteries.set.full')}
+        sous={t('batteries.set.fullDesc')}
+        checked={n.batteryFull}
+        disabled={disabled}
+        onChange={(v) => save({ batteryFull: v })}
+      />
+      {snap && snap.state !== 'connected' && snap.state !== 'connecting' && (
+        <RegLigne titre={t('batteries.set.noGhub')} sous={t('batteries.set.noGhubDesc')} />
+      )}
+      {snap?.state === 'connected' && devices.length === 0 && (
+        <RegLigne titre={t('batteries.set.noDevice')} sous={t('batteries.set.noDeviceDesc')} />
+      )}
+      {devices.map((d) => (
+        <RegLigne
+          key={d.id}
+          titre={
+            <>
+              <Icon name={d.type === 'headset' ? 'speaker' : d.type === 'mouse' ? 'mouse' : 'batterie'} size={16} className="acc" /> {d.name}
+            </>
+          }
+          sous={d.level === null ? t('batteries.set.off') : d.charging ? t('batteries.set.charging') : undefined}
+        >
+          <b className="mo-batt-val">{d.level === null ? '—' : `${d.level} %`}</b>
+        </RegLigne>
+      ))}
+    </RegSec>
+  );
+}
 
 export function NotificationsSection({
   settings,
@@ -249,6 +316,8 @@ export function NotificationsSection({
           onChange={(v) => save({ errorsAlways: v })}
         />
       </RegSec>
+
+      <BatteriesSettings n={n} off={off} save={save} />
     </>
   );
 }

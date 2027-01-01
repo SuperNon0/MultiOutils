@@ -416,6 +416,11 @@ const api: PreloadApi = {
     set: (mode) => ipcRenderer.invoke('awake:set', mode),
     onChanged: (cb) => subscribe('awake:changed', cb)
   },
+  batteries: {
+    get: () => ipcRenderer.invoke('batteries:get'),
+    refresh: () => ipcRenderer.invoke('batteries:refresh'),
+    onChanged: (cb) => subscribe('batteries:changed', cb)
+  },
   update: {
     check: () => ipcRenderer.invoke('update:check'),
     download: () => ipcRenderer.invoke('update:download'),

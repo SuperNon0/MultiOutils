@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2027-01-01",
+    "titre": "Batterie du casque et de la souris",
+    "nouveautes": [
+      "MultiOutils lit la batterie de ton casque et de ta souris Logitech G (par exemple le G PRO X et la G502) dans G HUB, qui doit être ouvert sur le PC.",
+      "Une pop-up te prévient quand il faut les charger : au niveau que tu choisis (20 % au départ), puis une seconde fois à 5 %. Une autre pop-up dit quand la charge est finie.",
+      "Réglages → Notifications → Batteries : le seuil, la pop-up « chargé », et le niveau actuel de chaque appareil.",
+      "Stream Deck : nouvelle touche « Batterie ». Une batterie qui se remplit du rouge au vert selon le niveau, le pourcentage, le nom de l'appareil, et le fond de la couleur que tu veux (couleurs toutes prêtes, tes couleurs de la pipette, ou n'importe laquelle).",
+      "Quand l'appareil charge, un éclair s'affiche et la batterie se remplit en boucle. Appui sur la touche : relire tout de suite. La touche marche aussi quand MultiOutils est fermé."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.27.0",
     "depuis": "0.26.5",
     "date": "2026-12-30",

@@ -81,6 +81,7 @@ const ICONS: Record<NotifKind, string> = {
   launcher: 'search',
   homeassistant: 'home',
   sites: 'signal',
+  batteries: 'batterie',
   app: 'bell'
 };
 

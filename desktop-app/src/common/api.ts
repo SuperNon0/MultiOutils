@@ -519,6 +519,12 @@ export interface PreloadApi {
     set(mode: import('./types').AwakeMode): Promise<import('./types').AwakeState>;
     onChanged(cb: (state: import('./types').AwakeState) => void): Unsubscribe;
   };
+  /** Casque et souris Logitech lus dans G HUB. */
+  batteries: {
+    get(): Promise<import('@multioutils/shared/src/ghub').GhubSnapshot>;
+    refresh(): Promise<import('@multioutils/shared/src/ghub').GhubSnapshot>;
+    onChanged(cb: (snap: import('@multioutils/shared/src/ghub').GhubSnapshot) => void): Unsubscribe;
+  };
   update: {
     check(): Promise<import('./types').UpdateStatus>;
     download(): Promise<void>;

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-accent="lavande">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batterie</title>
+<link rel="stylesheet" href="encre/polices.css">
+<link rel="stylesheet" href="encre/encre.css">
+<style>
+body { min-height: 0; padding: 12px; font-size: 13px; }
+main, label { display: grid; gap: 6px; }
+main { gap: 12px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.fond { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fond input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line, #444); border-radius: 8px; background: none; cursor: pointer; }
+.pastille { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(127,127,127,.5); cursor: pointer; padding: 0; }
+.pastille.on { outline: 2px solid var(--acc, #a99bff); outline-offset: 2px; }
+.sous { font-size: 12px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+  <label><span class="lbl-mono">Appareil</span>
+    <select class="select" id="appareil"><option value="">Recherche des appareils…</option></select>
+  </label>
+  <p class="muted sous" id="etat" hidden></p>
+  <label><span class="lbl-mono">Nom sur la touche</span><input class="input" id="nom" type="text" maxlength="30" placeholder="Casque, Souris…"></label>
+  <div>
+    <span class="lbl-mono">Couleur du fond</span>
+    <div class="fond" id="fond">
+      <input type="color" id="couleur" aria-label="Couleur du fond">
+    </div>
+    <div class="fond" id="recentes" hidden></div>
+  </div>
+  <label class="check"><input type="checkbox" id="pourcentage"> <span>Afficher le pourcentage</span></label>
+  <label class="check"><input type="checkbox" id="afficherNom"> <span>Afficher le nom</span></label>
+  <label class="check"><input type="checkbox" id="animation"> <span>Animer la batterie pendant la charge</span></label>
+  <p class="muted">La batterie passe du rouge au vert selon le niveau, avec un éclair quand elle charge. Appui : relire tout de suite. Le niveau vient de Logitech G HUB, qui doit être ouvert sur le PC. La pop-up « à charger » se règle dans MultiOutils, Réglages, Notifications.</p>
+</main>
+<script src="extras-pi.js"></script>
+<script>
+const el = (id) => document.getElementById(id);
+const PRESETS = ['#16181c', '#000000', '#2b2f3a', '#3b2f63', '#a99bff', '#1e3a5f', '#5c2a2a', '#f4f1ea'];
+let devices = null;
+let ghub = 'off';
+function label(d) {
+  const lvl = d.level == null ? 'éteint' : d.level + ' %' + (d.charging ? ', en charge' : '');
+  return d.name + ' (' + lvl + ')';
+}
+function fillDevices(s) {
+  const current = s.deviceId || '';
+  const select = el('appareil');
+  select.replaceChildren(new Option(devices === null ? 'Recherche des appareils…' : 'Choisir un appareil', ''));
+  for (const d of devices || []) select.add(new Option(label(d), d.id));
+  if (current && !(devices || []).some((d) => d.id === current)) select.add(new Option('Appareil pas trouvé en ce moment', current));
+  select.value = current;
+  const etat = el('etat');
+  if (devices !== null && ghub !== 'connected') { etat.textContent = 'G HUB ne répond pas. Ouvre Logitech G HUB sur le PC.'; etat.hidden = false; }
+  else if (devices !== null && devices.length === 0) { etat.textContent = 'Aucun appareil avec batterie. Allume ton casque ou ta souris sans fil.'; etat.hidden = false; }
+  else etat.hidden = true;
+}
+function fillColors(s) {
+  const fond = s.fond || '#16181c';
+  el('couleur').value = fond;
+  document.querySelectorAll('.pastille').forEach((b) => b.classList.toggle('on', b.dataset.hex === fond.toLowerCase()));
+}
+function swatch(hex, parent, title) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pastille'; b.style.background = hex; b.dataset.hex = hex.toLowerCase(); b.title = title || hex;
+  b.onclick = () => { panel.save({ fond: hex.toLowerCase() }); fillColors(panel.settings); };
+  parent.appendChild(b);
+}
+for (const hex of PRESETS) swatch(hex, el('fond'));
+const panel = moPanel((s) => {
+  fillDevices(s);
+  fillColors(s);
+  el('nom').value = s.nom || '';
+  el('pourcentage').checked = s.pourcentage !== false;
+  el('afficherNom').checked = s.afficherNom !== false;
+  el('animation').checked = s.animation !== false;
+}, (m) => {
+  if (m.cmd !== 'devices') return;
+  devices = Array.isArray(m.devices) ? m.devices.filter((d) => d && typeof d.id === 'string' && typeof d.name === 'string') : [];
+  ghub = m.state;
+  fillDevices(panel.settings);
+});
+panel.onOpen = () => panel.toPlugin({ cmd: 'devices' });
+setInterval(() => panel.toPlugin({ cmd: 'devices' }), 5000);
+el('appareil').onchange = () => panel.save({ deviceId: el('appareil').value || undefined });
+el('nom').oninput = () => panel.save({ nom: el('nom').value.slice(0, 30) });
+el('couleur').oninput = () => { panel.save({ fond: el('couleur').value }); fillColors(panel.settings); };
+el('pourcentage').onchange = () => panel.save({ pourcentage: el('pourcentage').checked });
+el('afficherNom').onchange = () => panel.save({ afficherNom: el('afficherNom').checked });
+el('animation').onchange = () => panel.save({ animation: el('animation').checked });
+// Couleurs de la pipette et « Mes couleurs » de MultiOutils (s'il est ouvert)
+fetch('http://127.0.0.1:41320/colorpicker/colors', { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+  .then((r) => r.json())
+  .then((data) => {
+    const box = el('recentes');
+    const named = ((data.library && data.library.colors) || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c.hex)).slice(0, 10);
+    const recent = (data.colors || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6);
+    for (const c of named) swatch(c.hex, box, c.name ? String(c.name).slice(0, 40) : c.hex);
+    for (const hex of recent) swatch(hex, box, hex + ' (pipette)');
+    box.hidden = !box.children.length;
+    fillColors(panel.settings);
+  }).catch(() => {});
+</script>
