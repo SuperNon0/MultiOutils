@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.28.1",
+    "date": "2027-01-01",
+    "titre": "Touche Batterie : couleur de l'écriture et du contour",
+    "nouveautes": [
+      "Stream Deck, touche « Batterie » : tu peux maintenant choisir la couleur de l'écriture et celle du contour de la batterie, en plus du fond. Couleurs toutes prêtes, tes couleurs de la pipette, ou n'importe laquelle.",
+      "« Auto » garde le réglage d'avant : une écriture qui se lit sur le fond choisi, et un contour de la même couleur. Sous 10 %, le contour passe toujours au rouge pour te prévenir."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.28.0",
     "date": "2027-01-01",
     "titre": "Batterie du casque et de la souris",
