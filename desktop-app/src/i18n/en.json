@@ -1866,7 +1866,7 @@
   "icons.stylesHelp": "A style saves visual settings (colors, shape, shadow, size, position, rotation, text, badge colors and off state) without saving or replacing symbols or images. The name and folder stay unchanged.",
   "icons.symbol": "Symbol",
   "icons.text": "Text",
-  "icons.textPh": "Text on the icon (optional)",
+  "icons.textPh": "Text on the icon (optional). Press Enter for a new line, up to 4 lines.",
   "icons.textSize": "Text size",
   "icons.textWeight": "Text weight",
   "icons.unfiled": "No folder",

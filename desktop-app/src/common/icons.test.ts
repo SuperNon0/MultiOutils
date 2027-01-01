@@ -4,7 +4,9 @@ import {
   CURATED,
   applyStyle,
   applyTheme,
+  cleanIconText,
   defaultDesign,
+  iconTextLines,
   exportFileName,
   offVariant,
   renderIconSvg,
@@ -91,6 +93,26 @@ describe('atelier d’icônes : dessin', () => {
     expect(svg).toContain('&lt;b&gt;&amp;');
     expect(svg).toContain('#34c759');
     expect(svg).toContain('feGaussianBlur');
+  });
+
+  it('écrit le texte sur plusieurs lignes', () => {
+    const d = defaultDesign({ text: { value: 'Lampe\nsalon', size: 26, position: 'bottom', weight: 600 } });
+    const svg = renderIconSvg({ design: d, art, size: 144 });
+    const ys = [...svg.matchAll(/<tspan x="72" y="([\d.]+)">(\w+)<\/tspan>/g)].map((m) => [Number(m[1]), m[2]] as const);
+    expect(ys.map((y) => y[1])).toEqual(['Lampe', 'salon']);
+    // en bas : la dernière ligne reste à sa place, la première monte
+    expect(ys[1][0]).toBeCloseTo(144 * 0.86, 0);
+    expect(ys[0][0]).toBeLessThan(ys[1][0]);
+    // une seule ligne : pas de tspan, comme avant
+    expect(renderIconSvg({ design: defaultDesign({ text: { value: 'Salon', size: 26, position: 'bottom', weight: 600 } }), art })).not.toContain('<tspan');
+  });
+
+  it('limite le texte à 4 lignes et 60 caractères', () => {
+    expect(cleanIconText('a\r\nb\nc\nd\ne')).toBe('a\nb\nc\nd');
+    expect(cleanIconText('x'.repeat(100))).toHaveLength(60);
+    expect(iconTextLines('\nHaut\n\nBas\n')).toEqual(['Haut', '', 'Bas']);
+    const s = sanitizeDesign({ id: 'abc', text: { value: 'Un\nDeux\nTrois\nQuatre\nCinq', size: 20 } });
+    expect(s?.text?.value).toBe('Un\nDeux\nTrois\nQuatre');
   });
 
   it('recolore une image en silhouette ou la garde', () => {

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.28.2",
+    "date": "2027-01-01",
+    "titre": "Texte sur plusieurs lignes dans les icônes",
+    "nouveautes": [
+      "Atelier d'icônes : le texte d'une icône peut maintenant tenir sur plusieurs lignes. Appuie sur Entrée pour aller à la ligne (4 lignes au plus).",
+      "Les lignes restent centrées. En bas, le texte monte ligne après ligne ; en haut, il descend ; au centre, il grandit des deux côtés. Le symbole se place au-dessus ou en dessous, et rapetisse un peu s’il le faut pour ne jamais toucher le texte."
+    ],
+    "corrections": []
+  },
+  {
     "version": "0.28.0",
     "date": "2027-01-01",
     "titre": "Batterie du casque et de la souris",

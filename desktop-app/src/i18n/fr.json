@@ -1866,7 +1866,7 @@
   "icons.stylesHelp": "Un style conserve les paramètres visuels (couleurs, forme, ombre, taille, position, rotation, texte, couleurs de pastille et version éteinte), sans enregistrer ni remplacer les symboles ou l’image. Le nom et le dossier restent inchangés.",
   "icons.symbol": "Symbole",
   "icons.text": "Texte",
-  "icons.textPh": "Texte sur l'icône (facultatif)",
+  "icons.textPh": "Texte sur l'icône (facultatif). Entrée pour aller à la ligne, 4 lignes au plus.",
   "icons.textSize": "Taille du texte",
   "icons.textWeight": "Graisse du texte",
   "icons.unfiled": "Sans dossier",
